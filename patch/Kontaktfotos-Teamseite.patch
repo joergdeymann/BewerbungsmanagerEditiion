@@ -1,0 +1,782 @@
+diff --git a/AI/log/log.md b/AI/log/log.md
+index 098c9e4..1839edb 100644
+--- a/AI/log/log.md
++++ b/AI/log/log.md
+@@ -216,3 +216,9 @@
+ 2026-10-14 17:10 | [REMOVE] | js/templates/detail/SourcesTemplate copy.js entfernt (Kopie ohne Verwendung).
+ 2026-10-14 17:10 | [INFO] | js/templates/EditorView.html bleibt (wird nirgends geladen), weil sie Felder enthält, die es noch nicht gibt: mehrere Telefonnummern und E-Mail-Adressen der Firma, freie Stellenbeschreibung, Quellen von Hand hinzufügen, Notizen; Einträge in todo.md.
+ 2026-10-14 18:05 | [UPDATE] | Detailansicht Stelle in drei Spalten: Arbeitsort, Beschäftigungsart und Arbeitszeit in der ersten Reihe; darunter Spalte 1 Arbeitsmodell und Arbeitstage pro Woche untereinander, Spalte 2 Gehalt, Urlaubsgeld und Weihnachtsgeld untereinander, Spalte 3 Kennziffer (JobTemplate, neue Klasse .field-column in css/components/input.css); Tests ergänzt.
++2026-10-14 19:30 | [NEW] | Fotos der Ansprechpartner: ImportJobPage.extract liefert zusätzlich images (neu js/io/ImageCollector.js: absolute Adresse, alt, title, Umgebungstext; auch nachgeladene Bilder (data-src, srcset); Logos, Symbole, Pixel, winzige Bilder und Bilder aus Cookie-Bannern bleiben draußen).
++2026-10-14 19:30 | [NEW] | js/io/ContactImageMatcher.js: ordnet Bilder den Ansprechpartnern zu (Vor- und Nachname in alt, title oder Dateiname = 10 Punkte, im Umgebungstext = 6, nur Nachname bei alt/Dateiname aus Nachname und Füllwörtern = 4; Mindestpunkte 4; ein Bild je Ansprechpartner, ein Ansprechpartner je Bild; Ansprechpartner mit Bild bleiben unberührt; ein Nachname mit fremdem Vornamen zählt nicht).
++2026-10-14 19:30 | [NEW] | Import: Nach den Unterseiten der Firmenseite (ImportEditTab.loadWebsite, assignContactImages) werden die Bilder aller übernommenen Firmenseiten zugeordnet: ContactModel.img wird gesetzt (nur wenn leer) und je Bild eine Quelle "Bild Ansprechpartner: <Name>" in references abgelegt (einmal je Adresse); eine Meldung nennt die Namen. Bilder nicht übernommener Seiten zählen nicht. EditView.applyAnalysisToAllTabs kennt den Modus refresh (Reiter neu laden ohne Analyse).
++2026-10-14 19:30 | [NEW] | Zusätzliche Unterseite der Firmenseite: Team (Linktext oder Pfad: Team, Über uns, About, Mitarbeiter, Ansprechpartner); Reihenfolge Kontakt, Team, Karriere, Impressum (ImportConstants.SUBPAGES).
++2026-10-14 19:30 | [NEW] | testdata/run-contactimages-test.mjs (npm run test:contactimages): 35 Prüfungen zu Zuordnung, Bildersammlung (jsdom, sonst übersprungen), Import-Ablauf und Quellenansicht; run-subpages-test.mjs um die Teamseite ergänzt.
++2026-10-14 19:30 | [INFO] | Offen: Bilder in der Kontaktliste und ein Feld "Bild (URL)" im Editor-Reiter Kontakt (todo.md).
+diff --git a/AI/structure/Datenstruktur.md b/AI/structure/Datenstruktur.md
+index 59f61f8..cb71bfc 100644
+--- a/AI/structure/Datenstruktur.md
++++ b/AI/structure/Datenstruktur.md
+@@ -76,7 +76,9 @@ Alle Models stellen ihre Daten über `get data` / `set data` bereit. Die flache
+   damit beide unabhängig voneinander eigene Zusatzfelder bekommen können.
+ - `ReferenceModel` (erbt `CapturedContentModel`) – Quelle einer Erfassung: `id`, `url`,
+   `capturedAt`, `content`, zusätzlich `name`. Wird als Liste (`references`) direkt von
+-  `AppModel` geführt; erscheint in der Detail-Ansicht unter "Quellen".
++  `AppModel` geführt; erscheint in der Detail-Ansicht unter "Quellen". Beim Import der
++  Firmenseiten werden zugeordnete Fotos der Ansprechpartner (`ContactModel.img`) hier als
++  "Bild Ansprechpartner: <Name>" mit der Bildadresse abgelegt.
+ - `ImportedTextModel` (erbt `CapturedContentModel`) – ein roher, importierter Textblock
+   für die Analyse-Pipeline im Editor: `id`, `url`, `capturedAt`, `content`, zusätzlich
+   `supplement` (true bei Seiten der Firmen-Website: Firmenseite, Kontakt, Karriere,
+diff --git a/AI/structure/Verzeichnisstruktur.md b/AI/structure/Verzeichnisstruktur.md
+index 5943f23..c741d30 100644
+--- a/AI/structure/Verzeichnisstruktur.md
++++ b/AI/structure/Verzeichnisstruktur.md
+@@ -68,7 +68,7 @@ AI/
+     │   ├── overview/     # OverviewEvent.js, OverviewFilterEvent.js, OverviewListEvent.js
+     │   └── skills/       # SkillsEvent.js
+     ├── store/             # Caching und IndexedDB-Wrapper (AppDB, AppCache, LocalDB, SkillDB, SkillCache)
+-    ├── io/               # Seitenimport: ImportJobPage.js (Anzeigenbereich, Rohzeilen, Links), ImportInbox.js (Übergabe Bookmarklet -> Import-Reiter), CompanySubpages.js (Links zu Kontakt, Karriere, Impressum auf der Firmenseite), BookmarkletBuilder.js (Lesezeichen-Link)
++    ├── io/               # Seitenimport: ImportJobPage.js (Anzeigenbereich, Rohzeilen, Links), ImportInbox.js (Übergabe Bookmarklet -> Import-Reiter), CompanySubpages.js (Links zu Kontakt, Team, Karriere, Impressum auf der Firmenseite), ImageCollector.js (Bilder einer Seite), ContactImageMatcher.js (Bilder den Ansprechpartnern zuordnen), BookmarkletBuilder.js (Lesezeichen-Link)
+     ├── models/           # Datenmodelle (Application-, App-, Branch-, Company-, Contact-, Skill-, Wage-, WorkModel, WorkDayModel …)
+     ├── templates/        # HTML-Strukturen der Views
+     │   ├── EditorView.html
+@@ -100,7 +100,7 @@ AI/
+ ### 📂 Daten, Tests, Dokumente & System (Ausgeblendet/Ignoriert)
+ - `admin/` — Lokale Administrations-Oberfläche (`admin/index.html`, `admin/admin.js`).
+ - `testdata/` — Testdaten und Testläufe: `Jobsinput.json` (Eingabedatensätze),
+-  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-workflow-test.mjs` (`npm run test:workflow`;
++  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-contactimages-test.mjs` (`npm run test:contactimages`), `run-workflow-test.mjs` (`npm run test:workflow`;
+   Import-Teil nur mit `npm install --no-save jsdom`), `run-tests.mjs`, `seed-browser.js`,
+   `readme.md`.
+ - `documents/` — Hochgeladene Nutzerdateien (PDFs, JPGs).
+diff --git a/AI/workflow/todo.md b/AI/workflow/todo.md
+index 79c0e5e..7025b06 100644
+--- a/AI/workflow/todo.md
++++ b/AI/workflow/todo.md
+@@ -10,8 +10,8 @@ Stand: 2026-10-13 (ArbeitsModel umgesetzt)
+   - Firmenwebsite (Firmenseite) samt Unterseiten Kontakt, Karriere und Impressum als eigene
+     `ReferenceModel`-Einträge. Die Seiten werden beim Import seit 2026-10-14 immer mitgeladen
+     und als Einträge unter "Übernommene Texte" abgelegt; die Verknüpfung in `references[]` fehlt noch.
+-  - Bild-URLs der Ansprechpartner (`contact.img`) als eigene `ReferenceModel`-Einträge.
+-    Bilder werden nur für Ansprechpartner benötigt, daher nur diese.
++  - Bild-URLs der Ansprechpartner sind seit 2026-10-14 als `ReferenceModel`-Einträge umgesetzt
++    ("Bild Ansprechpartner: <Name>", beim Import der Firmenseiten).
+ - `SourcesTemplate.js` zeigt bewusst nur, was in `references[]` gespeichert ist
+   (keine Live-Ableitung aus Firmenwebsite/Bildern).
+ - Quellen-Liste: Sortierung per Spaltenüberschrift ist angelegt; die Filterfunktion
+@@ -42,11 +42,15 @@ Ausgabe als Detailansicht) ist im neuen Editor oder in der Detailansicht vorhand
+   Namen ohne Anrede (reine Namenszeile, "Ihr Ansprechpartner: …") werden nicht gefunden.
+ - Die Positionszeile wird nur erkannt, wenn der Name als alleinstehende Zeile oder am
+   Zeilenende vorkommt (nächste Zeile = Position).
+-- Bilder der Ansprechpartner auf der Firmenseite (Website der Firma) finden, dem Kontakt
+-  zuordnen (`contact.img`) und als Quelle verknüpfen. Die Firmenseite wird geladen, die Suche nach
+-  Bildern und die Zuordnung zum Namen fehlen noch.
+-- `ContactModel` unterstützt ein Bild (`img`). Bilder werden nur für Ansprechpartner benötigt;
+-  Ablage in den Quellen siehe oben.
++- Fotos der Ansprechpartner werden beim Import der Firmenseiten gesucht und zugeordnet (Name im
++  alt-Text, title, Dateinamen oder Umgebungstext; nur wenn `contact.img` leer ist). Offen:
++  - Die Kontaktliste (Detailansicht) zeigt keine Bilder, nur der Primärkontakt im Kopf der Kontaktansicht.
++  - Der Editor-Reiter "Kontakt" hat kein Feld "Bild (URL)" (das Fenster "Ansprechpartner bearbeiten" hat es).
++  - Fotos hinter JavaScript (nachgeladene Galerien, Karussells) oder Namen nur im Bild fehlen;
++    Fotos mit anderer Schreibweise des Namens oder nur dem Nachnamen neben einem fremden Vornamen
++    werden bewusst nicht zugeordnet (lieber kein Foto als ein falsches).
++  - Die Teamseite wird nur geladen, wenn die Firmenseite sie verlinkt (Linktext Team, Über uns, About
++    oder Pfad); Ansprechpartner kommen weiter nur aus Texten mit Anrede (Frau/Herr).
+ 
+ ## Firmendaten
+ - IndustryConstants: Die Branchenliste ordnet nur Stichwörter zu; im Company-Model steht weiter
+diff --git a/js/constants/ImportConstants.js b/js/constants/ImportConstants.js
+index 9b59acc..f03332c 100644
+--- a/js/constants/ImportConstants.js
++++ b/js/constants/ImportConstants.js
+@@ -90,6 +90,7 @@ export class ImportConstants {
+      */
+     static SUBPAGES = [
+         { key: "contact", label: "Kontakt", words: ["kontakt", "contact"] },
++        { key: "team", label: "Team", words: ["team", "unser team", "über uns", "ueber uns", "ueber-uns", "about us", "about-us", "about", "mitarbeiter", "ansprechpartner"] },
+         { key: "career", label: "Karriere", words: ["karriere", "stellenangebote", "stellenanzeigen", "jobs", "career"] },
+         { key: "imprint", label: "Impressum", words: ["impressum", "imprint", "legal notice"] }
+     ];
+@@ -97,6 +98,24 @@ export class ImportConstants {
+     /** Adressen, die keine Seite sind (Dateien). */
+     static SUBPAGE_FILE_REGEX = /\.(pdf|jpe?g|png|gif|svg|webp|zip|docx?|xlsx?|pptx?)(\?|$)/i;
+ 
++    /**
++     * Bilder einer Seite (für Ansprechpartner-Fotos): Attribute mit der Bildadresse (auch nachgeladene Bilder),
++     * Bilder, die keine Fotos sind, Mindestgröße, Höchstzahl und der Umgebungstext des Bildes.
++     */
++    static IMAGE_SRC_ATTRIBUTES = ["src", "data-src", "data-lazy-src", "data-original", "data-lazy"];
++    static IMAGE_SKIP_WORDS_REGEX = /(?:^|[^a-z])(?:logo|icon|sprite|pixel|tracking|favicon|spacer|arrow|flag|placeholder)(?:[^a-z]|$)/i;
++    static IMAGE_SKIP_FILE_REGEX = /\.(?:svg|ico)(?:[?#]|$)/i;
++    static IMAGE_MIN_SIZE = 60;
++    static IMAGE_MAX_COUNT = 80;
++    static IMAGE_CONTEXT_LEVELS = 3;
++    static IMAGE_CONTEXT_MAX_CHARS = 250;
++
++    /** Ein Foto muss zum Ansprechpartner passen: Mindestpunkte bei der Zuordnung (ContactImageMatcher). */
++    static IMAGE_MATCH_MIN_SCORE = 4;
++
++    /** Füllwörter in alt-Text und Dateiname, die einem Nachnamen allein nicht im Weg stehen ("mueller-foto.jpg"). */
++    static IMAGE_FILLER_WORDS = ["foto", "bild", "photo", "portrait", "profil", "team", "kontakt", "bewerbung"];
++
+     /** Höchstzahl neuer Ansprechpartner je ergänzter Seite (Kontaktseiten listen oft ein ganzes Team). */
+     static MAX_SUPPLEMENT_CONTACTS = 5;
+ 
+diff --git a/js/io/ContactImageMatcher.js b/js/io/ContactImageMatcher.js
+new file mode 100644
+index 0000000..d4fe7fa
+--- /dev/null
++++ b/js/io/ContactImageMatcher.js
+@@ -0,0 +1,96 @@
++import { ImportConstants } from "../constants/ImportConstants.js";
++
++/**
++ * Ordnet Bildern einer Seite die Ansprechpartner zu. Ein Bild passt, wenn der Name im alt-Text, im
++ * title, im Dateinamen oder im Umgebungstext des Bildes steht.
++ *
++ * Punkte je Bild und Ansprechpartner:
++ *   10  Vor- und Nachname in alt, title oder Dateiname
++ *    6  Vor- und Nachname im Umgebungstext
++ *    4  alt, title oder Dateiname bestehen nur aus dem Nachnamen (und Füllwörtern wie "Foto"), z. B. "mueller.jpg";
++ *       nur, wenn kein anderer Ansprechpartner so heißt. Ein Nachname neben einem anderen Vornamen ("Max Beispiel"
++ *       bei Erika Beispiel) zählt nicht, damit kein falsches Foto zugeordnet wird.
++ * Ein Bild gehört höchstens einem Ansprechpartner; es zählen die höchsten Punkte zuerst, bei gleichen
++ * Punkten das Bild, das auf der Seite weiter vorn steht. Ansprechpartner mit Bild bleiben unberührt.
++ */
++export class ContactImageMatcher {
++    /**
++     * @param {{name: {firstname: string, lastname: string}, img: string}[]} contacts Ansprechpartner.
++     * @param {{src: string, alt: string, title: string, context: string}[]} images Bilder der Seiten.
++     * @returns {{contact: object, image: object, score: number}[]} Zuordnungen.
++     */
++    static match(contacts, images) {
++        const lastnames = new Map();
++        for (const contact of contacts) {
++            const last = ContactImageMatcher.normalize(contact.name?.lastname);
++            if (last) lastnames.set(last, (lastnames.get(last) ?? 0) + 1);
++        }
++
++        const pairs = [];
++        for (const contact of contacts) {
++            if (contact.img) continue;
++
++            const first = ContactImageMatcher.normalize(contact.name?.firstname);
++            const last = ContactImageMatcher.normalize(contact.name?.lastname);
++            if (!last) continue;
++
++            images.forEach((image, index) => {
++                const score = ContactImageMatcher.score(image, first, last, lastnames.get(last) === 1);
++                if (score >= ImportConstants.IMAGE_MATCH_MIN_SCORE) pairs.push({ contact, image, score, index });
++            });
++        }
++
++        pairs.sort((a, b) => b.score - a.score || a.index - b.index);
++
++        const usedContacts = new Set();
++        const usedImages = new Set();
++        const result = [];
++
++        for (const { contact, image, score } of pairs) {
++            if (usedContacts.has(contact) || usedImages.has(image.src)) continue;
++
++            usedContacts.add(contact);
++            usedImages.add(image.src);
++            result.push({ contact, image, score });
++        }
++
++        return result;
++    }
++
++    static score(image, first, last, uniqueLastname) {
++        const strong = [image.alt, image.title, ContactImageMatcher.fileName(image.src)].map(text => ContactImageMatcher.normalize(text));
++        const context = ContactImageMatcher.normalize(image.context);
++        const has = (text, word) => word !== "" && ` ${text} `.includes(` ${word} `);
++
++        if (first && strong.some(text => has(text, first) && has(text, last))) return 10;
++        if (first && has(context, first) && has(context, last)) return 6;
++        if (uniqueLastname && strong.some(text => ContactImageMatcher.withoutFiller(text) === last)) return 4;
++
++        return 0;
++    }
++
++    /** @returns {string} Text ohne Füllwörter (ImportConstants.IMAGE_FILLER_WORDS). */
++    static withoutFiller(text) {
++        return text.split(" ").filter(word => !ImportConstants.IMAGE_FILLER_WORDS.includes(word)).join(" ");
++    }
++
++    /** Kleinbuchstaben, Umlaute als ae/oe/ue/ss, nur Buchstaben und Ziffern, einfache Leerzeichen. */
++    static normalize(text) {
++        return String(text ?? "")
++            .toLowerCase()
++            .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
++            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
++            .replace(/[^a-z0-9]+/g, " ")
++            .trim();
++    }
++
++    /** Dateiname ohne Endung, z. B. ".../erika-beispiel.jpg?x=1" -> "erika-beispiel". */
++    static fileName(src) {
++        try {
++            const name = decodeURIComponent(new URL(src).pathname.split("/").pop() ?? "");
++            return name.replace(/\.[a-z0-9]{2,5}$/i, "");
++        } catch {
++            return "";
++        }
++    }
++}
+diff --git a/js/io/ImageCollector.js b/js/io/ImageCollector.js
+new file mode 100644
+index 0000000..fbc51c4
+--- /dev/null
++++ b/js/io/ImageCollector.js
+@@ -0,0 +1,106 @@
++import { ImportConstants } from "../constants/ImportConstants.js";
++
++/**
++ * Sammelt die Bilder einer Seite (für Ansprechpartner-Fotos): absolute Adresse, alt, title und der
++ * Text in der Umgebung des Bildes (z. B. Name und Position auf der Karte neben dem Foto).
++ * Logos, Symbole und winzige Bilder bleiben draußen.
++ */
++export class ImageCollector {
++    /**
++     * @param {Element} container Bereich der Seite.
++     * @param {string} pageUrl Adresse der Seite (für relative Bildadressen).
++     * @returns {{src: string, alt: string, title: string, context: string}[]} Bilder in Seitenreihenfolge.
++     */
++    static collect(container, pageUrl) {
++        const base = ImageCollector.parse(pageUrl);
++        const found = new Map();
++
++        for (const image of container.querySelectorAll("img")) {
++            if (found.size >= ImportConstants.IMAGE_MAX_COUNT) break;
++
++            const src = ImageCollector.source(image, base);
++            if (!src || found.has(src)) continue;
++
++            const alt = (image.getAttribute("alt") ?? "").trim();
++            const hint = `${src} ${image.getAttribute("class") ?? ""} ${image.getAttribute("id") ?? ""} ${alt}`;
++            if (ImportConstants.IMAGE_SKIP_FILE_REGEX.test(src) || ImportConstants.IMAGE_SKIP_WORDS_REGEX.test(hint) || ImageCollector.isSmall(image)) continue;
++
++            found.set(src, {
++                src,
++                alt,
++                title: (image.getAttribute("title") ?? "").trim(),
++                context: ImageCollector.context(image)
++            });
++        }
++
++        return [...found.values()];
++    }
++
++    /** Erste brauchbare Adresse: src, nachgeladene Attribute, srcset (größtes Bild); absolut, nur http(s). */
++    static source(image, base) {
++        const candidates = ImportConstants.IMAGE_SRC_ATTRIBUTES.map(name => image.getAttribute(name));
++        candidates.push(ImageCollector.fromSrcset(image.getAttribute("srcset") ?? image.getAttribute("data-srcset")));
++
++        for (const value of candidates) {
++            const raw = String(value ?? "").trim();
++            if (!raw || /^data:/i.test(raw)) continue;
++
++            const url = ImageCollector.parse(raw, base);
++            if (url && /^https?:$/.test(url.protocol)) return url.href;
++        }
++
++        return "";
++    }
++
++    /** Aus "a.jpg 300w, b.jpg 800w" das Bild mit der größten Angabe. */
++    static fromSrcset(srcset) {
++        const parts = String(srcset ?? "").split(",")
++            .map(part => part.trim().split(/\s+/))
++            .filter(([url]) => url)
++            .map(([url, size]) => ({ url, size: parseFloat(size) || 0 }));
++
++        parts.sort((a, b) => b.size - a.size);
++        return parts[0]?.url ?? "";
++    }
++
++    /** Bild kleiner als IMAGE_MIN_SIZE, wenn Breite oder Höhe am Element angegeben sind. */
++    static isSmall(image) {
++        const sizes = ["width", "height"]
++            .map(name => parseInt(image.getAttribute(name), 10))
++            .filter(Number.isFinite);
++
++        return sizes.length > 0 && sizes.some(size => size < ImportConstants.IMAGE_MIN_SIZE);
++    }
++
++    /** Text des nächsten umgebenden Elements (bis zu IMAGE_CONTEXT_LEVELS Ebenen), das nicht zu lang ist. */
++    static context(image) {
++        let node = image.parentElement;
++
++        for (let level = 0; node && level < ImportConstants.IMAGE_CONTEXT_LEVELS; level++, node = node.parentElement) {
++            const text = ImageCollector.textOf(node);
++            if (text && text.length <= ImportConstants.IMAGE_CONTEXT_MAX_CHARS) return text;
++        }
++
++        return "";
++    }
++
++    /** Text eines Elements mit Leerzeichen zwischen den Elementen ("<p>Erika</p><p>Beispiel</p>" -> "Erika Beispiel"). */
++    static textOf(node) {
++        let text = "";
++
++        for (const child of node.childNodes) {
++            if (child.nodeType === 3) text += child.nodeValue;
++            else if (child.nodeType === 1) text += ` ${ImageCollector.textOf(child)} `;
++        }
++
++        return text.replace(/\s+/g, " ").trim();
++    }
++
++    static parse(value, base) {
++        try {
++            return new URL(value, base ?? undefined);
++        } catch {
++            return null;
++        }
++    }
++}
+diff --git a/js/io/ImportJobPage.js b/js/io/ImportJobPage.js
+index 3a607da..780a770 100644
+--- a/js/io/ImportJobPage.js
++++ b/js/io/ImportJobPage.js
+@@ -1,6 +1,7 @@
+ import { ImportConstants } from "../constants/ImportConstants.js";
+ import { ParserConstants } from "../constants/ParserConstants.js";
+ import { SectionParser } from "../analysis/parser/SectionParser.js";
++import { ImageCollector } from "./ImageCollector.js";
+ 
+ const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
+ 
+@@ -19,7 +20,8 @@ export class ImportJobPage {
+      * @param {string} html Vollständiges HTML der Seite.
+      * @param {string} pageUrl Adresse der Seite (für relative Links).
+      * @returns {{url: string, source: string, lines: string[], text: string,
+-     *            links: {href: string, label: string, type: string}[], companyAboutUrl: string,
++     *            links: {href: string, label: string, type: string}[],
++     *            images: {src: string, alt: string, title: string, context: string}[], companyAboutUrl: string,
+      *            companyUrl: string, blocked: boolean}}
+      *          companyAboutUrl / companyUrl = Info-Seite und Hauptseite der Firma, gebildet aus dem
+      *          Firmennamen im Link ("" ohne Link). blocked = true, wenn die Seite statt des Inhalts
+@@ -39,8 +41,9 @@ export class ImportJobPage {
+         const rawLines = this.dropJunk(this.toLines(container));
+         const lines = this.cutIgnored([...this.headerLines(doc, rawLines), ...this.repairTruncated(rawLines, fullLines)]);
+         const links = this.collectLinks(container, pageUrl);
++        const images = ImageCollector.collect(container, pageUrl);
+         return {
+-            url: pageUrl, source, lines, text: lines.join("\n"), links,
++            url: pageUrl, source, lines, text: lines.join("\n"), links, images,
+             companyAboutUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_ABOUT_SUFFIX : "",
+             companyUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_HOME_SUFFIX : "",
+             blocked: this.isWall(lines)
+diff --git a/js/views/edit/EditView.js b/js/views/edit/EditView.js
+index 9092e18..5dcc4dc 100644
+--- a/js/views/edit/EditView.js
++++ b/js/views/edit/EditView.js
+@@ -76,14 +76,15 @@ export class EditView {
+      * Übernimmt das Analyseergebnis in das Model und lädt danach alle Reiter neu
+      * aus dem Model. Die Reiter selbst schreiben nichts ins Model.
+      * @param {object} result Ergebnis der Textanalyse.
+-     * @param {"apply"|"supplement"} [mode] apply überschreibt mit gefundenen Werten (Anzeige),
+-     *        supplement füllt nur Leeres und ergänzt Neues (Seiten der Firmen-Website).
++     * @param {"apply"|"supplement"|"refresh"} [mode] apply überschreibt mit gefundenen Werten (Anzeige),
++     *        supplement füllt nur Leeres und ergänzt Neues (Seiten der Firmen-Website),
++     *        refresh lädt die Reiter nur neu (das Model wurde schon geändert, result bleibt leer).
+      */
+     applyAnalysisToAllTabs(result, mode = "apply") {
+         const controller = this.controller.analysisController;
+ 
+         if (mode === "supplement") controller.supplement(this.application, result);
+-        else controller.apply(this.application, result);
++        else if (mode !== "refresh") controller.apply(this.application, result);
+ 
+         this.reloadTabs();
+     }
+diff --git a/js/views/edit/ImportEditTab.js b/js/views/edit/ImportEditTab.js
+index bec9812..4fb7c1b 100644
+--- a/js/views/edit/ImportEditTab.js
++++ b/js/views/edit/ImportEditTab.js
+@@ -8,6 +8,8 @@ import { Analyzer } from "../../analysis/Analyzer.js";
+ import { ImportInbox } from "../../io/ImportInbox.js";
+ import { ImportStatus } from "../../ui/edit/ImportStatus.js";
+ import { CompanySubpages } from "../../io/CompanySubpages.js";
++import { ContactImageMatcher } from "../../io/ContactImageMatcher.js";
++import { ReferenceModel } from "../../models/ReferenceModel.js";
+ import { ImportConstants } from "../../constants/ImportConstants.js";
+ import { BrowserConstants } from "../../../shared/BrowserConstants.js";
+ 
+@@ -372,7 +374,11 @@ export class ImportEditTab extends BaseEditTab {
+             return;
+         }
+ 
+-        await this.loadSubpages(page, url);
++        const images = [...(page?.images ?? [])];
++        await this.loadSubpages(page, url, images);
++
++        // Erst jetzt sind alle Ansprechpartner der Firmenseiten bekannt.
++        this.assignContactImages(images);
+     }
+ 
+     /**
+@@ -380,14 +386,17 @@ export class ImportEditTab extends BaseEditTab {
+      * Impressum zuletzt). Nicht erreichbare Seiten werden in einem Hinweis zusammengefasst.
+      * @param {{links?: object[], url?: string}} page Ergebnis der Firmenseite.
+      * @param {string} fallbackUrl Adresse der Firmenseite, falls das Ergebnis keine nennt.
++     * @param {object[]} [images] Sammelliste für die Bilder der übernommenen Unterseiten.
+      */
+-    async loadSubpages(page, fallbackUrl) {
++    async loadSubpages(page, fallbackUrl, images = []) {
+         const failed = [];
+ 
+         for (const sub of CompanySubpages.find(page?.links ?? [], page?.url || fallbackUrl)) {
+             if (this.hasEntry(sub.url) || this.loading.has(sub.url)) continue;
+ 
+-            const reason = await this.importPage(sub.url, () => this.urlImporter.fetch(sub.url), true, false, "website", "company", sub.label);
++            let loaded = null;
++            const reason = await this.importPage(sub.url, async () => (loaded = await this.urlImporter.fetch(sub.url)), true, false, "website", "company", sub.label);
++            if (!reason) images.push(...(loaded?.images ?? []));
+             if (reason) {
+                 console.warn(`Firmenseite (${sub.label}) nicht übernommen (${sub.url}): ${reason}`);
+                 failed.push(`${sub.label} (${reason})`);
+@@ -399,6 +408,48 @@ export class ImportEditTab extends BaseEditTab {
+         }
+     }
+ 
++    /**
++     * Sucht in den Bildern der Firmenseiten Fotos der Ansprechpartner. Gefundene Bilder werden nur
++     * übernommen, wenn der Ansprechpartner noch kein Bild hat (ContactModel.img), und zusätzlich als Quelle
++     * (references) abgelegt.
++     * @param {{src: string, alt: string, title: string, context: string}[]} images Bilder der Seiten.
++     */
++    assignContactImages(images) {
++        if (!images.length) return;
++
++        const matches = ContactImageMatcher.match(this.application.contacts, images);
++        if (!matches.length) return;
++
++        const names = matches.map(({ contact, image }) => {
++            contact.img = image.src;
++            this.addImageReference(contact, image.src);
++            return this.contactName(contact);
++        });
++
++        this.applyAnalysisToAllTabs(null, "refresh");
++        Toast.show(`Foto gefunden für: ${names.join(", ")}.`, "success");
++    }
++
++    /**
++     * Legt das Bild eines Ansprechpartners als Quelle ab (einmal je Adresse).
++     * @param {object} contact Ansprechpartner.
++     * @param {string} src Bildadresse.
++     */
++    addImageReference(contact, src) {
++        if (this.application.references.some(reference => reference.url === src)) return;
++
++        const reference = new ReferenceModel();
++        reference.name = `Bild Ansprechpartner: ${this.contactName(contact)}`;
++        reference.url = src;
++        reference.capturedAt = new Date().toISOString();
++        this.application.references.push(reference);
++    }
++
++    /** @returns {string} Vor- und Nachname des Ansprechpartners. */
++    contactName(contact) {
++        return [contact.name.firstname, contact.name.lastname].filter(Boolean).join(" ");
++    }
++
+     showCompanyPageHint(url, reason) {
+         console.warn(`Info-Seite der Firma nicht übernommen (${url}): ${reason}`);
+         Toast.show(
+diff --git a/package.json b/package.json
+index 27a89e9..3094d45 100644
+--- a/package.json
++++ b/package.json
+@@ -10,6 +10,7 @@
+     "test:workmodel": "node testdata/run-workmodel-test.mjs",
+     "test:importflow": "node testdata/run-importflow-test.mjs",
+     "test:subpages": "node testdata/run-subpages-test.mjs",
++    "test:contactimages": "node testdata/run-contactimages-test.mjs",
+     "browser:check": "node server/BrowserCheck.js"
+   },
+   "devDependencies": {
+diff --git a/testdata/run-contactimages-test.mjs b/testdata/run-contactimages-test.mjs
+new file mode 100644
+index 0000000..8220187
+--- /dev/null
++++ b/testdata/run-contactimages-test.mjs
+@@ -0,0 +1,243 @@
++import { Analyzer } from "../js/analysis/Analyzer.js";
++import { AnalysisController } from "../js/controllers/edit/AnalysisController.js";
++import { ContactImageMatcher } from "../js/io/ContactImageMatcher.js";
++import { ImageCollector } from "../js/io/ImageCollector.js";
++import { AppModel } from "../js/models/AppModel.js";
++import { ContactModel } from "../js/models/ContactModel.js";
++import { SourcesTemplate } from "../js/templates/detail/SourcesTemplate.js";
++import { ImportStatus } from "../js/ui/edit/ImportStatus.js";
++import { Toast } from "../js/views/windows/Toast.js";
++import { ImportEditTab } from "../js/views/edit/ImportEditTab.js";
++
++// Prüft die Fotos der Ansprechpartner: Bilder einer Seite sammeln, den Ansprechpartnern zuordnen
++// (ContactModel.img, zusätzlich als Quelle in references) und der Ablauf auf der Firmenseite.
++// Der DOM-Teil (Bilder sammeln, ImportJobPage) braucht jsdom (npm install --no-save jsdom).
++const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
++globalThis.document = { querySelector: () => null };
++const quiet = async fn => {
++    const original = { log: console.log, info: console.info, warn: console.warn, error: console.error, group: console.group, groupEnd: console.groupEnd, table: console.table };
++    for (const key of Object.keys(original)) console[key] = () => {};
++    try { return await fn(); } finally { Object.assign(console, original); }
++};
++
++const contact = (first, last, img = "") => {
++    const model = new ContactModel();
++    model.name.firstname = first;
++    model.name.lastname = last;
++    model.img = img;
++    return model;
++};
++const image = (src, alt = "", context = "", title = "") => ({ src, alt, title, context });
++
++// ---------- ContactImageMatcher ----------
++const erika = contact("Erika", "Beispiel");
++const hans = contact("Hans", "Muster");
++const byAlt = ContactImageMatcher.match([erika], [image("https://a.de/x.jpg", "Erika Beispiel, Vertrieb")]);
++const byFile = ContactImageMatcher.match([erika], [image("https://a.de/team/Erika-Beispiel_800x600.jpg")]);
++const byTitle = ContactImageMatcher.match([erika], [image("https://a.de/1.jpg", "", "", "Beispiel, Erika")]);
++const umlaut = ContactImageMatcher.match([contact("Jörg", "Müller")], [image("https://a.de/joerg-mueller.png")]);
++const sharp = ContactImageMatcher.match([contact("Hans", "Strauß")], [image("https://a.de/Hans_Strauss.jpg")]);
++const byContext = ContactImageMatcher.match([erika], [image("https://a.de/img1.jpg", "", "Erika Beispiel Vertrieb Telefon +49 5461 123457")]);
++const lastOnly = ContactImageMatcher.match([erika], [image("https://a.de/beispiel-foto.jpg")]);
++const lastOnlyAlt = ContactImageMatcher.match([erika], [image("https://a.de/9.jpg", "Beispiel")]);
++const otherFirstname = ContactImageMatcher.match([erika], [image("https://a.de/2.jpg", "Max Beispiel")]);
++const lastOnlyContext = ContactImageMatcher.match([erika], [image("https://a.de/3.jpg", "", "Beispiel GmbH")]);
++const sameLastname = ContactImageMatcher.match([erika, contact("Max", "Beispiel")], [image("https://a.de/4.jpg", "Beispiel")]);
++const hasImage = ContactImageMatcher.match([contact("Erika", "Beispiel", "https://alt.de/e.jpg")], [image("https://a.de/erika-beispiel.jpg")]);
++const noName = ContactImageMatcher.match([contact("", ""), contact("Erika", "")], [image("https://a.de/erika.jpg", "Erika")]);
++const two = ContactImageMatcher.match([erika, hans], [
++    image("https://a.de/a.jpg", "", "Erika Beispiel Hans Muster"),
++    image("https://a.de/hans-muster.jpg"),
++    image("https://a.de/erika-beispiel.jpg")
++]);
++const tie = ContactImageMatcher.match([erika], [image("https://a.de/erika-beispiel-1.jpg"), image("https://a.de/erika-beispiel-2.jpg")]);
++const foreign = ContactImageMatcher.match([erika], [image("https://a.de/hans-muster.jpg"), image("https://a.de/team.jpg", "Unser Team")]);
++
++// ---------- ImageCollector und ImportJobPage (jsdom) ----------
++let JSDOM = null;
++try { ({ JSDOM } = await import("jsdom")); } catch { /* ohne jsdom übersprungen */ }
++
++let collected = [];
++let extracted = null;
++if (JSDOM) {
++    const { ImportJobPage } = await import("../js/io/ImportJobPage.js");
++    globalThis.DOMParser = new JSDOM("").window.DOMParser;
++
++    const html = `<html><body>
++        <div id="cookie-banner"><img src="/cookie.jpg" alt="Cookie"></div>
++        <header><img src="/img/firmen-logo.png" alt="Logo"></header>
++        <main>
++          <div class="card"><img src="/team/erika-beispiel.jpg" alt="Erika Beispiel"><p>Erika Beispiel</p><p>Vertrieb</p></div>
++          <div class="card"><img src="data:image/gif;base64,R0lGOD" data-src="/team/hans.jpg" alt="Hans Muster"><p>Hans Muster, Technik</p></div>
++          <div class="card"><img srcset="/klein.jpg 300w, /gross.jpg 900w" alt="Mit srcset"></div>
++          <div class="card"><img src="https://cdn.firma.de/extern.jpg" width="400" height="300" alt="Extern"></div>
++          <div class="card"><img src="/team/erika-beispiel.jpg" alt="Doppelt"></div>
++          <img src="/img/symbol.svg" alt="Symbol">
++          <img src="/img/pixel.gif" width="1" height="1" alt="">
++          <img src="/img/winzig.jpg" width="20" height="20" alt="Winzig">
++          <img src="ftp://server/bild.jpg" alt="FTP">
++          <section><div><div><div><p>${"Sehr langer Text. ".repeat(30)}</p><img src="/img/ohne-umgebung.jpg" alt="Ohne"></div></div></div></section>
++        </main></body></html>`;
++
++    const doc = new JSDOM(html).window.document;
++    collected = ImageCollector.collect(doc.body, "https://www.firma.de/team/");
++    extracted = new ImportJobPage().extract(html, "https://www.firma.de/team/");
++}
++const bySrc = suffix => collected.find(entry => entry.src.endsWith(suffix));
++
++// ---------- Ablauf im Import ----------
++const KONTAKT = `Kontakt
++Sprechen Sie uns an
++Frau Erika Beispiel
++Vertrieb
++Telefon: +49 5461 123457
++E-Mail: erika.beispiel@firma.de
++Herr Hans Muster
++Technik
++E-Mail: hans.muster@firma.de`;
++const LONG = "Wir entwickeln Lösungen für das Internet der Dinge und begleiten Kunden von der Idee bis zum Betrieb. ".repeat(3);
++const SITE = "https://www.firma.de/";
++const MAIN = "https://www.linkedin.com/jobs/view/4200000001/";
++
++const result = (url, text, extra = {}) => ({
++    html: "", url, source: "Test", lines: text.split("\n"), text, links: [], images: [],
++    companyAboutUrl: "", companyUrl: "", blocked: false, ...extra
++});
++
++const pages = () => ({
++    [MAIN]: result(MAIN, `Frontend Developer (m/w/d)\nFIRMA\nOsnabrück\n\nÜber das Unternehmen\nWebsite\nhttps://www.firma.de\n${LONG}`),
++    [SITE]: result(SITE, LONG, {
++        links: [
++            { href: `${SITE}kontakt/`, label: "Kontakt", type: "intern" },
++            { href: `${SITE}team/`, label: "Team", type: "intern" },
++            { href: `${SITE}karriere/`, label: "Karriere", type: "intern" }
++        ],
++        images: [image(`${SITE}start.jpg`, "Startseite")]
++    }),
++    [`${SITE}kontakt/`]: result(`${SITE}kontakt/`, KONTAKT, { images: [image(`${SITE}fotos/erika-beispiel.jpg`, "Erika Beispiel")] }),
++    [`${SITE}team/`]: result(`${SITE}team/`, `Unser Team\n${LONG}`, { images: [image(`${SITE}fotos/h.jpg`, "", "Hans Muster Technik"), image(`${SITE}fotos/andere.jpg`, "Max Beispiel")] }),
++    [`${SITE}karriere/`]: result(`${SITE}karriere/`, `Karriere\n${LONG}`, { images: [image(`${SITE}fotos/karriere.jpg`, "Karriere")] })
++});
++
++function build(overrides = {}, preset = () => {}) {
++    const events = [];
++    const toasts = [];
++    const modes = [];
++    const app = new AppModel();
++    const controller = new AnalysisController();
++    const tab = new ImportEditTab({ querySelector: selector => (selector === "#fetchUrl" ? { disabled: false, textContent: "" } : null) });
++    const data = { ...pages(), ...overrides };
++
++    Toast.show = (message, type) => { toasts.push({ message, type }); };
++    preset(app);
++    tab.application = app;
++    tab.analyzer = new Analyzer();
++    tab.loading = new Set();
++    tab.status = new ImportStatus(() => null, 0);
++    tab.sideWait = null;
++    tab.applyAnalysisToAllTabs = (analysis, mode = "apply") => {
++        modes.push(mode);
++        if (mode === "supplement") controller.supplement(app, analysis);
++        else if (mode === "apply") controller.apply(app, analysis);
++    };
++    tab.urlImporter = {
++        fetch: async url => {
++            events.push(url);
++            await sleep(2);
++            const page = data[url];
++            if (page instanceof Error) throw page;
++            if (!page) throw new Error(`Keine Antwort für ${url}`);
++            return page;
++        }
++    };
++
++    return { tab, app, events, toasts, modes };
++}
++
++const run = async flow => quiet(async () => { await flow.tab.importPage(MAIN, () => flow.tab.urlImporter.fetch(MAIN), false, true, "dialog"); await sleep(40); });
++const imgOf = (flow, first) => flow.app.contacts.find(entry => entry.name.firstname === first)?.img;
++
++const flow = build();
++await run(flow);
++const referencesAfter = flow.app.references.map(reference => ({ name: reference.name, url: reference.url }));
++const toastsAfter = flow.toasts.filter(toast => toast.message.startsWith("Foto gefunden"));
++
++await quiet(() => flow.tab.assignContactImages([image(`${SITE}fotos/erika-beispiel.jpg`, "Erika Beispiel")]));
++const referencesTwice = flow.app.references.length;
++
++const preset = build({}, app => {
++    const model = new ContactModel();
++    model.name.firstname = "Erika";
++    model.name.lastname = "Beispiel";
++    model.img = "https://alt.de/erika.jpg";
++    app.contacts.push(model);
++});
++await run(preset);
++
++const failing = build({ [`${SITE}team/`]: new Error("Der Ziel-Server ist nicht erreichbar") });
++await run(failing);
++
++const noImages = build({ [`${SITE}kontakt/`]: result(`${SITE}kontakt/`, KONTAKT), [`${SITE}team/`]: result(`${SITE}team/`, `Unser Team\n${LONG}`) });
++await run(noImages);
++
++const rendered = new SourcesTemplate().render({ references: flow.app.references, importedRawData: [], job: {}, company: {} });
++
++const checks = [
++    // Zuordnung
++    ["Zuordnung: Vor- und Nachname im alt-Text", byAlt.length === 1 && byAlt[0].contact === erika && byAlt[0].score === 10],
++    ["Zuordnung: Vor- und Nachname im Dateinamen", byFile.length === 1 && byFile[0].score === 10],
++    ["Zuordnung: Nachname und Vorname im title (andere Reihenfolge)", byTitle.length === 1],
++    ["Zuordnung: Umlaute (Müller = mueller, Strauß = Strauss)", umlaut.length === 1 && sharp.length === 1],
++    ["Zuordnung: Name im Umgebungstext des Bildes", byContext.length === 1 && byContext[0].score === 6],
++    ["Zuordnung: Nachname allein im Dateinamen mit Füllwort (beispiel-foto.jpg)", lastOnly.length === 1 && lastOnly[0].score === 4],
++    ["Zuordnung: alt-Text nur der Nachname", lastOnlyAlt.length === 1],
++    ["Zuordnung: Nachname mit anderem Vornamen (Max Beispiel) zählt nicht", otherFirstname.length === 0],
++    ["Zuordnung: Nachname nur im Umgebungstext zählt nicht", lastOnlyContext.length === 0],
++    ["Zuordnung: gleicher Nachname bei zwei Ansprechpartnern: kein Treffer allein über den Nachnamen", sameLastname.length === 0],
++    ["Zuordnung: Ansprechpartner mit Bild bleibt unberührt", hasImage.length === 0],
++    ["Zuordnung: ohne Nachnamen kein Treffer", noName.length === 0],
++    ["Zuordnung: jedes Bild nur einmal, höchste Punkte zuerst", two.length === 2
++        && two.find(entry => entry.contact === erika).image.src.endsWith("erika-beispiel.jpg") && two.find(entry => entry.contact === hans).image.src.endsWith("hans-muster.jpg")],
++    ["Zuordnung: bei gleichen Punkten das Bild, das weiter vorn steht", tie.length === 1 && tie[0].image.src.endsWith("-1.jpg")],
++    ["Zuordnung: fremde Fotos und Teamfotos ohne Namen bleiben draußen", foreign.length === 0],
++
++    // Bilder sammeln (jsdom)
++    ...(JSDOM ? [
++        ["Bilder: relative Adresse wird zur absoluten Adresse", bySrc("/team/erika-beispiel.jpg")?.src === "https://www.firma.de/team/erika-beispiel.jpg"],
++        ["Bilder: alt und Umgebungstext (Karte mit Name und Position, Elemente durch Leerzeichen getrennt)", bySrc("erika-beispiel.jpg")?.alt === "Erika Beispiel" && /Erika Beispiel Vertrieb/.test(bySrc("erika-beispiel.jpg")?.context)],
++        ["Bilder: nachgeladenes Bild (data-src) statt Platzhalter", bySrc("/team/hans.jpg")?.alt === "Hans Muster" && !collected.some(entry => entry.src.startsWith("data:"))],
++        ["Bilder: srcset nimmt das größte Bild", Boolean(bySrc("/gross.jpg")) && !bySrc("/klein.jpg")],
++        ["Bilder: Adresse auf anderer Domain bleibt erhalten", Boolean(bySrc("https://cdn.firma.de/extern.jpg"))],
++        ["Bilder: Logo, Symbol (svg), Pixel, winzige und fremde Protokolle bleiben draußen",
++            !collected.some(entry => /logo|symbol|pixel|winzig|ftp:/.test(entry.src))],
++        ["Bilder: jede Adresse nur einmal", new Set(collected.map(entry => entry.src)).size === collected.length],
++        ["Bilder: zu langer Umgebungstext ergibt keinen Kontext", bySrc("/img/ohne-umgebung.jpg")?.context === ""],
++        ["Import: extract liefert images, Banner-Bilder fehlen", Array.isArray(extracted?.images) && extracted.images.some(entry => entry.src.endsWith("erika-beispiel.jpg"))
++            && !extracted.images.some(entry => entry.src.endsWith("cookie.jpg"))]
++    ] : []),
++
++    // Ablauf
++    ["Ablauf: Kontakt, dann Team, dann Karriere (Reihenfolge der Unterseiten)", flow.events.join() === [MAIN, SITE, `${SITE}kontakt/`, `${SITE}team/`, `${SITE}karriere/`].join()],
++    ["Ablauf: Bild aus der Kontaktseite beim Ansprechpartner gespeichert (contact.img)", imgOf(flow, "Erika") === `${SITE}fotos/erika-beispiel.jpg`],
++    ["Ablauf: Bild aus der Teamseite (Name im Umgebungstext) beim zweiten Ansprechpartner", imgOf(flow, "Hans") === `${SITE}fotos/h.jpg`],
++    ["Ablauf: Bild mit anderem Vornamen (Max Beispiel) wird niemandem zugeordnet", !flow.app.contacts.some(entry => entry.img.endsWith("andere.jpg"))],
++    ["Ablauf: Quellen erhalten je Bild einen Eintrag mit Namen und Adresse", referencesAfter.length === 2
++        && referencesAfter.some(entry => entry.name === "Bild Ansprechpartner: Erika Beispiel" && entry.url === `${SITE}fotos/erika-beispiel.jpg`)
++        && referencesAfter.some(entry => entry.name === "Bild Ansprechpartner: Hans Muster" && entry.url === `${SITE}fotos/h.jpg`)],
++    ["Ablauf: eine Meldung mit den Namen, Reiter werden neu geladen", toastsAfter.length === 1 && /Erika Beispiel, Hans Muster|Hans Muster, Erika Beispiel/.test(toastsAfter[0].message) && flow.modes.includes("refresh")],
++    ["Ablauf: wiederholte Suche legt keine Quelle doppelt an", referencesTwice === 2],
++    ["Ablauf: vorhandenes Bild wird nicht überschrieben, keine Quelle dazu", imgOf(preset, "Erika") === "https://alt.de/erika.jpg" && !preset.app.references.some(reference => reference.name.includes("Erika"))],
++    ["Ablauf: Bilder nicht erreichbarer Unterseiten zählen nicht (Teamseite fehlt: Hans ohne Bild, Erika mit Bild)", imgOf(failing, "Erika") === `${SITE}fotos/erika-beispiel.jpg` && imgOf(failing, "Hans") === ""],
++    ["Ablauf: ohne Bilder keine Meldung und kein Neuladen", noImages.toasts.every(toast => !toast.message.startsWith("Foto gefunden")) && !noImages.modes.includes("refresh")],
++    ["Quellenansicht zeigt die Bilder", rendered.includes("Bild Ansprechpartner: Erika Beispiel") && rendered.includes("erika-beispiel.jpg")]
++];
++
++let failed = 0;
++for (const [name, ok] of checks) {
++    if (ok) console.log(`OK     | ${name}`);
++    else { failed++; console.log(`FEHLER | ${name}`); }
++}
++
++if (!JSDOM) console.log("HINWEIS: jsdom fehlt - Prüfungen zum Sammeln der Bilder übersprungen. Mit \"npm install --no-save jsdom\" nachholen.");
++console.log(failed ? `\n=== ${failed} VON ${checks.length} FEHLGESCHLAGEN ===` : `\n=== ALLE ${checks.length} TESTS OK ===`);
++process.exit(failed ? 1 : 0);
+diff --git a/testdata/run-subpages-test.mjs b/testdata/run-subpages-test.mjs
+index 65d53c8..7ab1559 100644
+--- a/testdata/run-subpages-test.mjs
++++ b/testdata/run-subpages-test.mjs
+@@ -67,7 +67,8 @@ const limited = TextMerge.supplementText("", "Satz eins ist hier. Satz zwei ist
+ const links = [
+     { href: "https://www.inside-m2m.de/leistungen/", label: "Leistungen", type: "intern" },
+     { href: "https://www.inside-m2m.de/kontakt/", label: "Kontakt", type: "intern" },
+-    { href: "https://www.inside-m2m.de/team/kontakt-formular/", label: "Formular", type: "intern" },
++    { href: "https://www.inside-m2m.de/formulare/kontakt-formular/", label: "Formular", type: "intern" },
++    { href: "https://www.inside-m2m.de/unternehmen/team/", label: "Unser Team", type: "intern" },
+     { href: "https://www.inside-m2m.de/karriere/", label: "Karriere", type: "intern" },
+     { href: "https://www.inside-m2m.de/impressum/", label: "Impressum", type: "intern" },
+     { href: "https://www.inside-m2m.de/impressum/", label: "Impressum", type: "intern" },
+@@ -237,14 +238,14 @@ const checks = [
+     ["Liste: Einträge nur einmal, ohne Groß-/Kleinschreibung", JSON.stringify(TextMerge.union(["30 Tage Urlaub"], ["30 tage urlaub", "Homeoffice"])) === JSON.stringify(["30 Tage Urlaub", "Homeoffice"])],
+ 
+     // Unterseiten finden
+-    ["Links: Kontakt, Karriere, Impressum in dieser Reihenfolge", found.map(page => page.key).join() === "contact,career,imprint"],
++    ["Links: Kontakt, Team, Karriere, Impressum in dieser Reihenfolge", found.map(page => page.key).join() === "contact,team,career,imprint"],
+     ["Links: Impressum steht zuletzt", found.at(-1).key === "imprint"],
+-    ["Links: Linktext vor Pfad, keine Dateien, keine fremden Seiten", found[0].url === "https://www.inside-m2m.de/kontakt/" && found[1].url === "https://www.inside-m2m.de/karriere/" && found.length === 3],
++    ["Links: Linktext vor Pfad, keine Dateien, keine fremden Seiten", found[0].url === "https://www.inside-m2m.de/kontakt/" && found[1].url === "https://www.inside-m2m.de/unternehmen/team/" && found[2].url === "https://www.inside-m2m.de/karriere/" && found.length === 4],
+     ["Links: Reihenfolge der Links auf der Seite ist egal", reversed.map(page => page.url).join() === found.map(page => page.url).join()],
+     ["Links: Unterseite der Domain (karriere.inside-m2m.de)", subdomain.length === 1 && subdomain[0].url === "https://karriere.inside-m2m.de/"],
+     ["Links: Begriff im Pfad genügt (/de/imprint)", byPath.length === 1 && byPath[0].key === "imprint"],
+     ["Links: ohne Treffer nichts", none.length === 0 && CompanySubpages.find(links, "kein-link").length === 0],
+-    ["Unterseiten: Kontakt, Karriere, Impressum (Impressum zuletzt)", ImportConstants.SUBPAGES.map(page => page.key).join() === "contact,career,imprint"],
++    ["Unterseiten: Kontakt, Team, Karriere, Impressum (Impressum zuletzt)", ImportConstants.SUBPAGES.map(page => page.key).join() === "contact,team,career,imprint"],
+ 
+     // Ergänzen statt Überschreiben
+     ["Ergänzen: vorhandener Name und Telefon bleiben", afterImpressum.name === "INSIDE M2M" && afterImpressum.phone === "+49 1111 1"],

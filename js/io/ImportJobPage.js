@@ -1,6 +1,7 @@
 import { ImportConstants } from "../constants/ImportConstants.js";
 import { ParserConstants } from "../constants/ParserConstants.js";
 import { SectionParser } from "../analysis/parser/SectionParser.js";
+import { ImageCollector } from "./ImageCollector.js";
 
 const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
 
@@ -19,7 +20,8 @@ export class ImportJobPage {
      * @param {string} html Vollständiges HTML der Seite.
      * @param {string} pageUrl Adresse der Seite (für relative Links).
      * @returns {{url: string, source: string, lines: string[], text: string,
-     *            links: {href: string, label: string, type: string}[], companyAboutUrl: string,
+     *            links: {href: string, label: string, type: string}[],
+     *            images: {src: string, alt: string, title: string, context: string}[], companyAboutUrl: string,
      *            companyUrl: string, blocked: boolean}}
      *          companyAboutUrl / companyUrl = Info-Seite und Hauptseite der Firma, gebildet aus dem
      *          Firmennamen im Link ("" ohne Link). blocked = true, wenn die Seite statt des Inhalts
@@ -39,8 +41,9 @@ export class ImportJobPage {
         const rawLines = this.dropJunk(this.toLines(container));
         const lines = this.cutIgnored([...this.headerLines(doc, rawLines), ...this.repairTruncated(rawLines, fullLines)]);
         const links = this.collectLinks(container, pageUrl);
+        const images = ImageCollector.collect(container, pageUrl);
         return {
-            url: pageUrl, source, lines, text: lines.join("\n"), links,
+            url: pageUrl, source, lines, text: lines.join("\n"), links, images,
             companyAboutUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_ABOUT_SUFFIX : "",
             companyUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_HOME_SUFFIX : "",
             blocked: this.isWall(lines)

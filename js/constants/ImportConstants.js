@@ -90,12 +90,31 @@ export class ImportConstants {
      */
     static SUBPAGES = [
         { key: "contact", label: "Kontakt", words: ["kontakt", "contact"] },
+        { key: "team", label: "Team", words: ["team", "unser team", "über uns", "ueber uns", "ueber-uns", "about us", "about-us", "about", "mitarbeiter", "ansprechpartner"] },
         { key: "career", label: "Karriere", words: ["karriere", "stellenangebote", "stellenanzeigen", "jobs", "career"] },
         { key: "imprint", label: "Impressum", words: ["impressum", "imprint", "legal notice"] }
     ];
 
     /** Adressen, die keine Seite sind (Dateien). */
     static SUBPAGE_FILE_REGEX = /\.(pdf|jpe?g|png|gif|svg|webp|zip|docx?|xlsx?|pptx?)(\?|$)/i;
+
+    /**
+     * Bilder einer Seite (für Ansprechpartner-Fotos): Attribute mit der Bildadresse (auch nachgeladene Bilder),
+     * Bilder, die keine Fotos sind, Mindestgröße, Höchstzahl und der Umgebungstext des Bildes.
+     */
+    static IMAGE_SRC_ATTRIBUTES = ["src", "data-src", "data-lazy-src", "data-original", "data-lazy"];
+    static IMAGE_SKIP_WORDS_REGEX = /(?:^|[^a-z])(?:logo|icon|sprite|pixel|tracking|favicon|spacer|arrow|flag|placeholder)(?:[^a-z]|$)/i;
+    static IMAGE_SKIP_FILE_REGEX = /\.(?:svg|ico)(?:[?#]|$)/i;
+    static IMAGE_MIN_SIZE = 60;
+    static IMAGE_MAX_COUNT = 80;
+    static IMAGE_CONTEXT_LEVELS = 3;
+    static IMAGE_CONTEXT_MAX_CHARS = 250;
+
+    /** Ein Foto muss zum Ansprechpartner passen: Mindestpunkte bei der Zuordnung (ContactImageMatcher). */
+    static IMAGE_MATCH_MIN_SCORE = 4;
+
+    /** Füllwörter in alt-Text und Dateiname, die einem Nachnamen allein nicht im Weg stehen ("mueller-foto.jpg"). */
+    static IMAGE_FILLER_WORDS = ["foto", "bild", "photo", "portrait", "profil", "team", "kontakt", "bewerbung"];
 
     /** Höchstzahl neuer Ansprechpartner je ergänzter Seite (Kontaktseiten listen oft ein ganzes Team). */
     static MAX_SUPPLEMENT_CONTACTS = 5;

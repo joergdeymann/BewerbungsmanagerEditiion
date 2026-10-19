@@ -8,6 +8,8 @@ import { Analyzer } from "../../analysis/Analyzer.js";
 import { ImportInbox } from "../../io/ImportInbox.js";
 import { ImportStatus } from "../../ui/edit/ImportStatus.js";
 import { CompanySubpages } from "../../io/CompanySubpages.js";
+import { ContactImageMatcher } from "../../io/ContactImageMatcher.js";
+import { ReferenceModel } from "../../models/ReferenceModel.js";
 import { ImportConstants } from "../../constants/ImportConstants.js";
 import { BrowserConstants } from "../../../shared/BrowserConstants.js";
 
@@ -372,7 +374,11 @@ export class ImportEditTab extends BaseEditTab {
             return;
         }
 
-        await this.loadSubpages(page, url);
+        const images = [...(page?.images ?? [])];
+        await this.loadSubpages(page, url, images);
+
+        // Erst jetzt sind alle Ansprechpartner der Firmenseiten bekannt.
+        this.assignContactImages(images);
     }
 
     /**
@@ -380,14 +386,17 @@ export class ImportEditTab extends BaseEditTab {
      * Impressum zuletzt). Nicht erreichbare Seiten werden in einem Hinweis zusammengefasst.
      * @param {{links?: object[], url?: string}} page Ergebnis der Firmenseite.
      * @param {string} fallbackUrl Adresse der Firmenseite, falls das Ergebnis keine nennt.
+     * @param {object[]} [images] Sammelliste für die Bilder der übernommenen Unterseiten.
      */
-    async loadSubpages(page, fallbackUrl) {
+    async loadSubpages(page, fallbackUrl, images = []) {
         const failed = [];
 
         for (const sub of CompanySubpages.find(page?.links ?? [], page?.url || fallbackUrl)) {
             if (this.hasEntry(sub.url) || this.loading.has(sub.url)) continue;
 
-            const reason = await this.importPage(sub.url, () => this.urlImporter.fetch(sub.url), true, false, "website", "company", sub.label);
+            let loaded = null;
+            const reason = await this.importPage(sub.url, async () => (loaded = await this.urlImporter.fetch(sub.url)), true, false, "website", "company", sub.label);
+            if (!reason) images.push(...(loaded?.images ?? []));
             if (reason) {
                 console.warn(`Firmenseite (${sub.label}) nicht übernommen (${sub.url}): ${reason}`);
                 failed.push(`${sub.label} (${reason})`);
@@ -397,6 +406,48 @@ export class ImportEditTab extends BaseEditTab {
         if (failed.length) {
             Toast.show(`Nicht übernommen: ${failed.join(", ")}.`, "info", BrowserConstants.HINT_DURATION_MS);
         }
+    }
+
+    /**
+     * Sucht in den Bildern der Firmenseiten Fotos der Ansprechpartner. Gefundene Bilder werden nur
+     * übernommen, wenn der Ansprechpartner noch kein Bild hat (ContactModel.img), und zusätzlich als Quelle
+     * (references) abgelegt.
+     * @param {{src: string, alt: string, title: string, context: string}[]} images Bilder der Seiten.
+     */
+    assignContactImages(images) {
+        if (!images.length) return;
+
+        const matches = ContactImageMatcher.match(this.application.contacts, images);
+        if (!matches.length) return;
+
+        const names = matches.map(({ contact, image }) => {
+            contact.img = image.src;
+            this.addImageReference(contact, image.src);
+            return this.contactName(contact);
+        });
+
+        this.applyAnalysisToAllTabs(null, "refresh");
+        Toast.show(`Foto gefunden für: ${names.join(", ")}.`, "success");
+    }
+
+    /**
+     * Legt das Bild eines Ansprechpartners als Quelle ab (einmal je Adresse).
+     * @param {object} contact Ansprechpartner.
+     * @param {string} src Bildadresse.
+     */
+    addImageReference(contact, src) {
+        if (this.application.references.some(reference => reference.url === src)) return;
+
+        const reference = new ReferenceModel();
+        reference.name = `Bild Ansprechpartner: ${this.contactName(contact)}`;
+        reference.url = src;
+        reference.capturedAt = new Date().toISOString();
+        this.application.references.push(reference);
+    }
+
+    /** @returns {string} Vor- und Nachname des Ansprechpartners. */
+    contactName(contact) {
+        return [contact.name.firstname, contact.name.lastname].filter(Boolean).join(" ");
     }
 
     showCompanyPageHint(url, reason) {

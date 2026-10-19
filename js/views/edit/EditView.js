@@ -76,14 +76,15 @@ export class EditView {
      * Übernimmt das Analyseergebnis in das Model und lädt danach alle Reiter neu
      * aus dem Model. Die Reiter selbst schreiben nichts ins Model.
      * @param {object} result Ergebnis der Textanalyse.
-     * @param {"apply"|"supplement"} [mode] apply überschreibt mit gefundenen Werten (Anzeige),
-     *        supplement füllt nur Leeres und ergänzt Neues (Seiten der Firmen-Website).
+     * @param {"apply"|"supplement"|"refresh"} [mode] apply überschreibt mit gefundenen Werten (Anzeige),
+     *        supplement füllt nur Leeres und ergänzt Neues (Seiten der Firmen-Website),
+     *        refresh lädt die Reiter nur neu (das Model wurde schon geändert, result bleibt leer).
      */
     applyAnalysisToAllTabs(result, mode = "apply") {
         const controller = this.controller.analysisController;
 
         if (mode === "supplement") controller.supplement(this.application, result);
-        else controller.apply(this.application, result);
+        else if (mode !== "refresh") controller.apply(this.application, result);
 
         this.reloadTabs();
     }

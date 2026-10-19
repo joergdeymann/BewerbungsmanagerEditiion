@@ -67,7 +67,8 @@ const limited = TextMerge.supplementText("", "Satz eins ist hier. Satz zwei ist 
 const links = [
     { href: "https://www.inside-m2m.de/leistungen/", label: "Leistungen", type: "intern" },
     { href: "https://www.inside-m2m.de/kontakt/", label: "Kontakt", type: "intern" },
-    { href: "https://www.inside-m2m.de/team/kontakt-formular/", label: "Formular", type: "intern" },
+    { href: "https://www.inside-m2m.de/formulare/kontakt-formular/", label: "Formular", type: "intern" },
+    { href: "https://www.inside-m2m.de/unternehmen/team/", label: "Unser Team", type: "intern" },
     { href: "https://www.inside-m2m.de/karriere/", label: "Karriere", type: "intern" },
     { href: "https://www.inside-m2m.de/impressum/", label: "Impressum", type: "intern" },
     { href: "https://www.inside-m2m.de/impressum/", label: "Impressum", type: "intern" },
@@ -237,14 +238,14 @@ const checks = [
     ["Liste: Einträge nur einmal, ohne Groß-/Kleinschreibung", JSON.stringify(TextMerge.union(["30 Tage Urlaub"], ["30 tage urlaub", "Homeoffice"])) === JSON.stringify(["30 Tage Urlaub", "Homeoffice"])],
 
     // Unterseiten finden
-    ["Links: Kontakt, Karriere, Impressum in dieser Reihenfolge", found.map(page => page.key).join() === "contact,career,imprint"],
+    ["Links: Kontakt, Team, Karriere, Impressum in dieser Reihenfolge", found.map(page => page.key).join() === "contact,team,career,imprint"],
     ["Links: Impressum steht zuletzt", found.at(-1).key === "imprint"],
-    ["Links: Linktext vor Pfad, keine Dateien, keine fremden Seiten", found[0].url === "https://www.inside-m2m.de/kontakt/" && found[1].url === "https://www.inside-m2m.de/karriere/" && found.length === 3],
+    ["Links: Linktext vor Pfad, keine Dateien, keine fremden Seiten", found[0].url === "https://www.inside-m2m.de/kontakt/" && found[1].url === "https://www.inside-m2m.de/unternehmen/team/" && found[2].url === "https://www.inside-m2m.de/karriere/" && found.length === 4],
     ["Links: Reihenfolge der Links auf der Seite ist egal", reversed.map(page => page.url).join() === found.map(page => page.url).join()],
     ["Links: Unterseite der Domain (karriere.inside-m2m.de)", subdomain.length === 1 && subdomain[0].url === "https://karriere.inside-m2m.de/"],
     ["Links: Begriff im Pfad genügt (/de/imprint)", byPath.length === 1 && byPath[0].key === "imprint"],
     ["Links: ohne Treffer nichts", none.length === 0 && CompanySubpages.find(links, "kein-link").length === 0],
-    ["Unterseiten: Kontakt, Karriere, Impressum (Impressum zuletzt)", ImportConstants.SUBPAGES.map(page => page.key).join() === "contact,career,imprint"],
+    ["Unterseiten: Kontakt, Team, Karriere, Impressum (Impressum zuletzt)", ImportConstants.SUBPAGES.map(page => page.key).join() === "contact,team,career,imprint"],
 
     // Ergänzen statt Überschreiben
     ["Ergänzen: vorhandener Name und Telefon bleiben", afterImpressum.name === "INSIDE M2M" && afterImpressum.phone === "+49 1111 1"],

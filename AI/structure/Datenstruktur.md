@@ -76,7 +76,9 @@ Alle Models stellen ihre Daten über `get data` / `set data` bereit. Die flache 
   damit beide unabhängig voneinander eigene Zusatzfelder bekommen können.
 - `ReferenceModel` (erbt `CapturedContentModel`) – Quelle einer Erfassung: `id`, `url`,
   `capturedAt`, `content`, zusätzlich `name`. Wird als Liste (`references`) direkt von
-  `AppModel` geführt; erscheint in der Detail-Ansicht unter "Quellen".
+  `AppModel` geführt; erscheint in der Detail-Ansicht unter "Quellen". Beim Import der
+  Firmenseiten werden zugeordnete Fotos der Ansprechpartner (`ContactModel.img`) hier als
+  "Bild Ansprechpartner: <Name>" mit der Bildadresse abgelegt.
 - `ImportedTextModel` (erbt `CapturedContentModel`) – ein roher, importierter Textblock
   für die Analyse-Pipeline im Editor: `id`, `url`, `capturedAt`, `content`, zusätzlich
   `supplement` (true bei Seiten der Firmen-Website: Firmenseite, Kontakt, Karriere,

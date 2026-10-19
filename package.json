@@ -10,9 +10,10 @@
     "test:workmodel": "node testdata/run-workmodel-test.mjs",
     "test:importflow": "node testdata/run-importflow-test.mjs",
     "test:subpages": "node testdata/run-subpages-test.mjs",
+    "test:contactimages": "node testdata/run-contactimages-test.mjs",
     "browser:check": "node server/BrowserCheck.js"
   },
   "devDependencies": {
-    "fake-indexeddb": "^6.2.5"
+    "fake-indexeddb": "^6.2.6"
   }
 }

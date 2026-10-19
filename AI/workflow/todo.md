@@ -10,8 +10,8 @@ Stand: 2026-10-13 (ArbeitsModel umgesetzt)
   - Firmenwebsite (Firmenseite) samt Unterseiten Kontakt, Karriere und Impressum als eigene
     `ReferenceModel`-Einträge. Die Seiten werden beim Import seit 2026-10-14 immer mitgeladen
     und als Einträge unter "Übernommene Texte" abgelegt; die Verknüpfung in `references[]` fehlt noch.
-  - Bild-URLs der Ansprechpartner (`contact.img`) als eigene `ReferenceModel`-Einträge.
-    Bilder werden nur für Ansprechpartner benötigt, daher nur diese.
+  - Bild-URLs der Ansprechpartner sind seit 2026-10-14 als `ReferenceModel`-Einträge umgesetzt
+    ("Bild Ansprechpartner: <Name>", beim Import der Firmenseiten).
 - `SourcesTemplate.js` zeigt bewusst nur, was in `references[]` gespeichert ist
   (keine Live-Ableitung aus Firmenwebsite/Bildern).
 - Quellen-Liste: Sortierung per Spaltenüberschrift ist angelegt; die Filterfunktion
@@ -42,11 +42,15 @@ Ausgabe als Detailansicht) ist im neuen Editor oder in der Detailansicht vorhand
   Namen ohne Anrede (reine Namenszeile, "Ihr Ansprechpartner: …") werden nicht gefunden.
 - Die Positionszeile wird nur erkannt, wenn der Name als alleinstehende Zeile oder am
   Zeilenende vorkommt (nächste Zeile = Position).
-- Bilder der Ansprechpartner auf der Firmenseite (Website der Firma) finden, dem Kontakt
-  zuordnen (`contact.img`) und als Quelle verknüpfen. Die Firmenseite wird geladen, die Suche nach
-  Bildern und die Zuordnung zum Namen fehlen noch.
-- `ContactModel` unterstützt ein Bild (`img`). Bilder werden nur für Ansprechpartner benötigt;
-  Ablage in den Quellen siehe oben.
+- Fotos der Ansprechpartner werden beim Import der Firmenseiten gesucht und zugeordnet (Name im
+  alt-Text, title, Dateinamen oder Umgebungstext; nur wenn `contact.img` leer ist). Offen:
+  - Die Kontaktliste (Detailansicht) zeigt keine Bilder, nur der Primärkontakt im Kopf der Kontaktansicht.
+  - Der Editor-Reiter "Kontakt" hat kein Feld "Bild (URL)" (das Fenster "Ansprechpartner bearbeiten" hat es).
+  - Fotos hinter JavaScript (nachgeladene Galerien, Karussells) oder Namen nur im Bild fehlen;
+    Fotos mit anderer Schreibweise des Namens oder nur dem Nachnamen neben einem fremden Vornamen
+    werden bewusst nicht zugeordnet (lieber kein Foto als ein falsches).
+  - Die Teamseite wird nur geladen, wenn die Firmenseite sie verlinkt (Linktext Team, Über uns, About
+    oder Pfad); Ansprechpartner kommen weiter nur aus Texten mit Anrede (Frau/Herr).
 
 ## Firmendaten
 - IndustryConstants: Die Branchenliste ordnet nur Stichwörter zu; im Company-Model steht weiter
