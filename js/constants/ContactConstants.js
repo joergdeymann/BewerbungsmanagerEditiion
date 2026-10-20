@@ -9,6 +9,30 @@ export class ContactConstants {
     // Ein Namensbestandteil: großgeschriebenes Wort mit optionalem Bindestrich/Punkt.
     static NAME_TOKEN_REGEX = /^[\p{Lu}][\p{L}\p{N}'’-]*$/u;
 
+    // Ansprechpartner ohne Anrede: Der Name muss direkt hinter einem Auslöser stehen
+    // ("Ihr Ansprechpartner: Max Mustermann", "Ihre Ansprechpartnerin ist Erika Beispiel", "Kontakt: ...").
+    // Gruppe 1 ist der Text hinter dem Auslöser (leer, wenn der Name in der nächsten Zeile steht).
+    static TRIGGER_REGEX = /(?:^|[^\p{L}])(?:Ihr(?:e|en)?\s+)?(?:Ansprechpartner(?:in)?|Kontaktperson|Kontakt)(?![\p{L}])(?:\s+(?:ist|lautet|bei\s+uns|im\s+Haus))?\s*(?::|[-–—]|\bist\b)?\s*(.*)$/u;
+
+    // Der Auslöser steht allein in der Zeile (der Name folgt in der nächsten Zeile).
+    static TRIGGER_ALONE_REGEX = /^(?:Ihr(?:e|en)?\s+)?(?:Ansprechpartner(?:in)?|Kontaktperson|Kontakt)\s*:?$/iu;
+
+    // Strenger Namensbestandteil ohne Anrede: Großbuchstabe, dann nur Kleinbuchstaben (auch mit Bindestrich).
+    // Verwirft Großschreibung (MAX), Ziffern (M2M) und Wortreste.
+    static STRICT_NAME_REGEX = /^\p{Lu}\p{Ll}+(?:[-'’]\p{Lu}?\p{Ll}+)*$/u;
+
+    // Wörter, die kein Name sind (kleingeschrieben): Abteilungen, Beschriftungen, Rechtsformen, Anreden.
+    static NAME_STOP_WORDS = [
+        "personalabteilung", "personal", "personalleitung", "recruiting", "recruitment", "bewerbermanagement", "human", "resources",
+        "team", "abteilung", "zentrale", "empfang", "info", "kontakt", "ansprechpartner", "ansprechpartnerin", "bewerbung",
+        "bewerbungen", "karriere", "service", "support", "vertrieb", "einkauf", "geschäftsführung", "geschäftsführer",
+        "unternehmen", "firma", "telefon", "telefonnummer", "tel", "mobil", "fax", "mail", "email", "homepage", "website",
+        "impressum", "datenschutz", "gmbh", "mbh", "ag", "kg", "ug", "ohg", "gbr", "co", "herr", "frau", "hr", "ceo", "cto"
+    ];
+
+    // Beschriftung einer Kontaktzeile ("E-Mail: ...", "Tel.: ..."): keine Position.
+    static ROLE_LABEL_REGEX = /^\s*(?:e-?mail|mail|telefon|tel\.?|mobil|phone|fax|durchwahl)\b\s*[:.]/iu;
+
     // Harte Obergrenze fuer die Suche nach dem Namen (verhindert, dass der
     // Kontaktblock den gesamten restlichen Text einsammelt).
     static CONTACT_BLOCK_SIZE = 25;

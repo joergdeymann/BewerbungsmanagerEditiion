@@ -3,8 +3,11 @@ import { CompanyConstants } from "../../constants/CompanyConstants.js";
 import { ImportConstants } from "../../constants/ImportConstants.js";
 
 /**
- * Findet Ansprechpartner in einem Anzeigentext über die Anrede
- * ("Herr/Frau <Titel> <Name>") und ermittelt Position, E-Mail und Telefon.
+ * Findet Ansprechpartner in einem Anzeigentext und ermittelt Position, E-Mail und Telefon.
+ *
+ * Quellen: die Anrede ("Herr/Frau <Titel> <Name>") und, nachrangig, ein Name ohne Anrede direkt hinter
+ * einem Auslöser ("Ihr Ansprechpartner: Max Mustermann"). Ohne Anrede gelten strenge Regeln, damit keine
+ * falschen Personen entstehen (siehe parseStrictName); im Zweifel wird nichts übernommen.
  */
 export class ContactExtractor {
     /**
@@ -22,7 +25,7 @@ export class ContactExtractor {
         const contacts = [];
         const seen = new Set();
 
-        for (const person of this.matchSalutations()) {
+        for (const person of [...this.matchSalutations(), ...this.matchTriggers()]) {
             const key = `${person.firstname} ${person.lastname}`.toLowerCase();
             if (seen.has(key)) continue;
             seen.add(key);
@@ -66,6 +69,70 @@ export class ContactExtractor {
         }
 
         return results;
+    }
+
+    /**
+     * Findet Namen ohne Anrede hinter einem Auslöser (Ansprechpartner/-in, Kontaktperson, Kontakt). Steht der
+     * Auslöser allein in der Zeile, zählt die nächste Zeile, wenn sie nur aus einem Namen besteht.
+     * @returns {Array<{salutation: string, title: string, firstname: string, lastname: string}>} Personen ohne Anrede.
+     */
+    matchTriggers() {
+        const results = [];
+
+        this.lines.forEach((line, index) => {
+            const match = line.trim().match(ContactConstants.TRIGGER_REGEX);
+            if (!match) return;
+
+            const rest = match[1].trim();
+            const alone = ContactConstants.TRIGGER_ALONE_REGEX.test(line.trim());
+            const person = this.parseStrictName(rest || (alone ? this.nextContentLine(index) : ""));
+
+            if (person) results.push({ salutation: "", ...person });
+        });
+
+        return results;
+    }
+
+    /**
+     * Zerlegt Text ohne Anrede streng in Titel, Vor- und Nachname. Nur ein Name aus genau zwei Wörtern
+     * (Großbuchstabe, dann Kleinbuchstaben), der kein Stoppwort ist. Es wird verworfen, wenn danach ohne
+     * Trennzeichen (Komma, Punkt, Klammer) ein weiteres großgeschriebenes Wort folgt (3 Namen, Firma,
+     * Rechtsform, Abteilung) oder der Text mit einer Anrede beginnt (das erledigt die Anrede-Erkennung).
+     * @param {string} rest Text hinter dem Auslöser.
+     * @returns {{title: string, firstname: string, lastname: string}|null} Person oder null.
+     */
+    parseStrictName(rest) {
+        const tokens = String(rest ?? "").trim().split(/\s+/).filter(Boolean);
+        const titles = [];
+        let index = 0;
+
+        while (index < tokens.length && ContactConstants.TITLE_REGEX.test(tokens[index].replace(/[,;:]+$/, ""))) {
+            titles.push(tokens[index].replace(/[,;:.]+$/, ""));
+            index++;
+        }
+
+        const first = tokens[index];
+        const last = tokens[index + 1];
+        const after = tokens[index + 2];
+        if (!first || !last) return null;
+
+        const firstname = first;
+        const lastname = last.replace(/[,;:.)]+$/, "");
+        if (!this.isStrictName(firstname) || !this.isStrictName(lastname)) return null;
+        const separated = /[,;:.)]$/.test(last);
+        if (after !== undefined && !separated && /^\p{Lu}/u.test(after)) return null;
+        if (ContactConstants.LEGAL_FORM_HINT.test(`${firstname} ${lastname} ${after ?? ""}`)) return null;
+
+        return { title: titles.join(" "), firstname, lastname };
+    }
+
+    /**
+     * @param {string} token Namensbestandteil.
+     * @returns {boolean} true, wenn das Wort wie ein Name aussieht und kein Stoppwort ist.
+     */
+    isStrictName(token) {
+        return ContactConstants.STRICT_NAME_REGEX.test(token)
+            && !ContactConstants.NAME_STOP_WORDS.includes(token.toLowerCase());
     }
 
     /**
@@ -237,7 +304,8 @@ export class ContactExtractor {
      */
     isRoleLine(line) {
         if (line.length > ContactConstants.ROLE_MAX_LENGTH) return false;
-        if (/\d/.test(line)) return false;
+        if (/\d/.test(line) || /@/.test(line)) return false;
+        if (ContactConstants.ROLE_LABEL_REGEX.test(line)) return false;
         if (/https?:|www\./i.test(line)) return false;
         if (ContactConstants.LEGAL_FORM_HINT.test(line)) return false;
 

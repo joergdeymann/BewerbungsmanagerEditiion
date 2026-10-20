@@ -25,6 +25,7 @@ AI/
     ├── AI_README.md       # Arbeitsregeln für /AI/workflow - immer zuerst lesen
     ├── WORKFLOW.md        # Aktueller Sprint-Ablauf
     ├── todo.md            # Offene Tasks & Status
+    ├── OpenFeatures.md    # Größere offene Funktionen und Ideen (noch nicht beschlossen)
     ├── workflow01.md      # Weitere Arbeitsanweisung (bei Bedarf)
     └── NewFiles/          # Import-Verzeichnis für extern bereitgestellte Skripte
 ```
@@ -100,7 +101,7 @@ AI/
 ### 📂 Daten, Tests, Dokumente & System (Ausgeblendet/Ignoriert)
 - `admin/` — Lokale Administrations-Oberfläche (`admin/index.html`, `admin/admin.js`).
 - `testdata/` — Testdaten und Testläufe: `Jobsinput.json` (Eingabedatensätze),
-  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-contactimages-test.mjs` (`npm run test:contactimages`), `run-workflow-test.mjs` (`npm run test:workflow`;
+  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-contactimages-test.mjs` (`npm run test:contactimages`), `run-contacts-test.mjs` (`npm run test:contacts`), `run-workflow-test.mjs` (`npm run test:workflow`;
   Import-Teil nur mit `npm install --no-save jsdom`), `run-tests.mjs`, `seed-browser.js`,
   `readme.md`.
 - `documents/` — Hochgeladene Nutzerdateien (PDFs, JPGs).

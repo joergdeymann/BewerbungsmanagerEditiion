@@ -38,19 +38,18 @@ Ausgabe als Detailansicht) ist im neuen Editor oder in der Detailansicht vorhand
   Individualisierung pro Aktionstyp steht noch aus.
 
 ## Ansprechpartner (ContactExtractor)
-- Ansprechpartner werden nur über eine Anrede ("Herr/Frau <Vorname> <Nachname>") erkannt.
-  Namen ohne Anrede (reine Namenszeile, "Ihr Ansprechpartner: …") werden nicht gefunden.
+- Ansprechpartner ohne Anrede werden seit 2026-10-14 nur hinter einem Auslöser erkannt ("Ihr
+  Ansprechpartner: Max Mustermann", Kontakt, Kontaktperson), streng und ohne zu raten. Nicht erkannt
+  werden bewusst: Nachnamen mit Zusatz (von, van, de), drei Namensteile, Namen ohne Auslöser (z. B.
+  Namenslisten auf Teamseiten) und Namen mit Firma oder Abteilung im selben Satz.
 - Die Positionszeile wird nur erkannt, wenn der Name als alleinstehende Zeile oder am
   Zeilenende vorkommt (nächste Zeile = Position).
 - Fotos der Ansprechpartner werden beim Import der Firmenseiten gesucht und zugeordnet (Name im
-  alt-Text, title, Dateinamen oder Umgebungstext; nur wenn `contact.img` leer ist). Offen:
-  - Die Kontaktliste (Detailansicht) zeigt keine Bilder, nur der Primärkontakt im Kopf der Kontaktansicht.
-  - Der Editor-Reiter "Kontakt" hat kein Feld "Bild (URL)" (das Fenster "Ansprechpartner bearbeiten" hat es).
-  - Fotos hinter JavaScript (nachgeladene Galerien, Karussells) oder Namen nur im Bild fehlen;
-    Fotos mit anderer Schreibweise des Namens oder nur dem Nachnamen neben einem fremden Vornamen
-    werden bewusst nicht zugeordnet (lieber kein Foto als ein falsches).
-  - Die Teamseite wird nur geladen, wenn die Firmenseite sie verlinkt (Linktext Team, Über uns, About
-    oder Pfad); Ansprechpartner kommen weiter nur aus Texten mit Anrede (Frau/Herr).
+  alt-Text, title, Dateinamen oder Umgebungstext; nur wenn `contact.img` leer ist). Namen nur im Bild
+  und Fotos mit anderer Schreibweise des Namens oder nur dem Nachnamen neben einem fremden Vornamen
+  werden bewusst nicht zugeordnet (lieber kein Foto als ein falsches). Die Teamseite wird nur geladen,
+  wenn die Firmenseite sie verlinkt (Linktext Team, Über uns, About oder Pfad). Fotos, die erst per
+  JavaScript entstehen: siehe `OpenFeatures.md`.
 
 ## Firmendaten
 - IndustryConstants: Die Branchenliste ordnet nur Stichwörter zu; im Company-Model steht weiter

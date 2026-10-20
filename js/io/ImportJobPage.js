@@ -31,6 +31,7 @@ export class ImportJobPage {
         const doc = new DOMParser().parseFromString(html, "text/html");
         const fullLines = this.jobPostingLines(doc);
         const slug = this.companySlug(doc, pageUrl);
+        ImageCollector.unwrapNoscript(doc);
         doc.querySelectorAll(`${ImportConstants.REMOVE_TAGS.join(",")},${ImportConstants.HIDDEN_SELECTOR}`).forEach(node => node.remove());
 
         // Banner zuerst entfernen: Sonst kann eine Überschrift im Banner den Bereich bestimmen.

@@ -70,11 +70,37 @@ export class ContactTemplate extends DetailBaseTemplate {
     sectionIcon(uiContact) {
         const image = (uiContact.contact?.img ?? "").trim();
 
-        if (!image) return `<span class="section-icon">👤</span>`;
+        if (!image) return ContactTemplate.emptyPhoto("header");
 
         const alt = uiContact.contact?.name?.full || "Ansprechpartner";
 
-        return `<img class="section-icon section-icon--image" src="${HtmlUtils.escape(image)}" alt="${HtmlUtils.escape(alt)}">`;
+        return this.photo(image, alt, "header");
+    }
+
+    /**
+     * Foto eines Ansprechpartners. Ohne Referrer geladen, weil viele Firmenseiten Fotos sperren, wenn die
+     * Anfrage von einer fremden Seite kommt (Hotlink-Schutz). Lädt das Bild nicht, ersetzt
+     * ContactSectionEvent.bindPhotos es durch die Ersatzanzeige.
+     * @param {string} src Bildadresse.
+     * @param {string} alt Name des Ansprechpartners.
+     * @param {"header"|"row"} kind Ort: Kopf der Kontaktansicht oder Zeile der Liste.
+     * @returns {string} HTML des Bildes.
+     */
+    photo(src, alt, kind) {
+        const css = kind === "row" ? "contact-photo" : "section-icon section-icon--image";
+
+        return `<img class="${css}" data-photo="${kind}" src="${HtmlUtils.escape(src)}" alt="${HtmlUtils.escape(alt)}" referrerpolicy="no-referrer" loading="lazy">`;
+    }
+
+    /**
+     * Ersatzanzeige ohne Foto (kein Bild hinterlegt oder Bild lädt nicht).
+     * @param {"header"|"row"} kind Ort: Kopf der Kontaktansicht oder Zeile der Liste.
+     * @returns {string} HTML der Ersatzanzeige.
+     */
+    static emptyPhoto(kind) {
+        return kind === "row"
+            ? `<span class="contact-photo contact-photo--empty">👤</span>`
+            : `<span class="section-icon">👤</span>`;
     }
 
     contactListRows(contacts) {
@@ -86,7 +112,10 @@ export class ContactTemplate extends DetailBaseTemplate {
 
         return contacts.map(contact => `
             <div class="field-with-button contact-row${contact.id === primaryId ? " active" : ""}" data-select-contact="${HtmlUtils.escape(contact.id)}">
-                <span>${HtmlUtils.escape(contact.name?.full || "—")}${contact.role ? " – " + HtmlUtils.escape(contact.role) : ""}</span>
+                <span class="contact-row__main">
+                    ${contact.img?.trim() ? this.photo(contact.img.trim(), contact.name?.full || "Ansprechpartner", "row") : ContactTemplate.emptyPhoto("row")}
+                    <span>${HtmlUtils.escape(contact.name?.full || "—")}${contact.role ? " – " + HtmlUtils.escape(contact.role) : ""}</span>
+                </span>
                 <span>
                     <button type="button" class="success" data-edit-contact="${HtmlUtils.escape(contact.id)}">Ändern</button>
                     <button type="button" class="danger" data-remove-contact="${HtmlUtils.escape(contact.id)}">Entfernen</button>

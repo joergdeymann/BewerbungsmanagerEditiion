@@ -7,6 +7,31 @@ import { ImportConstants } from "../constants/ImportConstants.js";
  */
 export class ImageCollector {
     /**
+     * Rettet die Bilder aus <noscript>-Blöcken, bevor diese entfernt werden: Seiten mit nachgeladenen Bildern legen
+     * das echte Bild oft dort ab. Jeder <noscript> mit Bildern wird durch ein Element ersetzt, das nur diese Bilder
+     * enthält (kein Text), damit Banner- und Versteckt-Regeln und die Bereichssuche wie bei anderen Bildern greifen.
+     * @param {Document} doc Geparste Seite.
+     */
+    static unwrapNoscript(doc) {
+        doc.querySelectorAll("noscript").forEach(node => {
+            let source = node;
+
+            // Wird der Inhalt als Text gelesen (Skripte an), steht das Bild-Markup in textContent.
+            if (!node.querySelector("img") && /<img\b/i.test(node.textContent ?? "")) {
+                source = doc.createElement("div");
+                source.innerHTML = node.textContent;
+            }
+
+            const images = source.querySelectorAll("img");
+            if (!images.length) return;
+
+            const holder = doc.createElement("span");
+            images.forEach(image => holder.appendChild(image.cloneNode(false)));
+            node.replaceWith(holder);
+        });
+    }
+
+    /**
      * @param {Element} container Bereich der Seite.
      * @param {string} pageUrl Adresse der Seite (für relative Bildadressen).
      * @returns {{src: string, alt: string, title: string, context: string}[]} Bilder in Seitenreihenfolge.
@@ -23,7 +48,7 @@ export class ImageCollector {
 
             const alt = (image.getAttribute("alt") ?? "").trim();
             const hint = `${src} ${image.getAttribute("class") ?? ""} ${image.getAttribute("id") ?? ""} ${alt}`;
-            if (ImportConstants.IMAGE_SKIP_FILE_REGEX.test(src) || ImportConstants.IMAGE_SKIP_WORDS_REGEX.test(hint) || ImageCollector.isSmall(image)) continue;
+            if (ImportConstants.IMAGE_SKIP_WORDS_REGEX.test(hint) || ImageCollector.isSmall(image)) continue;
 
             found.set(src, {
                 src,
@@ -36,17 +61,29 @@ export class ImageCollector {
         return [...found.values()];
     }
 
-    /** Erste brauchbare Adresse: src, nachgeladene Attribute, srcset (größtes Bild); absolut, nur http(s). */
+    /**
+     * Erste brauchbare Adresse: src, nachgeladene Attribute, srcset und die <source>-Elemente eines <picture>
+     * (jeweils das größte Bild); absolut, nur http(s). Platzhalter (data:, Symbole, "placeholder") werden
+     * übersprungen, damit ein dahinter liegendes echtes Bild gefunden wird.
+     */
     static source(image, base) {
         const candidates = ImportConstants.IMAGE_SRC_ATTRIBUTES.map(name => image.getAttribute(name));
         candidates.push(ImageCollector.fromSrcset(image.getAttribute("srcset") ?? image.getAttribute("data-srcset")));
+
+        const picture = image.parentElement?.tagName === "PICTURE" ? image.parentElement : null;
+        picture?.querySelectorAll("source").forEach(source =>
+            candidates.push(ImageCollector.fromSrcset(source.getAttribute("srcset") ?? source.getAttribute("data-srcset")))
+        );
 
         for (const value of candidates) {
             const raw = String(value ?? "").trim();
             if (!raw || /^data:/i.test(raw)) continue;
 
             const url = ImageCollector.parse(raw, base);
-            if (url && /^https?:$/.test(url.protocol)) return url.href;
+            if (!url || !/^https?:$/.test(url.protocol)) continue;
+            if (ImportConstants.IMAGE_SKIP_FILE_REGEX.test(url.href) || ImportConstants.IMAGE_SKIP_WORDS_REGEX.test(url.pathname)) continue;
+
+            return url.href;
         }
 
         return "";

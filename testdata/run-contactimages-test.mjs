@@ -2,8 +2,11 @@ import { Analyzer } from "../js/analysis/Analyzer.js";
 import { AnalysisController } from "../js/controllers/edit/AnalysisController.js";
 import { ContactImageMatcher } from "../js/io/ContactImageMatcher.js";
 import { ImageCollector } from "../js/io/ImageCollector.js";
+import fs from "fs";
 import { AppModel } from "../js/models/AppModel.js";
 import { ContactModel } from "../js/models/ContactModel.js";
+import { ContactSectionEvent } from "../js/events/detail/ContactSectionEvent.js";
+import { ContactTemplate } from "../js/templates/detail/ContactTemplate.js";
 import { SourcesTemplate } from "../js/templates/detail/SourcesTemplate.js";
 import { ImportStatus } from "../js/ui/edit/ImportStatus.js";
 import { Toast } from "../js/views/windows/Toast.js";
@@ -59,6 +62,7 @@ try { ({ JSDOM } = await import("jsdom")); } catch { /* ohne jsdom übersprungen
 
 let collected = [];
 let extracted = null;
+let lazy = null;
 if (JSDOM) {
     const { ImportJobPage } = await import("../js/io/ImportJobPage.js");
     globalThis.DOMParser = new JSDOM("").window.DOMParser;
@@ -82,8 +86,23 @@ if (JSDOM) {
     const doc = new JSDOM(html).window.document;
     collected = ImageCollector.collect(doc.body, "https://www.firma.de/team/");
     extracted = new ImportJobPage().extract(html, "https://www.firma.de/team/");
+
+    // Nachgeladene Bilder: <noscript>, <picture><source>, Platzhalter mit data-src
+    const longText = "Wir sind ein Team aus Entwicklern und Beratern. ".repeat(6);
+    const html2 = `<html><body>
+        <div id="cookie-banner"><noscript><img src="/banner-noscript.jpg" alt="Banner"></noscript></div>
+        <noscript><img height="1" width="1" src="https://www.facebook.com/tr?id=1&amp;ev=PageView"></noscript>
+        <main>
+          <div class="card"><img class="lazy" src="data:image/gif;base64,R0lGOD" alt="Anna Schmidt"><noscript><img src="/team/anna-schmidt.jpg" alt="Anna Schmidt"></noscript><p>Anna Schmidt</p><p>Leitung</p></div>
+          <div class="card"><picture><source srcset="/p/hans-klein.jpg 400w, /p/hans-gross.jpg 1200w"><img src="data:image/gif;base64,R0lGOD" alt="Hans Muster"></picture><p>Hans Muster</p></div>
+          <div class="card"><img src="/img/placeholder.png" data-src="/team/eva-klein.jpg" alt="Eva Klein"><p>Eva Klein</p></div>
+          <div class="card"><noscript>&lt;img src="/team/text-person.jpg" alt="Text Person"&gt;</noscript><p>Text Person</p></div>
+          <p>${longText}</p>
+        </main></body></html>`;
+    lazy = new ImportJobPage().extract(html2, "https://www.firma.de/team/");
 }
 const bySrc = suffix => collected.find(entry => entry.src.endsWith(suffix));
+const lazyBy = suffix => lazy?.images.find(entry => entry.src.endsWith(suffix));
 
 // ---------- Ablauf im Import ----------
 const KONTAKT = `Kontakt
@@ -180,6 +199,35 @@ await run(failing);
 const noImages = build({ [`${SITE}kontakt/`]: result(`${SITE}kontakt/`, KONTAKT), [`${SITE}team/`]: result(`${SITE}team/`, `Unser Team\n${LONG}`) });
 await run(noImages);
 
+// ---------- Fotos in der Anzeige (Kontaktliste, Kopf, Ersatzanzeige) ----------
+const photoApp = new AppModel();
+const shown = contact("Erika", "Beispiel", 'https://a.de/e.jpg" onerror="alert(1)');
+const hidden = contact("Hans", "Muster");
+photoApp.contacts.push(shown, hidden);
+photoApp.setPrimaryContact(shown);
+const photoHtml = new ContactTemplate().render(photoApp);
+const noPhotoApp = new AppModel();
+noPhotoApp.contacts.push(contact("Hans", "Muster"));
+noPhotoApp.setPrimaryContact(noPhotoApp.contacts[0]);
+const noPhotoHtml = new ContactTemplate().render(noPhotoApp);
+const contactCss = fs.readFileSync(new URL("../css/content/contact-list.css", import.meta.url), "utf8");
+
+const fakeImage = (kind, complete, width) => {
+    const calls = { html: [], removed: false, listeners: {} };
+    return {
+        calls, dataset: { photo: kind }, complete, naturalWidth: width,
+        addEventListener: (type, handler) => { calls.listeners[type] = handler; },
+        insertAdjacentHTML: (position, html) => calls.html.push({ position, html }),
+        remove: () => { calls.removed = true; }
+    };
+};
+const failedRow = fakeImage("row", true, 0);
+const pendingHeader = fakeImage("header", false, 0);
+const loaded = fakeImage("row", true, 40);
+new ContactSectionEvent({}).bindPhotos({ querySelectorAll: selector => (selector === "img[data-photo]" ? [failedRow, pendingHeader, loaded] : []) });
+const pendingBefore = { replaced: pendingHeader.calls.removed, registered: typeof pendingHeader.calls.listeners.error };
+pendingHeader.calls.listeners.error?.();
+
 const rendered = new SourcesTemplate().render({ references: flow.app.references, importedRawData: [], job: {}, company: {} });
 
 const checks = [
@@ -212,6 +260,13 @@ const checks = [
             !collected.some(entry => /logo|symbol|pixel|winzig|ftp:/.test(entry.src))],
         ["Bilder: jede Adresse nur einmal", new Set(collected.map(entry => entry.src)).size === collected.length],
         ["Bilder: zu langer Umgebungstext ergibt keinen Kontext", bySrc("/img/ohne-umgebung.jpg")?.context === ""],
+        ["Nachgeladen: Bild aus <noscript> mit Name und Position der Karte", lazyBy("/team/anna-schmidt.jpg")?.alt === "Anna Schmidt" && /Anna Schmidt Leitung/.test(lazyBy("/team/anna-schmidt.jpg")?.context)],
+        ["Nachgeladen: Platzhalter (data:) ersetzt das Bild aus <noscript> nur einmal", lazy.images.filter(entry => entry.src.includes("anna-schmidt")).length === 1 && !lazy.images.some(entry => entry.src.startsWith("data:"))],
+        ["Nachgeladen: <picture><source srcset> liefert das größte Bild", Boolean(lazyBy("/p/hans-gross.jpg")) && !lazyBy("/p/hans-klein.jpg")],
+        ["Nachgeladen: Platzhalter-Adresse wird übersprungen, data-src gilt", Boolean(lazyBy("/team/eva-klein.jpg")) && !lazy.images.some(entry => entry.src.includes("placeholder"))],
+        ["Nachgeladen: <noscript> als Text (Skripte an) wird gelesen", Boolean(lazyBy("/team/text-person.jpg"))],
+        ["Nachgeladen: Bild im Cookie-Banner und Tracking-Pixel bleiben draußen", !lazy.images.some(entry => /banner-noscript|facebook\.com/.test(entry.src))],
+        ["Nachgeladen: <noscript> bringt keinen Text in die Anzeige", !lazy.text.includes("<img") && !lazy.text.includes("img src")],
         ["Import: extract liefert images, Banner-Bilder fehlen", Array.isArray(extracted?.images) && extracted.images.some(entry => entry.src.endsWith("erika-beispiel.jpg"))
             && !extracted.images.some(entry => entry.src.endsWith("cookie.jpg"))]
     ] : []),
@@ -229,6 +284,17 @@ const checks = [
     ["Ablauf: vorhandenes Bild wird nicht überschrieben, keine Quelle dazu", imgOf(preset, "Erika") === "https://alt.de/erika.jpg" && !preset.app.references.some(reference => reference.name.includes("Erika"))],
     ["Ablauf: Bilder nicht erreichbarer Unterseiten zählen nicht (Teamseite fehlt: Hans ohne Bild, Erika mit Bild)", imgOf(failing, "Erika") === `${SITE}fotos/erika-beispiel.jpg` && imgOf(failing, "Hans") === ""],
     ["Ablauf: ohne Bilder keine Meldung und kein Neuladen", noImages.toasts.every(toast => !toast.message.startsWith("Foto gefunden")) && !noImages.modes.includes("refresh")],
+    // Fotos in der Anzeige
+    ["Kopf der Kontaktansicht: Foto ohne Referrer, mit Ersatzanzeige vorbereitet", /<img class="section-icon section-icon--image" data-photo="header"[^>]*referrerpolicy="no-referrer"/.test(photoHtml)],
+    ["Kontaktliste: Foto in der Zeile, ohne Foto die Ersatzanzeige", /<img class="contact-photo" data-photo="row"[^>]*referrerpolicy="no-referrer"/.test(photoHtml) && (photoHtml.match(/contact-photo--empty/g) ?? []).length === 1],
+    ["Kontaktliste: jede Zeile hat Foto oder Ersatz und den Namen daneben", (photoHtml.match(/class="contact-row__main"/g) ?? []).length === 2 && photoHtml.includes("Erika Beispiel") && photoHtml.includes("Hans Muster")],
+    ["Foto: Adresse wird maskiert (kein eingeschleustes Attribut)", !photoHtml.includes('" onerror="alert(1)') && photoHtml.includes("&quot; onerror=&quot;alert(1)")],
+    ["Kopf ohne Foto: Ersatzanzeige", noPhotoHtml.includes('<span class="section-icon">👤</span>') && !noPhotoHtml.includes('data-photo="header"')],
+    ["Ladefehler: bereits gescheitertes Foto wird sofort ersetzt", failedRow.calls.removed && /contact-photo--empty/.test(failedRow.calls.html[0].html) && failedRow.calls.html[0].position === "afterend"],
+    ["Ladefehler: Foto, das noch lädt, bekommt einen Fehler-Handler und wird erst bei Fehler ersetzt", pendingBefore.registered === "function" && pendingBefore.replaced === false
+        && pendingHeader.calls.removed && /section-icon">👤/.test(pendingHeader.calls.html[0].html)],
+    ["Ladefehler: geladenes Foto bleibt", loaded.calls.removed === false && loaded.calls.html.length === 0],
+    ["CSS: Foto in der Zeile rund und 32px, Zeile als Flex", /\.contact-photo\s*\{[^}]*border-radius:\s*50%/.test(contactCss) && /\.contact-row__main\s*\{[^}]*display:\s*flex/.test(contactCss)],
     ["Quellenansicht zeigt die Bilder", rendered.includes("Bild Ansprechpartner: Erika Beispiel") && rendered.includes("erika-beispiel.jpg")]
 ];
 

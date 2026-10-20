@@ -1,0 +1,795 @@
+diff --git a/AI/log/log.md b/AI/log/log.md
+index 1839edb..99288bc 100644
+--- a/AI/log/log.md
++++ b/AI/log/log.md
+@@ -222,3 +222,10 @@
+ 2026-10-14 19:30 | [NEW] | Zusätzliche Unterseite der Firmenseite: Team (Linktext oder Pfad: Team, Über uns, About, Mitarbeiter, Ansprechpartner); Reihenfolge Kontakt, Team, Karriere, Impressum (ImportConstants.SUBPAGES).
+ 2026-10-14 19:30 | [NEW] | testdata/run-contactimages-test.mjs (npm run test:contactimages): 35 Prüfungen zu Zuordnung, Bildersammlung (jsdom, sonst übersprungen), Import-Ablauf und Quellenansicht; run-subpages-test.mjs um die Teamseite ergänzt.
+ 2026-10-14 19:30 | [INFO] | Offen: Bilder in der Kontaktliste und ein Feld "Bild (URL)" im Editor-Reiter Kontakt (todo.md).
++2026-10-14 21:10 | [NEW] | Ansprechpartner ohne Anrede (ContactExtractor.matchTriggers, parseStrictName, ContactConstants.TRIGGER_REGEX, STRICT_NAME_REGEX, NAME_STOP_WORDS): nur direkt hinter einem Auslöser (Ihr/Ihre Ansprechpartner/-in, Kontaktperson, Kontakt, auch Name in der nächsten Zeile); streng: genau zwei Wörter (Großbuchstabe, dann Kleinbuchstaben), kein Stoppwort, keine Rechtsform, kein weiteres großgeschriebenes Wort ohne Trenner dahinter; Ansprechpartner mit Anrede stehen zuerst, jeder Name nur einmal. Die Beispieltexte liefern unverändert dieselben Ansprechpartner.
++2026-10-14 21:10 | [UPDATE] | AnalysisController.addContact: Ist ein gleichnamiger Ansprechpartner vorhanden, werden nur leere Felder ergänzt (Anrede, Titel, Position, E-Mail, Telefon), gefüllte nie überschrieben (fillContact, findContact).
++2026-10-14 21:10 | [FIX] | ContactExtractor.isRoleLine: Zeilen mit @ oder Beschriftung (E-Mail:, Tel.:, Fax:, Mobil:, Durchwahl:) sind keine Position mehr.
++2026-10-14 21:10 | [UPDATE] | Bilder von Firmenseiten: <noscript>-Bilder werden gerettet (ImageCollector.unwrapNoscript, vor dem Entfernen der Tags), <picture><source srcset> und data-src statt Platzhalter werden gelesen, Platzhalter-Adressen übersprungen; Banner-Bilder und Tracking-Pixel bleiben draußen.
++2026-10-14 21:10 | [UPDATE] | Kontaktliste und Kopf der Kontaktansicht: Foto in der Zeile (rund, 32 px) oder Ersatzanzeige; Fotos mit referrerpolicy="no-referrer" (Hotlink-Schutz) und Ersatzanzeige bei Ladefehler (ContactTemplate.photo, emptyPhoto, ContactSectionEvent.bindPhotos, css/content/contact-list.css). Der Editor-Reiter Kontakt nutzt denselben Abschnitt, das Feld "Bild (URL)" steckt im Fenster "Ändern".
++2026-10-14 21:10 | [NEW] | AI/workflow/OpenFeatures.md: größere offene Funktionen getrennt von todo.md; erster Eintrag: Firmenseite mit dem Chrome des Servers laden (Rückfall für Seiten mit JavaScript), aus todo.md herausgenommen.
++2026-10-14 21:10 | [NEW] | testdata/run-contacts-test.mjs (npm run test:contacts, 39 Prüfungen); run-contactimages-test.mjs um nachgeladene Bilder, Fotos in der Anzeige und Ersatzanzeige erweitert (51 Prüfungen).
+diff --git a/AI/structure/Verzeichnisstruktur.md b/AI/structure/Verzeichnisstruktur.md
+index c741d30..bfbe159 100644
+--- a/AI/structure/Verzeichnisstruktur.md
++++ b/AI/structure/Verzeichnisstruktur.md
+@@ -25,6 +25,7 @@ AI/
+     ├── AI_README.md       # Arbeitsregeln für /AI/workflow - immer zuerst lesen
+     ├── WORKFLOW.md        # Aktueller Sprint-Ablauf
+     ├── todo.md            # Offene Tasks & Status
++    ├── OpenFeatures.md    # Größere offene Funktionen und Ideen (noch nicht beschlossen)
+     ├── workflow01.md      # Weitere Arbeitsanweisung (bei Bedarf)
+     └── NewFiles/          # Import-Verzeichnis für extern bereitgestellte Skripte
+ ```
+@@ -100,7 +101,7 @@ AI/
+ ### 📂 Daten, Tests, Dokumente & System (Ausgeblendet/Ignoriert)
+ - `admin/` — Lokale Administrations-Oberfläche (`admin/index.html`, `admin/admin.js`).
+ - `testdata/` — Testdaten und Testläufe: `Jobsinput.json` (Eingabedatensätze),
+-  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-contactimages-test.mjs` (`npm run test:contactimages`), `run-workflow-test.mjs` (`npm run test:workflow`;
++  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-contactimages-test.mjs` (`npm run test:contactimages`), `run-contacts-test.mjs` (`npm run test:contacts`), `run-workflow-test.mjs` (`npm run test:workflow`;
+   Import-Teil nur mit `npm install --no-save jsdom`), `run-tests.mjs`, `seed-browser.js`,
+   `readme.md`.
+ - `documents/` — Hochgeladene Nutzerdateien (PDFs, JPGs).
+diff --git a/AI/workflow/OpenFeatures.md b/AI/workflow/OpenFeatures.md
+new file mode 100644
+index 0000000..fd2990f
+--- /dev/null
++++ b/AI/workflow/OpenFeatures.md
+@@ -0,0 +1,37 @@
++# Offene Funktionen (Ideen und größere Vorhaben)
++
++Hier stehen größere Funktionen, die noch nicht umgesetzt sind und bei denen erst entschieden wird, ob und
++wann. Kleine, klar beschriebene Aufgaben gehören in `todo.md`. Eine Funktion wandert aus dieser Datei in
++`todo.md`, sobald sie beschlossen ist, und wird hier gestrichen, wenn sie umgesetzt ist (Eintrag im Log).
++
++Stand: 2026-10-14
++
++## Firmenseite mit dem Chrome des Servers laden (Rückfall für Seiten mit JavaScript)
++
++**Ziel:** Fotos der Ansprechpartner und weitere Angaben von Firmenseiten, deren Inhalt erst im Browser
++entsteht (nachgeladene Galerien, Karussells, Seiten, die nur mit JavaScript Text zeigen).
++
++**Heute:** Die Firmenseite und ihre Unterseiten (Kontakt, Team, Karriere, Impressum) werden mit einem
++einfachen Abruf des Servers (`/api/fetch-url`) geladen, also ohne JavaScript. Schon umgesetzt, um mehr
++herauszuholen: Bilder aus `<noscript>`, `<picture><source>` und `data-src`. Der Chrome-Abruf des Servers
++(`/api/browser-fetch`, `BrowserSession`) ist auf LinkedIn-Adressen beschränkt (`BrowserConstants.HOST_REGEX`).
++
++**Idee:** Liefert der einfache Abruf der Firmenseite kaum Text oder keine Bilder, wird sie als Rückfall im
++Chrome des Servers geladen und wie bisher ausgewertet.
++
++**Voraussetzungen und Risiken (vor einer Entscheidung klären):**
++- `/api/browser-fetch` müsste für Adressen außerhalb von LinkedIn geöffnet werden. Das braucht einen
++  Schutz vor Zugriffen auf `localhost`, das lokale Netz und interne Adressen (Server-Side-Request-Forgery),
++  z. B. nur öffentliche Adressen, nur http und https, nur die Domain aus `company.website` samt
++  Unterdomänen.
++- Der Chrome läuft mit dem Profil `.chrome-profile`, in dem LinkedIn angemeldet ist. Fremde Seiten würden in
++  diesem Profil geladen; dafür eventuell ein eigenes, abgemeldetes Profil verwenden.
++- Cookie-Abfragen und Wartezeiten: die Seiten brauchen Sekunden länger, der Import dauert spürbar länger.
++- Die Unterseiten (Kontakt, Team, ...) müssten ebenfalls so geladen werden können.
++
++**Entscheidungshilfe:** Erst umsetzen, wenn eine echte Firmenseite bekannt ist, bei der der einfache Abruf
++nachweislich scheitert (Beispieladresse und gespeicherte Seite in `dok/` ablegen). Dann Rückfall nur bei
++leerem Ergebnis auslösen (Text unter `ImportConstants.MIN_COMPANY_PAGE_CHARS` oder keine Bilder), nicht
++grundsätzlich.
++
++**Aufwand (Schätzung):** mittel (Server, `UrlImporter`, Tests mit Beispielseite).
+diff --git a/AI/workflow/todo.md b/AI/workflow/todo.md
+index 7025b06..23113c5 100644
+--- a/AI/workflow/todo.md
++++ b/AI/workflow/todo.md
+@@ -38,19 +38,18 @@ Ausgabe als Detailansicht) ist im neuen Editor oder in der Detailansicht vorhand
+   Individualisierung pro Aktionstyp steht noch aus.
+ 
+ ## Ansprechpartner (ContactExtractor)
+-- Ansprechpartner werden nur über eine Anrede ("Herr/Frau <Vorname> <Nachname>") erkannt.
+-  Namen ohne Anrede (reine Namenszeile, "Ihr Ansprechpartner: …") werden nicht gefunden.
++- Ansprechpartner ohne Anrede werden seit 2026-10-14 nur hinter einem Auslöser erkannt ("Ihr
++  Ansprechpartner: Max Mustermann", Kontakt, Kontaktperson), streng und ohne zu raten. Nicht erkannt
++  werden bewusst: Nachnamen mit Zusatz (von, van, de), drei Namensteile, Namen ohne Auslöser (z. B.
++  Namenslisten auf Teamseiten) und Namen mit Firma oder Abteilung im selben Satz.
+ - Die Positionszeile wird nur erkannt, wenn der Name als alleinstehende Zeile oder am
+   Zeilenende vorkommt (nächste Zeile = Position).
+ - Fotos der Ansprechpartner werden beim Import der Firmenseiten gesucht und zugeordnet (Name im
+-  alt-Text, title, Dateinamen oder Umgebungstext; nur wenn `contact.img` leer ist). Offen:
+-  - Die Kontaktliste (Detailansicht) zeigt keine Bilder, nur der Primärkontakt im Kopf der Kontaktansicht.
+-  - Der Editor-Reiter "Kontakt" hat kein Feld "Bild (URL)" (das Fenster "Ansprechpartner bearbeiten" hat es).
+-  - Fotos hinter JavaScript (nachgeladene Galerien, Karussells) oder Namen nur im Bild fehlen;
+-    Fotos mit anderer Schreibweise des Namens oder nur dem Nachnamen neben einem fremden Vornamen
+-    werden bewusst nicht zugeordnet (lieber kein Foto als ein falsches).
+-  - Die Teamseite wird nur geladen, wenn die Firmenseite sie verlinkt (Linktext Team, Über uns, About
+-    oder Pfad); Ansprechpartner kommen weiter nur aus Texten mit Anrede (Frau/Herr).
++  alt-Text, title, Dateinamen oder Umgebungstext; nur wenn `contact.img` leer ist). Namen nur im Bild
++  und Fotos mit anderer Schreibweise des Namens oder nur dem Nachnamen neben einem fremden Vornamen
++  werden bewusst nicht zugeordnet (lieber kein Foto als ein falsches). Die Teamseite wird nur geladen,
++  wenn die Firmenseite sie verlinkt (Linktext Team, Über uns, About oder Pfad). Fotos, die erst per
++  JavaScript entstehen: siehe `OpenFeatures.md`.
+ 
+ ## Firmendaten
+ - IndustryConstants: Die Branchenliste ordnet nur Stichwörter zu; im Company-Model steht weiter
+diff --git a/css/content/contact-list.css b/css/content/contact-list.css
+index 5cbc563..c6ec811 100644
+--- a/css/content/contact-list.css
++++ b/css/content/contact-list.css
+@@ -19,3 +19,27 @@
+    border-left-color: var(--primary);
+    background-color: var(--primary-light);
+ }
++
++/* Foto in der Zeile: rund, 32px; ohne Foto oder bei Ladefehler die Ersatzanzeige */
++.contact-row__main {
++   display: flex;
++   align-items: center;
++   gap: 10px;
++   min-width: 0;
++}
++
++.contact-photo {
++   width: 32px;
++   height: 32px;
++   border-radius: 50%;
++   object-fit: cover;
++   flex: 0 0 auto;
++   background: var(--surface-muted, #eee);
++}
++
++.contact-photo--empty {
++   display: inline-flex;
++   align-items: center;
++   justify-content: center;
++   font-size: 16px;
++}
+diff --git a/js/analysis/extractors/ContactExtractor.js b/js/analysis/extractors/ContactExtractor.js
+index d05827b..c53daa2 100644
+--- a/js/analysis/extractors/ContactExtractor.js
++++ b/js/analysis/extractors/ContactExtractor.js
+@@ -3,8 +3,11 @@ import { CompanyConstants } from "../../constants/CompanyConstants.js";
+ import { ImportConstants } from "../../constants/ImportConstants.js";
+ 
+ /**
+- * Findet Ansprechpartner in einem Anzeigentext über die Anrede
+- * ("Herr/Frau <Titel> <Name>") und ermittelt Position, E-Mail und Telefon.
++ * Findet Ansprechpartner in einem Anzeigentext und ermittelt Position, E-Mail und Telefon.
++ *
++ * Quellen: die Anrede ("Herr/Frau <Titel> <Name>") und, nachrangig, ein Name ohne Anrede direkt hinter
++ * einem Auslöser ("Ihr Ansprechpartner: Max Mustermann"). Ohne Anrede gelten strenge Regeln, damit keine
++ * falschen Personen entstehen (siehe parseStrictName); im Zweifel wird nichts übernommen.
+  */
+ export class ContactExtractor {
+     /**
+@@ -22,7 +25,7 @@ export class ContactExtractor {
+         const contacts = [];
+         const seen = new Set();
+ 
+-        for (const person of this.matchSalutations()) {
++        for (const person of [...this.matchSalutations(), ...this.matchTriggers()]) {
+             const key = `${person.firstname} ${person.lastname}`.toLowerCase();
+             if (seen.has(key)) continue;
+             seen.add(key);
+@@ -68,6 +71,70 @@ export class ContactExtractor {
+         return results;
+     }
+ 
++    /**
++     * Findet Namen ohne Anrede hinter einem Auslöser (Ansprechpartner/-in, Kontaktperson, Kontakt). Steht der
++     * Auslöser allein in der Zeile, zählt die nächste Zeile, wenn sie nur aus einem Namen besteht.
++     * @returns {Array<{salutation: string, title: string, firstname: string, lastname: string}>} Personen ohne Anrede.
++     */
++    matchTriggers() {
++        const results = [];
++
++        this.lines.forEach((line, index) => {
++            const match = line.trim().match(ContactConstants.TRIGGER_REGEX);
++            if (!match) return;
++
++            const rest = match[1].trim();
++            const alone = ContactConstants.TRIGGER_ALONE_REGEX.test(line.trim());
++            const person = this.parseStrictName(rest || (alone ? this.nextContentLine(index) : ""));
++
++            if (person) results.push({ salutation: "", ...person });
++        });
++
++        return results;
++    }
++
++    /**
++     * Zerlegt Text ohne Anrede streng in Titel, Vor- und Nachname. Nur ein Name aus genau zwei Wörtern
++     * (Großbuchstabe, dann Kleinbuchstaben), der kein Stoppwort ist. Es wird verworfen, wenn danach ohne
++     * Trennzeichen (Komma, Punkt, Klammer) ein weiteres großgeschriebenes Wort folgt (3 Namen, Firma,
++     * Rechtsform, Abteilung) oder der Text mit einer Anrede beginnt (das erledigt die Anrede-Erkennung).
++     * @param {string} rest Text hinter dem Auslöser.
++     * @returns {{title: string, firstname: string, lastname: string}|null} Person oder null.
++     */
++    parseStrictName(rest) {
++        const tokens = String(rest ?? "").trim().split(/\s+/).filter(Boolean);
++        const titles = [];
++        let index = 0;
++
++        while (index < tokens.length && ContactConstants.TITLE_REGEX.test(tokens[index].replace(/[,;:]+$/, ""))) {
++            titles.push(tokens[index].replace(/[,;:.]+$/, ""));
++            index++;
++        }
++
++        const first = tokens[index];
++        const last = tokens[index + 1];
++        const after = tokens[index + 2];
++        if (!first || !last) return null;
++
++        const firstname = first;
++        const lastname = last.replace(/[,;:.)]+$/, "");
++        if (!this.isStrictName(firstname) || !this.isStrictName(lastname)) return null;
++        const separated = /[,;:.)]$/.test(last);
++        if (after !== undefined && !separated && /^\p{Lu}/u.test(after)) return null;
++        if (ContactConstants.LEGAL_FORM_HINT.test(`${firstname} ${lastname} ${after ?? ""}`)) return null;
++
++        return { title: titles.join(" "), firstname, lastname };
++    }
++
++    /**
++     * @param {string} token Namensbestandteil.
++     * @returns {boolean} true, wenn das Wort wie ein Name aussieht und kein Stoppwort ist.
++     */
++    isStrictName(token) {
++        return ContactConstants.STRICT_NAME_REGEX.test(token)
++            && !ContactConstants.NAME_STOP_WORDS.includes(token.toLowerCase());
++    }
++
+     /**
+      * Zerlegt den Text hinter der Anrede in Titel, Vor- und Nachname.
+      * @param {string} rest Text hinter der Anrede.
+@@ -237,7 +304,8 @@ export class ContactExtractor {
+      */
+     isRoleLine(line) {
+         if (line.length > ContactConstants.ROLE_MAX_LENGTH) return false;
+-        if (/\d/.test(line)) return false;
++        if (/\d/.test(line) || /@/.test(line)) return false;
++        if (ContactConstants.ROLE_LABEL_REGEX.test(line)) return false;
+         if (/https?:|www\./i.test(line)) return false;
+         if (ContactConstants.LEGAL_FORM_HINT.test(line)) return false;
+ 
+diff --git a/js/constants/ContactConstants.js b/js/constants/ContactConstants.js
+index 7ae5ccd..c02bd8a 100644
+--- a/js/constants/ContactConstants.js
++++ b/js/constants/ContactConstants.js
+@@ -9,6 +9,30 @@ export class ContactConstants {
+     // Ein Namensbestandteil: großgeschriebenes Wort mit optionalem Bindestrich/Punkt.
+     static NAME_TOKEN_REGEX = /^[\p{Lu}][\p{L}\p{N}'’-]*$/u;
+ 
++    // Ansprechpartner ohne Anrede: Der Name muss direkt hinter einem Auslöser stehen
++    // ("Ihr Ansprechpartner: Max Mustermann", "Ihre Ansprechpartnerin ist Erika Beispiel", "Kontakt: ...").
++    // Gruppe 1 ist der Text hinter dem Auslöser (leer, wenn der Name in der nächsten Zeile steht).
++    static TRIGGER_REGEX = /(?:^|[^\p{L}])(?:Ihr(?:e|en)?\s+)?(?:Ansprechpartner(?:in)?|Kontaktperson|Kontakt)(?![\p{L}])(?:\s+(?:ist|lautet|bei\s+uns|im\s+Haus))?\s*(?::|[-–—]|\bist\b)?\s*(.*)$/u;
++
++    // Der Auslöser steht allein in der Zeile (der Name folgt in der nächsten Zeile).
++    static TRIGGER_ALONE_REGEX = /^(?:Ihr(?:e|en)?\s+)?(?:Ansprechpartner(?:in)?|Kontaktperson|Kontakt)\s*:?$/iu;
++
++    // Strenger Namensbestandteil ohne Anrede: Großbuchstabe, dann nur Kleinbuchstaben (auch mit Bindestrich).
++    // Verwirft Großschreibung (MAX), Ziffern (M2M) und Wortreste.
++    static STRICT_NAME_REGEX = /^\p{Lu}\p{Ll}+(?:[-'’]\p{Lu}?\p{Ll}+)*$/u;
++
++    // Wörter, die kein Name sind (kleingeschrieben): Abteilungen, Beschriftungen, Rechtsformen, Anreden.
++    static NAME_STOP_WORDS = [
++        "personalabteilung", "personal", "personalleitung", "recruiting", "recruitment", "bewerbermanagement", "human", "resources",
++        "team", "abteilung", "zentrale", "empfang", "info", "kontakt", "ansprechpartner", "ansprechpartnerin", "bewerbung",
++        "bewerbungen", "karriere", "service", "support", "vertrieb", "einkauf", "geschäftsführung", "geschäftsführer",
++        "unternehmen", "firma", "telefon", "telefonnummer", "tel", "mobil", "fax", "mail", "email", "homepage", "website",
++        "impressum", "datenschutz", "gmbh", "mbh", "ag", "kg", "ug", "ohg", "gbr", "co", "herr", "frau", "hr", "ceo", "cto"
++    ];
++
++    // Beschriftung einer Kontaktzeile ("E-Mail: ...", "Tel.: ..."): keine Position.
++    static ROLE_LABEL_REGEX = /^\s*(?:e-?mail|mail|telefon|tel\.?|mobil|phone|fax|durchwahl)\b\s*[:.]/iu;
++
+     // Harte Obergrenze fuer die Suche nach dem Namen (verhindert, dass der
+     // Kontaktblock den gesamten restlichen Text einsammelt).
+     static CONTACT_BLOCK_SIZE = 25;
+diff --git a/js/controllers/edit/AnalysisController.js b/js/controllers/edit/AnalysisController.js
+index c6b30fd..4da26e9 100644
+--- a/js/controllers/edit/AnalysisController.js
++++ b/js/controllers/edit/AnalysisController.js
+@@ -433,7 +433,11 @@ export class AnalysisController {
+      * @param {{name?: object}} raw Analyseergebnis eines Kontakts.
+      */
+     addContact(application, raw) {
+-        if (this.hasContact(application, raw)) return;
++        const existing = this.findContact(application, raw);
++        if (existing) {
++            this.fillContact(existing, raw);
++            return;
++        }
+ 
+         const contact = new ContactModel();
+         contact.name.data = raw.name;
+@@ -445,17 +449,43 @@ export class AnalysisController {
+     }
+ 
+     /**
+-     * Prueft, ob ein gleichnamiger Ansprechpartner bereits vorliegt.
++     * Ergänzt einen vorhandenen Ansprechpartner um fehlende Angaben (Anrede, Titel, Position, E-Mail,
++     * Telefon). Gefüllte Felder bleiben unverändert.
++     * @param {object} contact Vorhandener Ansprechpartner (ContactModel).
++     * @param {{name?: object, role?: string, email?: string, phone?: string}} raw Analyseergebnis.
++     */
++    fillContact(contact, raw) {
++        for (const key of ["salutation", "title"]) {
++            if (!contact.name[key] && raw.name?.[key]) contact.name[key] = raw.name[key];
++        }
++
++        for (const key of ["role", "email", "phone"]) {
++            if (!contact[key] && raw[key]) contact[key] = raw[key];
++        }
++    }
++
++    /**
++     * Liefert den gleichnamigen Ansprechpartner, falls er schon vorliegt.
+      * @param {object} application Ziel-Model.
+      * @param {{name?: object}} raw Analyseergebnis eines Kontakts.
+-     * @returns {boolean} true, wenn der Kontakt bereits existiert.
++     * @returns {object|undefined} Vorhandener Ansprechpartner.
+      */
+-    hasContact(application, raw) {
++    findContact(application, raw) {
+         const full = `${raw.name?.firstname} ${raw.name?.lastname}`.trim().toLowerCase();
+-        if (!full) return false;
++        if (!full) return undefined;
+ 
+-        return application.contacts.some(contact =>
++        return application.contacts.find(contact =>
+             `${contact.name?.firstname} ${contact.name?.lastname}`.trim().toLowerCase() === full
+         );
+     }
++
++    /**
++     * Prueft, ob ein gleichnamiger Ansprechpartner bereits vorliegt.
++     * @param {object} application Ziel-Model.
++     * @param {{name?: object}} raw Analyseergebnis eines Kontakts.
++     * @returns {boolean} true, wenn der Kontakt bereits existiert.
++     */
++    hasContact(application, raw) {
++        return Boolean(this.findContact(application, raw));
++    }
+ }
+\ No newline at end of file
+diff --git a/js/events/detail/ContactSectionEvent.js b/js/events/detail/ContactSectionEvent.js
+index 0eaad47..5feae0d 100644
+--- a/js/events/detail/ContactSectionEvent.js
++++ b/js/events/detail/ContactSectionEvent.js
+@@ -1,4 +1,5 @@
+ import { ContactSectionController } from "../../controllers/detail/ContactSectionController.js";
++import { ContactTemplate } from "../../templates/detail/ContactTemplate.js";
+ 
+ export class ContactSectionEvent {
+ 
+@@ -12,6 +13,24 @@ export class ContactSectionEvent {
+         this.bindEdit(root, application, onUpdate);
+         this.bindRemove(root, application, onUpdate);
+         this.bindCall(root, application, onUpdate);
++        this.bindPhotos(root);
++    }
++
++    /**
++     * Ersetzt Fotos, die nicht laden (Adresse tot, Hotlink-Schutz, kein Bild), durch die Ersatzanzeige.
++     * Auch Bilder, die schon vor dem Binden fehlgeschlagen sind, werden erfasst.
++     * @param {ParentNode} root Bereich der Kontaktansicht.
++     */
++    bindPhotos(root) {
++        root.querySelectorAll("img[data-photo]").forEach(image => {
++            const replace = () => {
++                image.insertAdjacentHTML("afterend", ContactTemplate.emptyPhoto(image.dataset.photo));
++                image.remove();
++            };
++
++            if (image.complete && image.naturalWidth === 0) replace();
++            else image.addEventListener("error", replace, { once: true });
++        });
+     }
+ 
+     bindCall(root, application, onUpdate) {
+diff --git a/js/io/ImageCollector.js b/js/io/ImageCollector.js
+index fbc51c4..20bcb17 100644
+--- a/js/io/ImageCollector.js
++++ b/js/io/ImageCollector.js
+@@ -6,6 +6,31 @@ import { ImportConstants } from "../constants/ImportConstants.js";
+  * Logos, Symbole und winzige Bilder bleiben draußen.
+  */
+ export class ImageCollector {
++    /**
++     * Rettet die Bilder aus <noscript>-Blöcken, bevor diese entfernt werden: Seiten mit nachgeladenen Bildern legen
++     * das echte Bild oft dort ab. Jeder <noscript> mit Bildern wird durch ein Element ersetzt, das nur diese Bilder
++     * enthält (kein Text), damit Banner- und Versteckt-Regeln und die Bereichssuche wie bei anderen Bildern greifen.
++     * @param {Document} doc Geparste Seite.
++     */
++    static unwrapNoscript(doc) {
++        doc.querySelectorAll("noscript").forEach(node => {
++            let source = node;
++
++            // Wird der Inhalt als Text gelesen (Skripte an), steht das Bild-Markup in textContent.
++            if (!node.querySelector("img") && /<img\b/i.test(node.textContent ?? "")) {
++                source = doc.createElement("div");
++                source.innerHTML = node.textContent;
++            }
++
++            const images = source.querySelectorAll("img");
++            if (!images.length) return;
++
++            const holder = doc.createElement("span");
++            images.forEach(image => holder.appendChild(image.cloneNode(false)));
++            node.replaceWith(holder);
++        });
++    }
++
+     /**
+      * @param {Element} container Bereich der Seite.
+      * @param {string} pageUrl Adresse der Seite (für relative Bildadressen).
+@@ -23,7 +48,7 @@ export class ImageCollector {
+ 
+             const alt = (image.getAttribute("alt") ?? "").trim();
+             const hint = `${src} ${image.getAttribute("class") ?? ""} ${image.getAttribute("id") ?? ""} ${alt}`;
+-            if (ImportConstants.IMAGE_SKIP_FILE_REGEX.test(src) || ImportConstants.IMAGE_SKIP_WORDS_REGEX.test(hint) || ImageCollector.isSmall(image)) continue;
++            if (ImportConstants.IMAGE_SKIP_WORDS_REGEX.test(hint) || ImageCollector.isSmall(image)) continue;
+ 
+             found.set(src, {
+                 src,
+@@ -36,17 +61,29 @@ export class ImageCollector {
+         return [...found.values()];
+     }
+ 
+-    /** Erste brauchbare Adresse: src, nachgeladene Attribute, srcset (größtes Bild); absolut, nur http(s). */
++    /**
++     * Erste brauchbare Adresse: src, nachgeladene Attribute, srcset und die <source>-Elemente eines <picture>
++     * (jeweils das größte Bild); absolut, nur http(s). Platzhalter (data:, Symbole, "placeholder") werden
++     * übersprungen, damit ein dahinter liegendes echtes Bild gefunden wird.
++     */
+     static source(image, base) {
+         const candidates = ImportConstants.IMAGE_SRC_ATTRIBUTES.map(name => image.getAttribute(name));
+         candidates.push(ImageCollector.fromSrcset(image.getAttribute("srcset") ?? image.getAttribute("data-srcset")));
+ 
++        const picture = image.parentElement?.tagName === "PICTURE" ? image.parentElement : null;
++        picture?.querySelectorAll("source").forEach(source =>
++            candidates.push(ImageCollector.fromSrcset(source.getAttribute("srcset") ?? source.getAttribute("data-srcset")))
++        );
++
+         for (const value of candidates) {
+             const raw = String(value ?? "").trim();
+             if (!raw || /^data:/i.test(raw)) continue;
+ 
+             const url = ImageCollector.parse(raw, base);
+-            if (url && /^https?:$/.test(url.protocol)) return url.href;
++            if (!url || !/^https?:$/.test(url.protocol)) continue;
++            if (ImportConstants.IMAGE_SKIP_FILE_REGEX.test(url.href) || ImportConstants.IMAGE_SKIP_WORDS_REGEX.test(url.pathname)) continue;
++
++            return url.href;
+         }
+ 
+         return "";
+diff --git a/js/io/ImportJobPage.js b/js/io/ImportJobPage.js
+index 780a770..9805d0d 100644
+--- a/js/io/ImportJobPage.js
++++ b/js/io/ImportJobPage.js
+@@ -31,6 +31,7 @@ export class ImportJobPage {
+         const doc = new DOMParser().parseFromString(html, "text/html");
+         const fullLines = this.jobPostingLines(doc);
+         const slug = this.companySlug(doc, pageUrl);
++        ImageCollector.unwrapNoscript(doc);
+         doc.querySelectorAll(`${ImportConstants.REMOVE_TAGS.join(",")},${ImportConstants.HIDDEN_SELECTOR}`).forEach(node => node.remove());
+ 
+         // Banner zuerst entfernen: Sonst kann eine Überschrift im Banner den Bereich bestimmen.
+diff --git a/js/templates/detail/ContactTemplate.js b/js/templates/detail/ContactTemplate.js
+index e36d7a1..dc52b1a 100644
+--- a/js/templates/detail/ContactTemplate.js
++++ b/js/templates/detail/ContactTemplate.js
+@@ -70,11 +70,37 @@ export class ContactTemplate extends DetailBaseTemplate {
+     sectionIcon(uiContact) {
+         const image = (uiContact.contact?.img ?? "").trim();
+ 
+-        if (!image) return `<span class="section-icon">👤</span>`;
++        if (!image) return ContactTemplate.emptyPhoto("header");
+ 
+         const alt = uiContact.contact?.name?.full || "Ansprechpartner";
+ 
+-        return `<img class="section-icon section-icon--image" src="${HtmlUtils.escape(image)}" alt="${HtmlUtils.escape(alt)}">`;
++        return this.photo(image, alt, "header");
++    }
++
++    /**
++     * Foto eines Ansprechpartners. Ohne Referrer geladen, weil viele Firmenseiten Fotos sperren, wenn die
++     * Anfrage von einer fremden Seite kommt (Hotlink-Schutz). Lädt das Bild nicht, ersetzt
++     * ContactSectionEvent.bindPhotos es durch die Ersatzanzeige.
++     * @param {string} src Bildadresse.
++     * @param {string} alt Name des Ansprechpartners.
++     * @param {"header"|"row"} kind Ort: Kopf der Kontaktansicht oder Zeile der Liste.
++     * @returns {string} HTML des Bildes.
++     */
++    photo(src, alt, kind) {
++        const css = kind === "row" ? "contact-photo" : "section-icon section-icon--image";
++
++        return `<img class="${css}" data-photo="${kind}" src="${HtmlUtils.escape(src)}" alt="${HtmlUtils.escape(alt)}" referrerpolicy="no-referrer" loading="lazy">`;
++    }
++
++    /**
++     * Ersatzanzeige ohne Foto (kein Bild hinterlegt oder Bild lädt nicht).
++     * @param {"header"|"row"} kind Ort: Kopf der Kontaktansicht oder Zeile der Liste.
++     * @returns {string} HTML der Ersatzanzeige.
++     */
++    static emptyPhoto(kind) {
++        return kind === "row"
++            ? `<span class="contact-photo contact-photo--empty">👤</span>`
++            : `<span class="section-icon">👤</span>`;
+     }
+ 
+     contactListRows(contacts) {
+@@ -86,7 +112,10 @@ export class ContactTemplate extends DetailBaseTemplate {
+ 
+         return contacts.map(contact => `
+             <div class="field-with-button contact-row${contact.id === primaryId ? " active" : ""}" data-select-contact="${HtmlUtils.escape(contact.id)}">
+-                <span>${HtmlUtils.escape(contact.name?.full || "—")}${contact.role ? " – " + HtmlUtils.escape(contact.role) : ""}</span>
++                <span class="contact-row__main">
++                    ${contact.img?.trim() ? this.photo(contact.img.trim(), contact.name?.full || "Ansprechpartner", "row") : ContactTemplate.emptyPhoto("row")}
++                    <span>${HtmlUtils.escape(contact.name?.full || "—")}${contact.role ? " – " + HtmlUtils.escape(contact.role) : ""}</span>
++                </span>
+                 <span>
+                     <button type="button" class="success" data-edit-contact="${HtmlUtils.escape(contact.id)}">Ändern</button>
+                     <button type="button" class="danger" data-remove-contact="${HtmlUtils.escape(contact.id)}">Entfernen</button>
+diff --git a/package.json b/package.json
+index 76e00f0..807ef7c 100644
+--- a/package.json
++++ b/package.json
+@@ -11,6 +11,7 @@
+     "test:importflow": "node testdata/run-importflow-test.mjs",
+     "test:subpages": "node testdata/run-subpages-test.mjs",
+     "test:contactimages": "node testdata/run-contactimages-test.mjs",
++    "test:contacts": "node testdata/run-contacts-test.mjs",
+     "browser:check": "node server/BrowserCheck.js"
+   },
+   "devDependencies": {
+diff --git a/testdata/run-contactimages-test.mjs b/testdata/run-contactimages-test.mjs
+index 8220187..ae4866a 100644
+--- a/testdata/run-contactimages-test.mjs
++++ b/testdata/run-contactimages-test.mjs
+@@ -2,8 +2,11 @@ import { Analyzer } from "../js/analysis/Analyzer.js";
+ import { AnalysisController } from "../js/controllers/edit/AnalysisController.js";
+ import { ContactImageMatcher } from "../js/io/ContactImageMatcher.js";
+ import { ImageCollector } from "../js/io/ImageCollector.js";
++import fs from "fs";
+ import { AppModel } from "../js/models/AppModel.js";
+ import { ContactModel } from "../js/models/ContactModel.js";
++import { ContactSectionEvent } from "../js/events/detail/ContactSectionEvent.js";
++import { ContactTemplate } from "../js/templates/detail/ContactTemplate.js";
+ import { SourcesTemplate } from "../js/templates/detail/SourcesTemplate.js";
+ import { ImportStatus } from "../js/ui/edit/ImportStatus.js";
+ import { Toast } from "../js/views/windows/Toast.js";
+@@ -59,6 +62,7 @@ try { ({ JSDOM } = await import("jsdom")); } catch { /* ohne jsdom übersprungen
+ 
+ let collected = [];
+ let extracted = null;
++let lazy = null;
+ if (JSDOM) {
+     const { ImportJobPage } = await import("../js/io/ImportJobPage.js");
+     globalThis.DOMParser = new JSDOM("").window.DOMParser;
+@@ -82,8 +86,23 @@ if (JSDOM) {
+     const doc = new JSDOM(html).window.document;
+     collected = ImageCollector.collect(doc.body, "https://www.firma.de/team/");
+     extracted = new ImportJobPage().extract(html, "https://www.firma.de/team/");
++
++    // Nachgeladene Bilder: <noscript>, <picture><source>, Platzhalter mit data-src
++    const longText = "Wir sind ein Team aus Entwicklern und Beratern. ".repeat(6);
++    const html2 = `<html><body>
++        <div id="cookie-banner"><noscript><img src="/banner-noscript.jpg" alt="Banner"></noscript></div>
++        <noscript><img height="1" width="1" src="https://www.facebook.com/tr?id=1&amp;ev=PageView"></noscript>
++        <main>
++          <div class="card"><img class="lazy" src="data:image/gif;base64,R0lGOD" alt="Anna Schmidt"><noscript><img src="/team/anna-schmidt.jpg" alt="Anna Schmidt"></noscript><p>Anna Schmidt</p><p>Leitung</p></div>
++          <div class="card"><picture><source srcset="/p/hans-klein.jpg 400w, /p/hans-gross.jpg 1200w"><img src="data:image/gif;base64,R0lGOD" alt="Hans Muster"></picture><p>Hans Muster</p></div>
++          <div class="card"><img src="/img/placeholder.png" data-src="/team/eva-klein.jpg" alt="Eva Klein"><p>Eva Klein</p></div>
++          <div class="card"><noscript>&lt;img src="/team/text-person.jpg" alt="Text Person"&gt;</noscript><p>Text Person</p></div>
++          <p>${longText}</p>
++        </main></body></html>`;
++    lazy = new ImportJobPage().extract(html2, "https://www.firma.de/team/");
+ }
+ const bySrc = suffix => collected.find(entry => entry.src.endsWith(suffix));
++const lazyBy = suffix => lazy?.images.find(entry => entry.src.endsWith(suffix));
+ 
+ // ---------- Ablauf im Import ----------
+ const KONTAKT = `Kontakt
+@@ -180,6 +199,35 @@ await run(failing);
+ const noImages = build({ [`${SITE}kontakt/`]: result(`${SITE}kontakt/`, KONTAKT), [`${SITE}team/`]: result(`${SITE}team/`, `Unser Team\n${LONG}`) });
+ await run(noImages);
+ 
++// ---------- Fotos in der Anzeige (Kontaktliste, Kopf, Ersatzanzeige) ----------
++const photoApp = new AppModel();
++const shown = contact("Erika", "Beispiel", 'https://a.de/e.jpg" onerror="alert(1)');
++const hidden = contact("Hans", "Muster");
++photoApp.contacts.push(shown, hidden);
++photoApp.setPrimaryContact(shown);
++const photoHtml = new ContactTemplate().render(photoApp);
++const noPhotoApp = new AppModel();
++noPhotoApp.contacts.push(contact("Hans", "Muster"));
++noPhotoApp.setPrimaryContact(noPhotoApp.contacts[0]);
++const noPhotoHtml = new ContactTemplate().render(noPhotoApp);
++const contactCss = fs.readFileSync(new URL("../css/content/contact-list.css", import.meta.url), "utf8");
++
++const fakeImage = (kind, complete, width) => {
++    const calls = { html: [], removed: false, listeners: {} };
++    return {
++        calls, dataset: { photo: kind }, complete, naturalWidth: width,
++        addEventListener: (type, handler) => { calls.listeners[type] = handler; },
++        insertAdjacentHTML: (position, html) => calls.html.push({ position, html }),
++        remove: () => { calls.removed = true; }
++    };
++};
++const failedRow = fakeImage("row", true, 0);
++const pendingHeader = fakeImage("header", false, 0);
++const loaded = fakeImage("row", true, 40);
++new ContactSectionEvent({}).bindPhotos({ querySelectorAll: selector => (selector === "img[data-photo]" ? [failedRow, pendingHeader, loaded] : []) });
++const pendingBefore = { replaced: pendingHeader.calls.removed, registered: typeof pendingHeader.calls.listeners.error };
++pendingHeader.calls.listeners.error?.();
++
+ const rendered = new SourcesTemplate().render({ references: flow.app.references, importedRawData: [], job: {}, company: {} });
+ 
+ const checks = [
+@@ -212,6 +260,13 @@ const checks = [
+             !collected.some(entry => /logo|symbol|pixel|winzig|ftp:/.test(entry.src))],
+         ["Bilder: jede Adresse nur einmal", new Set(collected.map(entry => entry.src)).size === collected.length],
+         ["Bilder: zu langer Umgebungstext ergibt keinen Kontext", bySrc("/img/ohne-umgebung.jpg")?.context === ""],
++        ["Nachgeladen: Bild aus <noscript> mit Name und Position der Karte", lazyBy("/team/anna-schmidt.jpg")?.alt === "Anna Schmidt" && /Anna Schmidt Leitung/.test(lazyBy("/team/anna-schmidt.jpg")?.context)],
++        ["Nachgeladen: Platzhalter (data:) ersetzt das Bild aus <noscript> nur einmal", lazy.images.filter(entry => entry.src.includes("anna-schmidt")).length === 1 && !lazy.images.some(entry => entry.src.startsWith("data:"))],
++        ["Nachgeladen: <picture><source srcset> liefert das größte Bild", Boolean(lazyBy("/p/hans-gross.jpg")) && !lazyBy("/p/hans-klein.jpg")],
++        ["Nachgeladen: Platzhalter-Adresse wird übersprungen, data-src gilt", Boolean(lazyBy("/team/eva-klein.jpg")) && !lazy.images.some(entry => entry.src.includes("placeholder"))],
++        ["Nachgeladen: <noscript> als Text (Skripte an) wird gelesen", Boolean(lazyBy("/team/text-person.jpg"))],
++        ["Nachgeladen: Bild im Cookie-Banner und Tracking-Pixel bleiben draußen", !lazy.images.some(entry => /banner-noscript|facebook\.com/.test(entry.src))],
++        ["Nachgeladen: <noscript> bringt keinen Text in die Anzeige", !lazy.text.includes("<img") && !lazy.text.includes("img src")],
+         ["Import: extract liefert images, Banner-Bilder fehlen", Array.isArray(extracted?.images) && extracted.images.some(entry => entry.src.endsWith("erika-beispiel.jpg"))
+             && !extracted.images.some(entry => entry.src.endsWith("cookie.jpg"))]
+     ] : []),
+@@ -229,6 +284,17 @@ const checks = [
+     ["Ablauf: vorhandenes Bild wird nicht überschrieben, keine Quelle dazu", imgOf(preset, "Erika") === "https://alt.de/erika.jpg" && !preset.app.references.some(reference => reference.name.includes("Erika"))],
+     ["Ablauf: Bilder nicht erreichbarer Unterseiten zählen nicht (Teamseite fehlt: Hans ohne Bild, Erika mit Bild)", imgOf(failing, "Erika") === `${SITE}fotos/erika-beispiel.jpg` && imgOf(failing, "Hans") === ""],
+     ["Ablauf: ohne Bilder keine Meldung und kein Neuladen", noImages.toasts.every(toast => !toast.message.startsWith("Foto gefunden")) && !noImages.modes.includes("refresh")],
++    // Fotos in der Anzeige
++    ["Kopf der Kontaktansicht: Foto ohne Referrer, mit Ersatzanzeige vorbereitet", /<img class="section-icon section-icon--image" data-photo="header"[^>]*referrerpolicy="no-referrer"/.test(photoHtml)],
++    ["Kontaktliste: Foto in der Zeile, ohne Foto die Ersatzanzeige", /<img class="contact-photo" data-photo="row"[^>]*referrerpolicy="no-referrer"/.test(photoHtml) && (photoHtml.match(/contact-photo--empty/g) ?? []).length === 1],
++    ["Kontaktliste: jede Zeile hat Foto oder Ersatz und den Namen daneben", (photoHtml.match(/class="contact-row__main"/g) ?? []).length === 2 && photoHtml.includes("Erika Beispiel") && photoHtml.includes("Hans Muster")],
++    ["Foto: Adresse wird maskiert (kein eingeschleustes Attribut)", !photoHtml.includes('" onerror="alert(1)') && photoHtml.includes("&quot; onerror=&quot;alert(1)")],
++    ["Kopf ohne Foto: Ersatzanzeige", noPhotoHtml.includes('<span class="section-icon">👤</span>') && !noPhotoHtml.includes('data-photo="header"')],
++    ["Ladefehler: bereits gescheitertes Foto wird sofort ersetzt", failedRow.calls.removed && /contact-photo--empty/.test(failedRow.calls.html[0].html) && failedRow.calls.html[0].position === "afterend"],
++    ["Ladefehler: Foto, das noch lädt, bekommt einen Fehler-Handler und wird erst bei Fehler ersetzt", pendingBefore.registered === "function" && pendingBefore.replaced === false
++        && pendingHeader.calls.removed && /section-icon">👤/.test(pendingHeader.calls.html[0].html)],
++    ["Ladefehler: geladenes Foto bleibt", loaded.calls.removed === false && loaded.calls.html.length === 0],
++    ["CSS: Foto in der Zeile rund und 32px, Zeile als Flex", /\.contact-photo\s*\{[^}]*border-radius:\s*50%/.test(contactCss) && /\.contact-row__main\s*\{[^}]*display:\s*flex/.test(contactCss)],
+     ["Quellenansicht zeigt die Bilder", rendered.includes("Bild Ansprechpartner: Erika Beispiel") && rendered.includes("erika-beispiel.jpg")]
+ ];
+ 
+diff --git a/testdata/run-contacts-test.mjs b/testdata/run-contacts-test.mjs
+new file mode 100644
+index 0000000..c556f4d
+--- /dev/null
++++ b/testdata/run-contacts-test.mjs
+@@ -0,0 +1,127 @@
++import fs from "fs";
++import { Analyzer } from "../js/analysis/Analyzer.js";
++import { ContactExtractor } from "../js/analysis/extractors/ContactExtractor.js";
++import { AnalysisController } from "../js/controllers/edit/AnalysisController.js";
++import { AppModel } from "../js/models/AppModel.js";
++import { ContactModel } from "../js/models/ContactModel.js";
++
++// Prüft Ansprechpartner ohne Anrede ("Ihr Ansprechpartner: Max Mustermann"): Es werden nur eindeutige Namen
++// übernommen (keine falschen Daten), und vorhandene Ansprechpartner werden nur um fehlende Angaben ergänzt.
++const quiet = fn => {
++    const original = console.log;
++    console.log = () => {};
++    try { return fn(); } finally { console.log = original; }
++};
++const extract = text => new ContactExtractor(text.split("\n")).extractContacts();
++const names = contacts => contacts.map(contact => `${contact.name.firstname} ${contact.name.lastname}`);
++const one = text => extract(text)[0];
++
++// ---------- Erkannt ----------
++const colon = one("Ihr Ansprechpartner: Max Mustermann");
++const noColon = one("Ihre Ansprechpartnerin Erika Beispiel");
++const withIst = one("Ihre Ansprechpartnerin ist Erika Beispiel.");
++const titled = one("Ansprechpartner: Dr. Erika Beispiel");
++const contactPerson = one("Kontaktperson: Anne-Marie Müller-Lüdenscheidt, Personalleitung");
++const verb = one("Ansprechpartner: Max Mustermann steht Ihnen gerne zur Verfügung.");
++const nextLine = one("Kontakt:\nErika Beispiel\nVertrieb\nTelefon: +49 5461 123457\nE-Mail: erika.beispiel@firma.de");
++const block = one("Ihr Ansprechpartner:\nMax Mustermann\nTelefon: +49 5461 123456\nE-Mail: max@firma.de");
++const bare = one("Kontakt\nErika Beispiel\nVertrieb");
++const withSalutation = extract("Ansprechpartner: Frau Erika Beispiel");
++const sentenceEnd = one("Ihre Ansprechpartnerin ist Erika Beispiel. Bitte melden Sie sich bei ihr.");
++const parenthesis = one("Ansprechpartner: Max Mustermann (Personalleitung)");
++
++// ---------- Nicht erkannt ----------
++const rejected = {
++    department: "Ansprechpartner: Personalabteilung",
++    team: "Ihr Kontakt: HR Team",
++    company: "Kontakt: Max Mustermann GmbH",
++    threeNames: "Ansprechpartner: Anna Maria Schmidt",
++    companyName: "Kontakt: Inside M2M GmbH",
++    address: "Kontakt: Musterstraße 5, 49565 Bramsche",
++    verbPhrase: "Kontakt aufnehmen: Bitte senden Sie Ihre Unterlagen",
++    glued: "Kontaktformular Erika Beispiel",
++    label: "Kontakt\nTelefon: 0541 123",
++    caps: "Ansprechpartner: MAX MUSTERMANN",
++    oneName: "Ansprechpartner: Herr Mustermann",
++    lowercase: "ansprechpartner: max mustermann",
++    stopWord: "Ihr Ansprechpartner: Service Team",
++    followedByRole: "Kontakt Erika Beispiel Vertrieb",
++    followedByLegalForm: "Kontakt Erika Beispiel Inc",
++    heading: "Kontakt\nInside M2M",
++    phone: "Ansprechpartner: Tel. 0541 123456",
++    empty: "Ansprechpartner:"
++};
++const rejectedResults = Object.fromEntries(Object.entries(rejected).map(([key, text]) => [key, extract(text)]));
++
++// ---------- Mit Anrede zuerst, keine Doppelten ----------
++const mixed = extract("Ansprechpartner: Max Mustermann\nFrau Erika Beispiel\nVertrieb\nKontakt: Max Mustermann");
++
++// ---------- Beispieltexte unverändert ----------
++const analyse = file => quiet(() => new Analyzer().analyze(fs.readFileSync(new URL(`../dok/${file}`, import.meta.url), "utf8")));
++const ferchau = analyse("Beispiel_Ferchau.txt").contacts;
++const inside = analyse("Beispiel_LinkedIn_InsideM2M.txt").contacts;
++const ad = quiet(() => new Analyzer().analyze(`Frontend Developer (m/w/d)\nINSIDE M2M\nOsnabrück\n\nÜber das Unternehmen\nWir entwickeln Software für das Internet der Dinge.\n\nIhr Ansprechpartner:\nMax Mustermann\nTelefon: +49 5461 123456\nE-Mail: max.mustermann@inside-m2m.de\n`)).contacts;
++
++// ---------- Ergänzen ohne Überschreiben ----------
++const controller = new AnalysisController();
++const contact = (first, last, extra = {}) => {
++    const model = new ContactModel();
++    model.name.firstname = first;
++    model.name.lastname = last;
++    Object.assign(model, extra);
++    return model;
++};
++const app = new AppModel();
++app.contacts.push(contact("Max", "Mustermann", { role: "Leiter Technik", img: "https://a.de/m.jpg" }), contact("Erika", "Beispiel"));
++const idBefore = app.contacts[0].id;
++controller.applyContacts(app, [
++    { name: { salutation: "Herr", title: "Dr.", firstname: "Max", lastname: "Mustermann" }, role: "Vertrieb", email: "max@firma.de", phone: "+49 1" },
++    { name: { salutation: "Frau", title: "", firstname: "Erika", lastname: "Beispiel" }, role: "Marketing", email: "erika@firma.de", phone: "" },
++    { name: { salutation: "", title: "", firstname: "Hans", lastname: "Muster" }, role: "", email: "", phone: "" }
++]);
++const maxAfter = app.contacts[0];
++const erikaAfter = app.contacts[1];
++controller.applyContacts(app, [{ name: { salutation: "", title: "", firstname: "Max", lastname: "Mustermann" }, role: "Anderes", email: "anders@firma.de", phone: "999" }]);
++
++const checks = [
++    // Erkannt
++    ["Ohne Anrede: \"Ihr Ansprechpartner: Max Mustermann\"", colon?.name.firstname === "Max" && colon.name.lastname === "Mustermann" && colon.name.salutation === ""],
++    ["Ohne Anrede: Ansprechpartnerin ohne Doppelpunkt", noColon?.name.lastname === "Beispiel"],
++    ["Ohne Anrede: \"Ansprechpartnerin ist Erika Beispiel.\" (Punkt am Ende)", withIst?.name.firstname === "Erika" && withIst.name.lastname === "Beispiel"],
++    ["Ohne Anrede: Titel Dr wird getrennt erkannt (wie bei der Anrede ohne Punkt)", titled?.name.title === "Dr" && titled.name.firstname === "Erika"],
++    ["Ohne Anrede: Bindestrich-Namen und Komma dahinter", contactPerson?.name.firstname === "Anne-Marie" && contactPerson.name.lastname === "Müller-Lüdenscheidt"],
++    ["Ohne Anrede: kleingeschriebene Fortsetzung stört nicht", verb?.name.lastname === "Mustermann"],
++    ["Ohne Anrede: Name in der Zeile nach \"Kontakt:\"", nextLine?.name.firstname === "Erika" && nextLine.role === "Vertrieb"],
++    ["Ohne Anrede: Telefon und E-Mail aus dem Kontaktblock, keine Position aus der Beschriftung", block?.phone === "+49 5461 123456" && block.email === "max@firma.de" && block.role === ""],
++    ["Ohne Anrede: Überschrift \"Kontakt\" allein, Name darunter, Position darunter", bare?.name.lastname === "Beispiel" && bare.role === "Vertrieb"],
++    ["Ohne Anrede: Satzende oder Klammer hinter dem Namen", sentenceEnd?.name.lastname === "Beispiel" && parenthesis?.name.lastname === "Mustermann"],
++    ["Mit Anrede bleibt die Anrede, kein zweiter Eintrag", withSalutation.length === 1 && withSalutation[0].name.salutation === "Frau"],
++
++    // Nicht erkannt
++    ...Object.entries(rejectedResults).map(([key, found]) => [`Nicht erkannt (${key}): ${JSON.stringify(rejected[key]).slice(0, 60)}`, found.length === 0]),
++
++    // Reihenfolge und Doppelte
++    ["Mit Anrede zuerst, dann ohne Anrede, jeder Name einmal", names(mixed).join() === "Erika Beispiel,Max Mustermann"],
++
++    // Beispieltexte
++    ["Beispiel Ferchau: weiter genau ein Ansprechpartner mit Anrede", ferchau.length === 1 && ferchau[0].name.salutation !== ""],
++    ["Beispiel INSIDE M2M: weiter kein Ansprechpartner erfunden", inside.length === 0],
++    ["Anzeige mit Ansprechpartner ohne Anrede: Name, Telefon, E-Mail", ad.length === 1 && ad[0].name.firstname === "Max" && ad[0].phone === "+49 5461 123456" && ad[0].email === "max.mustermann@inside-m2m.de"],
++
++    // Ergänzen ohne Überschreiben
++    ["Ergänzen: vorhandener Kontakt bleibt derselbe (keine Kopie)", app.contacts.length === 3 && maxAfter.id === idBefore],
++    ["Ergänzen: gefüllte Felder bleiben (Position, Bild)", maxAfter.role === "Leiter Technik" && maxAfter.img === "https://a.de/m.jpg"],
++    ["Ergänzen: leere Felder werden gefüllt (E-Mail, Telefon, Anrede, Titel)", maxAfter.email === "max@firma.de" && maxAfter.phone === "+49 1" && maxAfter.name.salutation === "Herr" && maxAfter.name.title === "Dr."],
++    ["Ergänzen: zweiter Kontakt bekommt Position und E-Mail, leeres Telefon bleibt leer", erikaAfter.role === "Marketing" && erikaAfter.email === "erika@firma.de" && erikaAfter.phone === ""],
++    ["Ergänzen: neuer Kontakt wird hinten angefügt", app.contacts[2].name.lastname === "Muster"],
++    ["Ergänzen: weiterer Lauf überschreibt nichts", app.contacts[0].role === "Leiter Technik" && app.contacts[0].email === "max@firma.de" && app.contacts[0].phone === "+49 1" && app.contacts.length === 3]
++];
++
++let failed = 0;
++for (const [name, ok] of checks) {
++    if (ok) console.log(`OK     | ${name}`);
++    else { failed++; console.log(`FEHLER | ${name}`); }
++}
++
++console.log(failed ? `\n=== ${failed} VON ${checks.length} FEHLGESCHLAGEN ===` : `\n=== ALLE ${checks.length} TESTS OK ===`);
++process.exit(failed ? 1 : 0);

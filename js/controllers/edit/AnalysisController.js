@@ -433,7 +433,11 @@ export class AnalysisController {
      * @param {{name?: object}} raw Analyseergebnis eines Kontakts.
      */
     addContact(application, raw) {
-        if (this.hasContact(application, raw)) return;
+        const existing = this.findContact(application, raw);
+        if (existing) {
+            this.fillContact(existing, raw);
+            return;
+        }
 
         const contact = new ContactModel();
         contact.name.data = raw.name;
@@ -445,17 +449,43 @@ export class AnalysisController {
     }
 
     /**
+     * Ergänzt einen vorhandenen Ansprechpartner um fehlende Angaben (Anrede, Titel, Position, E-Mail,
+     * Telefon). Gefüllte Felder bleiben unverändert.
+     * @param {object} contact Vorhandener Ansprechpartner (ContactModel).
+     * @param {{name?: object, role?: string, email?: string, phone?: string}} raw Analyseergebnis.
+     */
+    fillContact(contact, raw) {
+        for (const key of ["salutation", "title"]) {
+            if (!contact.name[key] && raw.name?.[key]) contact.name[key] = raw.name[key];
+        }
+
+        for (const key of ["role", "email", "phone"]) {
+            if (!contact[key] && raw[key]) contact[key] = raw[key];
+        }
+    }
+
+    /**
+     * Liefert den gleichnamigen Ansprechpartner, falls er schon vorliegt.
+     * @param {object} application Ziel-Model.
+     * @param {{name?: object}} raw Analyseergebnis eines Kontakts.
+     * @returns {object|undefined} Vorhandener Ansprechpartner.
+     */
+    findContact(application, raw) {
+        const full = `${raw.name?.firstname} ${raw.name?.lastname}`.trim().toLowerCase();
+        if (!full) return undefined;
+
+        return application.contacts.find(contact =>
+            `${contact.name?.firstname} ${contact.name?.lastname}`.trim().toLowerCase() === full
+        );
+    }
+
+    /**
      * Prueft, ob ein gleichnamiger Ansprechpartner bereits vorliegt.
      * @param {object} application Ziel-Model.
      * @param {{name?: object}} raw Analyseergebnis eines Kontakts.
      * @returns {boolean} true, wenn der Kontakt bereits existiert.
      */
     hasContact(application, raw) {
-        const full = `${raw.name?.firstname} ${raw.name?.lastname}`.trim().toLowerCase();
-        if (!full) return false;
-
-        return application.contacts.some(contact =>
-            `${contact.name?.firstname} ${contact.name?.lastname}`.trim().toLowerCase() === full
-        );
+        return Boolean(this.findContact(application, raw));
     }
 }
