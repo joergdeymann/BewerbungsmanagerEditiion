@@ -12,6 +12,7 @@
     "test:subpages": "node testdata/run-subpages-test.mjs",
     "test:contactimages": "node testdata/run-contactimages-test.mjs",
     "test:contacts": "node testdata/run-contacts-test.mjs",
+    "test:notes": "node testdata/run-notes-test.mjs",
     "browser:check": "node server/BrowserCheck.js"
   },
   "devDependencies": {

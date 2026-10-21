@@ -58,13 +58,13 @@ AI/
     │                     #   Import, Location, Parser, PostBox, Skill, SkillAlias, Web, WorkModel)
     ├── controllers/      # Ablaufsteuerung: Repository-Zugriff, Verarbeitung, Speichern
     │   ├── CommunicationController.js
-    │   ├── detail/       # Communication-, Contact-, DocumentsSectionController.js
+    │   ├── detail/       # Communication-, Contact-, Documents-, NotesSectionController.js
     │   ├── edit/         # EditController.js, AnalysisController.js (Model-Befuellung)
     │   ├── overview/     # OverviewListController.js
     │   └── skills/       # SkillsController.js
     ├── core/             # App-Steuerung (Router.js, NavigationState.js)
     ├── events/           # Reines EventListener-Binding, ruft die zugehörigen Controller
-    │   ├── detail/       # Communication-, Contact-, DetailNavigation-, Documents-, SourcesSectionEvent
+    │   ├── detail/       # Communication-, Contact-, DetailNavigation-, Documents-, Notes-, SourcesSectionEvent
     │   ├── edit/         # EditNavigationEvent.js
     │   ├── overview/     # OverviewEvent.js, OverviewFilterEvent.js, OverviewListEvent.js
     │   └── skills/       # SkillsEvent.js
@@ -101,7 +101,7 @@ AI/
 ### 📂 Daten, Tests, Dokumente & System (Ausgeblendet/Ignoriert)
 - `admin/` — Lokale Administrations-Oberfläche (`admin/index.html`, `admin/admin.js`).
 - `testdata/` — Testdaten und Testläufe: `Jobsinput.json` (Eingabedatensätze),
-  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-contactimages-test.mjs` (`npm run test:contactimages`), `run-contacts-test.mjs` (`npm run test:contacts`), `run-workflow-test.mjs` (`npm run test:workflow`;
+  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-contactimages-test.mjs` (`npm run test:contactimages`), `run-contacts-test.mjs` (`npm run test:contacts`), `run-notes-test.mjs` (`npm run test:notes`), `run-workflow-test.mjs` (`npm run test:workflow`;
   Import-Teil nur mit `npm install --no-save jsdom`), `run-tests.mjs`, `seed-browser.js`,
   `readme.md`.
 - `documents/` — Hochgeladene Nutzerdateien (PDFs, JPGs).

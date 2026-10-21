@@ -15,6 +15,7 @@ import { CommunicationSectionEvent } from "../../events/detail/CommunicationSect
 import { ContactSectionEvent } from "../../events/detail/ContactSectionEvent.js";
 import { SourcesSectionEvent } from "../../events/detail/SourcesSectionEvent.js";
 import { DocumentsSectionEvent } from "../../events/detail/DocumentsSectionEvent.js";
+import { NotesSectionEvent } from "../../events/detail/NotesSectionEvent.js";
 import { VerifyPrompt } from "../windows/VerifyPrompt.js";
 import { NavigationState } from "../../core/NavigationState.js";
 
@@ -55,6 +56,9 @@ export class DetailView {
 
         this.documentsEvent =
             new DocumentsSectionEvent(repository);
+
+        this.notesEvent =
+            new NotesSectionEvent(repository);
     }
 
 
@@ -187,6 +191,7 @@ export class DetailView {
                 application,
                 () => this.showSection(root, application, "application")
             );
+            this.notesEvent.bind(root, application);
         }
     }
 }

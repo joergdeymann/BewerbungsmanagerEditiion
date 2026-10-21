@@ -12,6 +12,8 @@ export class ApplicationModel {
         this.resume = [];
         this.emailCoverLetter = null;
         this.signature = "";
+        // Freie Notizen zur Bewerbung (Detailansicht, Abschnitt Bewerbung)
+        this.notes = "";
         this.statusHistory = [];
         this.history = [];
     }
@@ -25,6 +27,7 @@ export class ApplicationModel {
             resume: this.resume.map(file => file.data),
             emailCoverLetter: this.emailCoverLetter ? this.emailCoverLetter.data : null,
             signature: this.signature,
+            notes: this.notes,
             statusHistory: this.statusHistory.map(entry => entry.data),
             history: this.history.map(entry => entry.data)
         };
@@ -37,6 +40,7 @@ export class ApplicationModel {
         this.appliedAt = raw.appliedAt ?? this.appliedAt;
         this.channel = raw.channel ?? this.channel;
         this.signature = raw.signature ?? this.signature;
+        this.notes = raw.notes ?? this.notes;
 
         if (raw.coverLetter) {
             this.coverLetter = new UploadFileModel();

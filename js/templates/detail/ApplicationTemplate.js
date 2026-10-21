@@ -165,7 +165,8 @@ export class ApplicationTemplate extends DetailBaseTemplate {
                         </div> 
                     </div> 
                 </div> 
-                <textarea id="notes" class="large-input" rows="7" placeholder="Weitere Notizen ..."></textarea> 
+                <textarea id="notes" class="large-input" rows="7" placeholder="Weitere Notizen ...">
+${HtmlUtils.escape(application.application?.notes ?? "")}</textarea> 
             </section> 
  
             <section class="subsection-display"> 

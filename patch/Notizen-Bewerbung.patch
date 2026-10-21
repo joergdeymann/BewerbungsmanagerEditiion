@@ -1,0 +1,350 @@
+diff --git a/AI/log/log.md b/AI/log/log.md
+index 99288bc..315c2fe 100644
+--- a/AI/log/log.md
++++ b/AI/log/log.md
+@@ -229,3 +229,6 @@
+ 2026-10-14 21:10 | [UPDATE] | Kontaktliste und Kopf der Kontaktansicht: Foto in der Zeile (rund, 32 px) oder Ersatzanzeige; Fotos mit referrerpolicy="no-referrer" (Hotlink-Schutz) und Ersatzanzeige bei Ladefehler (ContactTemplate.photo, emptyPhoto, ContactSectionEvent.bindPhotos, css/content/contact-list.css). Der Editor-Reiter Kontakt nutzt denselben Abschnitt, das Feld "Bild (URL)" steckt im Fenster "Ändern".
+ 2026-10-14 21:10 | [NEW] | AI/workflow/OpenFeatures.md: größere offene Funktionen getrennt von todo.md; erster Eintrag: Firmenseite mit dem Chrome des Servers laden (Rückfall für Seiten mit JavaScript), aus todo.md herausgenommen.
+ 2026-10-14 21:10 | [NEW] | testdata/run-contacts-test.mjs (npm run test:contacts, 39 Prüfungen); run-contactimages-test.mjs um nachgeladene Bilder, Fotos in der Anzeige und Ersatzanzeige erweitert (51 Prüfungen).
++2026-10-14 22:20 | [FIX] | Notizen der Bewerbung: Das Textfeld "Notizen" im Abschnitt Bewerbung (ApplicationTemplate, #notes) war nirgends angebunden, getippter Text ging verloren. Jetzt ApplicationModel.notes (neues Feld, ältere Datensätze laden mit leeren Notizen), Anzeige im Textfeld (maskiert, führende Leerzeile bleibt erhalten) und Speichern beim Verlassen des Feldes und 800 ms nach der letzten Eingabe (neu js/controllers/detail/NotesSectionController.js, js/events/detail/NotesSectionEvent.js, eingebunden in DetailView). AppRecord.json und Datenstruktur.md angepasst.
++2026-10-14 22:20 | [NEW] | testdata/run-notes-test.mjs (npm run test:notes, 18 Prüfungen; das echte Textfeld braucht jsdom, sonst übersprungen).
++2026-10-14 22:20 | [INFO] | Abschnitt Bewerbung & Ausgabe geprüft: Beworben am (appliedAt, gesetzt über die Übersicht), Kennziffer (job.referenceNumber) und Dokumente (resume, coverLetter, emailCoverLetter mit Upload) sind im Model. Offen: Bewerbungsweg (channel) wird nirgends gesetzt, Portal, Benutzer und Kennwort kommen aus dem letzten History-Eintrag mit Kanal portal (kein Editor dafür), die drei Knöpfe E-Mail erstellen, Portal vorbereiten und Felder kopieren haben keine Funktion.
+diff --git a/AI/structure/AppRecord.json b/AI/structure/AppRecord.json
+index a08316d..3c84a7e 100644
+--- a/AI/structure/AppRecord.json
++++ b/AI/structure/AppRecord.json
+@@ -124,6 +124,7 @@
+                 "link": ""
+             },
+             "signature": "",
++            "notes": "",
+             "statusHistory": [
+                 {
+                     "date": "",
+diff --git a/AI/structure/Datenstruktur.md b/AI/structure/Datenstruktur.md
+index cb71bfc..76fa64c 100644
+--- a/AI/structure/Datenstruktur.md
++++ b/AI/structure/Datenstruktur.md
+@@ -91,7 +91,8 @@ Alle Models stellen ihre Daten über `get data` / `set data` bereit. Die flache
+   von `QualificationModel`.
+ - `ApplicationModel` – die eigentliche Bewerbung: `status`, `appliedAt`, `channel`
+   (`portal` | `email` | `phone` | `personal`), `coverLetter`, `resume`,
+-  `emailCoverLetter`, `signature`, `statusHistory` (Liste
++  `emailCoverLetter`, `signature`, `notes` (freie Notizen zur Bewerbung, Detailansicht
++  Abschnitt Bewerbung), `statusHistory` (Liste
+   `ApplicationStatusHistoryModel`), `history` (Liste `ApplicationHistoryModel`).
+   `addStatus(status, reason)` hängt einen neuen Statuseintrag an und setzt `status`.
+ - `ApplicationStatusHistoryModel` – Statusänderung: `date`, `status`, `reason`.
+diff --git a/AI/structure/Verzeichnisstruktur.md b/AI/structure/Verzeichnisstruktur.md
+index bfbe159..9168dd9 100644
+--- a/AI/structure/Verzeichnisstruktur.md
++++ b/AI/structure/Verzeichnisstruktur.md
+@@ -58,13 +58,13 @@ AI/
+     │                     #   Import, Location, Parser, PostBox, Skill, SkillAlias, Web, WorkModel)
+     ├── controllers/      # Ablaufsteuerung: Repository-Zugriff, Verarbeitung, Speichern
+     │   ├── CommunicationController.js
+-    │   ├── detail/       # Communication-, Contact-, DocumentsSectionController.js
++    │   ├── detail/       # Communication-, Contact-, Documents-, NotesSectionController.js
+     │   ├── edit/         # EditController.js, AnalysisController.js (Model-Befuellung)
+     │   ├── overview/     # OverviewListController.js
+     │   └── skills/       # SkillsController.js
+     ├── core/             # App-Steuerung (Router.js, NavigationState.js)
+     ├── events/           # Reines EventListener-Binding, ruft die zugehörigen Controller
+-    │   ├── detail/       # Communication-, Contact-, DetailNavigation-, Documents-, SourcesSectionEvent
++    │   ├── detail/       # Communication-, Contact-, DetailNavigation-, Documents-, Notes-, SourcesSectionEvent
+     │   ├── edit/         # EditNavigationEvent.js
+     │   ├── overview/     # OverviewEvent.js, OverviewFilterEvent.js, OverviewListEvent.js
+     │   └── skills/       # SkillsEvent.js
+@@ -101,7 +101,7 @@ AI/
+ ### 📂 Daten, Tests, Dokumente & System (Ausgeblendet/Ignoriert)
+ - `admin/` — Lokale Administrations-Oberfläche (`admin/index.html`, `admin/admin.js`).
+ - `testdata/` — Testdaten und Testläufe: `Jobsinput.json` (Eingabedatensätze),
+-  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-contactimages-test.mjs` (`npm run test:contactimages`), `run-contacts-test.mjs` (`npm run test:contacts`), `run-workflow-test.mjs` (`npm run test:workflow`;
++  `run-analysis-test.mjs` (`npm run test:analysis`), `run-workmodel-test.mjs` (`npm run test:workmodel`), `run-importflow-test.mjs` (`npm run test:importflow`), `run-subpages-test.mjs` (`npm run test:subpages`), `run-contactimages-test.mjs` (`npm run test:contactimages`), `run-contacts-test.mjs` (`npm run test:contacts`), `run-notes-test.mjs` (`npm run test:notes`), `run-workflow-test.mjs` (`npm run test:workflow`;
+   Import-Teil nur mit `npm install --no-save jsdom`), `run-tests.mjs`, `seed-browser.js`,
+   `readme.md`.
+ - `documents/` — Hochgeladene Nutzerdateien (PDFs, JPGs).
+diff --git a/js/controllers/detail/NotesSectionController.js b/js/controllers/detail/NotesSectionController.js
+new file mode 100644
+index 0000000..427d090
+--- /dev/null
++++ b/js/controllers/detail/NotesSectionController.js
+@@ -0,0 +1,25 @@
++/**
++ * Speichert die Notizen einer Bewerbung (ApplicationModel.notes).
++ */
++export class NotesSectionController {
++
++    constructor(repository) {
++        this.repository = repository;
++    }
++
++    /**
++     * Übernimmt den Text in das Model und speichert die Bewerbung. Das Model wird sofort geändert, damit eine
++     * Neuanzeige des Abschnitts während des Speicherns den neuen Text zeigt.
++     * @param {object} application Bewerbung (AppModel).
++     * @param {string} text Text der Notizen.
++     * @returns {Promise<boolean>} true, wenn gespeichert wurde; false, wenn sich nichts geändert hat.
++     */
++    async save(application, text) {
++        const notes = String(text ?? "");
++        if (application.application.notes === notes) return false;
++
++        application.application.notes = notes;
++        await this.repository.save(application);
++        return true;
++    }
++}
+diff --git a/js/events/detail/NotesSectionEvent.js b/js/events/detail/NotesSectionEvent.js
+new file mode 100644
+index 0000000..ddae1ec
+--- /dev/null
++++ b/js/events/detail/NotesSectionEvent.js
+@@ -0,0 +1,40 @@
++import { NotesSectionController } from "../../controllers/detail/NotesSectionController.js";
++
++/**
++ * Bindet das Notizfeld der Bewerbung (#notes im Abschnitt Bewerbung): Gespeichert wird beim Verlassen des
++ * Feldes und kurz nach der letzten Eingabe (nicht bei jedem Buchstaben).
++ */
++export class NotesSectionEvent {
++    static DEFAULT_DELAY_MS = 800;
++
++    /**
++     * @param {object} repository Speicher der Bewerbungen (save).
++     * @param {number} [delayMs] Wartezeit nach der letzten Eingabe bis zum Speichern.
++     */
++    constructor(repository, delayMs = NotesSectionEvent.DEFAULT_DELAY_MS) {
++        this.controller = new NotesSectionController(repository);
++        this.delayMs = delayMs;
++        this.timer = null;
++    }
++
++    /**
++     * @param {ParentNode} root Bereich der Detailansicht.
++     * @param {object} application Bewerbung (AppModel).
++     */
++    bind(root, application) {
++        const field = root.querySelector("#notes");
++        if (!field) return;
++
++        const save = () => {
++            clearTimeout(this.timer);
++            return this.controller.save(application, field.value);
++        };
++
++        // Zuweisung statt addEventListener: Wird der Abschnitt neu gebunden, bleibt es bei einem Handler.
++        field.oninput = () => {
++            clearTimeout(this.timer);
++            this.timer = setTimeout(save, this.delayMs);
++        };
++        field.onchange = save;
++    }
++}
+diff --git a/js/models/ApplicationModel.js b/js/models/ApplicationModel.js
+index 784f44c..dc94b55 100644
+--- a/js/models/ApplicationModel.js
++++ b/js/models/ApplicationModel.js
+@@ -12,6 +12,8 @@ export class ApplicationModel {
+         this.resume = [];
+         this.emailCoverLetter = null;
+         this.signature = "";
++        // Freie Notizen zur Bewerbung (Detailansicht, Abschnitt Bewerbung)
++        this.notes = "";
+         this.statusHistory = [];
+         this.history = [];
+     }
+@@ -25,6 +27,7 @@ export class ApplicationModel {
+             resume: this.resume.map(file => file.data),
+             emailCoverLetter: this.emailCoverLetter ? this.emailCoverLetter.data : null,
+             signature: this.signature,
++            notes: this.notes,
+             statusHistory: this.statusHistory.map(entry => entry.data),
+             history: this.history.map(entry => entry.data)
+         };
+@@ -37,6 +40,7 @@ export class ApplicationModel {
+         this.appliedAt = raw.appliedAt ?? this.appliedAt;
+         this.channel = raw.channel ?? this.channel;
+         this.signature = raw.signature ?? this.signature;
++        this.notes = raw.notes ?? this.notes;
+ 
+         if (raw.coverLetter) {
+             this.coverLetter = new UploadFileModel();
+diff --git a/js/templates/detail/ApplicationTemplate.js b/js/templates/detail/ApplicationTemplate.js
+index 2f3a65f..0c21fbf 100644
+--- a/js/templates/detail/ApplicationTemplate.js
++++ b/js/templates/detail/ApplicationTemplate.js
+@@ -165,7 +165,8 @@ export class ApplicationTemplate extends DetailBaseTemplate {
+                         </div> 
+                     </div> 
+                 </div> 
+-                <textarea id="notes" class="large-input" rows="7" placeholder="Weitere Notizen ..."></textarea> 
++                <textarea id="notes" class="large-input" rows="7" placeholder="Weitere Notizen ...">
++${HtmlUtils.escape(application.application?.notes ?? "")}</textarea> 
+             </section> 
+  
+             <section class="subsection-display"> 
+diff --git a/js/views/detail/DetailView.js b/js/views/detail/DetailView.js
+index f4fbed1..6ad94ba 100644
+--- a/js/views/detail/DetailView.js
++++ b/js/views/detail/DetailView.js
+@@ -15,6 +15,7 @@ import { CommunicationSectionEvent } from "../../events/detail/CommunicationSect
+ import { ContactSectionEvent } from "../../events/detail/ContactSectionEvent.js";
+ import { SourcesSectionEvent } from "../../events/detail/SourcesSectionEvent.js";
+ import { DocumentsSectionEvent } from "../../events/detail/DocumentsSectionEvent.js";
++import { NotesSectionEvent } from "../../events/detail/NotesSectionEvent.js";
+ import { VerifyPrompt } from "../windows/VerifyPrompt.js";
+ import { NavigationState } from "../../core/NavigationState.js";
+ 
+@@ -55,6 +56,9 @@ export class DetailView {
+ 
+         this.documentsEvent =
+             new DocumentsSectionEvent(repository);
++
++        this.notesEvent =
++            new NotesSectionEvent(repository);
+     }
+ 
+ 
+@@ -187,6 +191,7 @@ export class DetailView {
+                 application,
+                 () => this.showSection(root, application, "application")
+             );
++            this.notesEvent.bind(root, application);
+         }
+     }
+ }
+\ No newline at end of file
+diff --git a/package.json b/package.json
+index 807ef7c..00ac78f 100644
+--- a/package.json
++++ b/package.json
+@@ -12,6 +12,7 @@
+     "test:subpages": "node testdata/run-subpages-test.mjs",
+     "test:contactimages": "node testdata/run-contactimages-test.mjs",
+     "test:contacts": "node testdata/run-contacts-test.mjs",
++    "test:notes": "node testdata/run-notes-test.mjs",
+     "browser:check": "node server/BrowserCheck.js"
+   },
+   "devDependencies": {
+diff --git a/testdata/run-notes-test.mjs b/testdata/run-notes-test.mjs
+new file mode 100644
+index 0000000..461a8e4
+--- /dev/null
++++ b/testdata/run-notes-test.mjs
+@@ -0,0 +1,115 @@
++import { ApplicationModel } from "../js/models/ApplicationModel.js";
++import { AppModel } from "../js/models/AppModel.js";
++import { NotesSectionController } from "../js/controllers/detail/NotesSectionController.js";
++import { NotesSectionEvent } from "../js/events/detail/NotesSectionEvent.js";
++import { ApplicationTemplate } from "../js/templates/detail/ApplicationTemplate.js";
++
++// Prüft die Notizen der Bewerbung (ApplicationModel.notes): Model, Anzeige im Abschnitt Bewerbung und Speichern.
++// Der Teil mit dem echten Textfeld braucht jsdom (npm install --no-save jsdom), sonst wird er übersprungen.
++const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
++
++// ---------- Model ----------
++const model = new ApplicationModel();
++const empty = model.data.notes;
++model.notes = "Rückruf am Montag\nGehalt verhandeln";
++const roundTrip = new ApplicationModel();
++roundTrip.data = JSON.parse(JSON.stringify(model.data));
++const legacy = new ApplicationModel();
++legacy.data = { status: "beworben", appliedAt: "2026-10-01" };
++const full = new AppModel();
++full.application.notes = "Notiz";
++const reloaded = new AppModel();
++reloaded.data = JSON.parse(JSON.stringify(full.data));
++
++// ---------- Anzeige ----------
++const app = new AppModel();
++app.application.notes = 'Zeile 1\nZeile 2 & "Test" </textarea><script>alert(1)</script>';
++const html = new ApplicationTemplate().render(app);
++const blank = new ApplicationTemplate().render(new AppModel());
++
++// ---------- Speichern ----------
++const saved = [];
++const repository = { save: async application => { saved.push(application.application.notes); } };
++const controller = new NotesSectionController(repository);
++const target = new AppModel();
++const first = await controller.save(target, "Erste Notiz");
++const afterFirst = target.application.notes;
++const same = await controller.save(target, "Erste Notiz");
++const cleared = await controller.save(target, "");
++const nullish = await controller.save(target, undefined);
++
++// ---------- Textfeld binden ----------
++const field = { value: "", oninput: null, onchange: null };
++const root = { querySelector: selector => (selector === "#notes" ? field : null) };
++const bound = new AppModel();
++const savedBound = [];
++const event = new NotesSectionEvent({ save: async application => { savedBound.push(application.application.notes); } }, 30);
++event.bind(root, bound);
++event.bind(root, bound);
++
++field.value = "a";
++field.oninput();
++field.value = "ab";
++field.oninput();
++field.value = "abc";
++field.oninput();
++const immediately = savedBound.length;
++await sleep(80);
++const afterDelay = [...savedBound];
++
++field.value = "abc!";
++field.oninput();
++field.onchange();
++await sleep(80);
++const afterChange = [...savedBound];
++
++const noField = new NotesSectionEvent({ save: async () => {} }, 10);
++let noFieldOk = true;
++try { noField.bind({ querySelector: () => null }, bound); } catch { noFieldOk = false; }
++
++// ---------- Echtes Textfeld (jsdom) ----------
++let jsdomChecks = [];
++try {
++    const { JSDOM } = await import("jsdom");
++    const withNewline = new AppModel();
++    withNewline.application.notes = "\nBeginnt mit Leerzeile\n  und Einrückung";
++    const page = new JSDOM(`<body>${new ApplicationTemplate().render(withNewline)}</body>`).window.document;
++    const plain = new JSDOM(`<body>${new ApplicationTemplate().render(app)}</body>`).window.document;
++    jsdomChecks = [
++        ["Textfeld: Text mit führender Leerzeile und Einrückung bleibt erhalten", page.querySelector("#notes").value === withNewline.application.notes],
++        ["Textfeld: Sonderzeichen und </textarea> brechen das Feld nicht auf", plain.querySelector("#notes").value === app.application.notes && !plain.querySelector("script")]
++    ];
++} catch { /* ohne jsdom übersprungen */ }
++
++const checks = [
++    ["Model: Notizen sind standardmäßig leer", empty === ""],
++    ["Model: Notizen speichern und laden (Rundlauf, mehrere Zeilen)", roundTrip.notes === "Rückruf am Montag\nGehalt verhandeln"],
++    ["Model: ältere Datensätze ohne Notizen laden, Notizen leer", legacy.notes === "" && legacy.status === "beworben"],
++    ["Model: Notizen stecken in AppModel.data.application", full.data.application.notes === "Notiz" && reloaded.application.notes === "Notiz"],
++
++    ["Anzeige: Notizen im Textfeld, Mehrzeiler", html.includes("Zeile 1\nZeile 2")],
++    ["Anzeige: Sonderzeichen werden maskiert (kein eingeschleustes Markup)", !html.includes("<script>alert(1)</script>") && html.includes("&lt;/textarea&gt;&lt;script&gt;") && html.includes("&amp;")],
++    ["Anzeige: ohne Notizen ein leeres Textfeld mit Platzhalter", /<textarea id="notes"[^>]*placeholder="Weitere Notizen \.\.\.">\s*<\/textarea>/.test(blank)],
++
++    ["Speichern: Text kommt ins Model und die Bewerbung wird gespeichert", first === true && saved[0] === "Erste Notiz" && afterFirst === "Erste Notiz"],
++    ["Speichern: unveränderter Text speichert nicht erneut", same === false && saved.length === 2],
++    ["Speichern: Notizen leeren ist möglich", cleared === true && saved[1] === ""],
++    ["Speichern: undefined wird zu leerem Text, ohne Änderung kein Speichern", nullish === false],
++
++    ["Textfeld: Eingabe speichert nicht sofort", immediately === 0],
++    ["Textfeld: nach der Wartezeit genau einmal mit dem letzten Text", afterDelay.length === 1 && afterDelay[0] === "abc"],
++    ["Textfeld: Verlassen (change) speichert sofort, die Wartezeit speichert nicht noch einmal", afterChange.length === 2 && afterChange[1] === "abc!"],
++    ["Textfeld: zweimal binden ergibt weiter nur einen Handler", typeof field.oninput === "function" && afterDelay.length === 1],
++    ["Abschnitt ohne Notizfeld: kein Fehler", noFieldOk],
++    ...jsdomChecks
++];
++
++let failed = 0;
++for (const [name, ok] of checks) {
++    if (ok) console.log(`OK     | ${name}`);
++    else { failed++; console.log(`FEHLER | ${name}`); }
++}
++
++if (!jsdomChecks.length) console.log("HINWEIS: jsdom fehlt - Prüfungen zum echten Textfeld übersprungen.");
++console.log(failed ? `\n=== ${failed} VON ${checks.length} FEHLGESCHLAGEN ===` : `\n=== ALLE ${checks.length} TESTS OK ===`);
++process.exit(failed ? 1 : 0);

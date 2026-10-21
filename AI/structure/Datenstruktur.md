@@ -91,7 +91,8 @@ Alle Models stellen ihre Daten über `get data` / `set data` bereit. Die flache 
   von `QualificationModel`.
 - `ApplicationModel` – die eigentliche Bewerbung: `status`, `appliedAt`, `channel`
   (`portal` | `email` | `phone` | `personal`), `coverLetter`, `resume`,
-  `emailCoverLetter`, `signature`, `statusHistory` (Liste
+  `emailCoverLetter`, `signature`, `notes` (freie Notizen zur Bewerbung, Detailansicht
+  Abschnitt Bewerbung), `statusHistory` (Liste
   `ApplicationStatusHistoryModel`), `history` (Liste `ApplicationHistoryModel`).
   `addStatus(status, reason)` hängt einen neuen Statuseintrag an und setzt `status`.
 - `ApplicationStatusHistoryModel` – Statusänderung: `date`, `status`, `reason`.
