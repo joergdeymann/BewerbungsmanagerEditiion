@@ -1,55 +1,58 @@
 // server/ProxyHandler.js
 import { Logger } from "./Logger.js";
+import { SafeFetch, SafeFetchError } from "./SafeFetch.js";
+import { RateLimiter } from "./RateLimiter.js";
+import { AccessControl } from "./AccessControl.js";
 
+/**
+ * Route /api/fetch-url?url=...: lädt eine fremde Seite für den Import, beschränkt auf das Nötigste:
+ * nur öffentliche http/https-Adressen (auch nach Weiterleitungen), nur HTML/Text, Zeit- und Größengrenze,
+ * begrenzte Anzahl Anfragen je Nutzer, nur von der eigenen Seite aus.
+ */
 export class ProxyHandler {
-    async handleFetchUrl(req, res, url) {
-        const target = url.searchParams.get("url");
+    /**
+     * @param {{safeFetch?: SafeFetch, rateLimiter?: RateLimiter}} [options]
+     */
+    constructor(options = {}) {
+        this.safeFetch = options.safeFetch ?? new SafeFetch();
+        this.rateLimiter = options.rateLimiter ?? new RateLimiter();
+    }
 
-        if (!target || !/^https?:\/\//i.test(target)) {
-            res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
-            res.end(JSON.stringify({ error: "Ungültige oder fehlende URL." }));
+    async handleFetchUrl(req, res, url) {
+        if (!AccessControl.isSameOrigin(req)) {
+            this.sendError(res, 403, "Anfrage nicht erlaubt.");
             return;
         }
 
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 10000);
+        if (!this.rateLimiter.allow(AccessControl.clientIp(req))) {
+            this.sendError(res, 429, "Zu viele Abrufe in kurzer Zeit. Bitte kurz warten.");
+            return;
+        }
+
+        const target = url.searchParams.get("url");
+        if (!target) {
+            this.sendError(res, 400, "Ungültige oder fehlende URL.");
+            return;
+        }
 
         try {
-            const response = await fetch(target, {
-                signal: controller.signal,
-                headers: {
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-                    "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-                    "Accept-Language": "de-DE,de;q=0.9,en;q=0.7"
-                }
-            });
+            const result = await this.safeFetch.fetchText(target);
+            const ok = result.status >= 200 && result.status < 300;
 
-            const html = await response.text();
-
-            res.writeHead(response.ok ? 200 : response.status, {
-                "Content-Type": "text/plain; charset=utf-8"
-            });
-            res.end(html);
-
+            res.writeHead(ok ? 200 : result.status, { "Content-Type": "text/plain; charset=utf-8" });
+            res.end(result.text);
         } catch (error) {
-            const timedOut = error.name === "AbortError";
-            const code = error.cause?.code;
-            const unreachable = code === "ENOTFOUND" || code === "ECONNREFUSED" || code === "EAI_AGAIN";
-            
-            // Non-blocking Logger
-            Logger.logError("ProxyHandler", error);
-
-            let message = "Die URL konnte nicht abgerufen werden.";
-            if (timedOut) {
-                message = "Zeitüberschreitung beim Abrufen der URL (Ziel-Server antwortet nicht).";
-            } else if (unreachable) {
-                message = "Der Ziel-Server ist nicht erreichbar (Domain ungültig oder Server down).";
+            const known = error instanceof SafeFetchError;
+            if (!known || error.status >= 500) {
+                // Non-blocking Logger
+                Logger.logError("ProxyHandler", error);
             }
-
-            res.writeHead(timedOut ? 504 : 502, { "Content-Type": "application/json; charset=utf-8" });
-            res.end(JSON.stringify({ error: message }));
-        } finally {
-            clearTimeout(timeout);
+            this.sendError(res, known ? error.status : 502, known ? error.message : "Die URL konnte nicht abgerufen werden.");
         }
+    }
+
+    sendError(res, status, message) {
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: message }));
     }
 }

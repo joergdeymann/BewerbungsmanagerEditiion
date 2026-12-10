@@ -2,6 +2,7 @@ import { DetailBaseTemplate } from "./DetailBaseTemplate.js";
 import { HtmlUtils } from "../../utils/HtmlUtils.js"; 
 import { FormatUtils } from "../../utils/FormatUtils.js"; 
 import { JobConstants } from "../../constants/JobConstants.js"; 
+import { FileConstants } from "../../../shared/FileConstants.js";
  
 export class ApplicationTemplate extends DetailBaseTemplate { 
  
@@ -94,7 +95,7 @@ export class ApplicationTemplate extends DetailBaseTemplate {
                         <div id="resumeList" class="contact-list"> 
                             ${this.uploadRows(application.application?.resume || [], "resume")} 
                         </div> 
-                        <input type="file" id="resumeUpload" data-upload-field="resume" style="display:none"> 
+                        <input type="file" id="resumeUpload" data-upload-field="resume" accept="${FileConstants.UPLOAD_EXTENSIONS.join(",")}" style="display:none"> 
                         <button type="button" data-upload-trigger="resumeUpload">+ Datei hinzufügen</button> 
                     </div>           
  
@@ -103,7 +104,7 @@ export class ApplicationTemplate extends DetailBaseTemplate {
                         <div id="coverLetterList" class="contact-list"> 
                             ${this.uploadRows(application.application?.coverLetter ? [application.application.coverLetter] : [], "coverLetter")} 
                         </div> 
-                        <input type="file" id="coverLetterUpload" data-upload-field="coverLetter" style="display:none"> 
+                        <input type="file" id="coverLetterUpload" data-upload-field="coverLetter" accept="${FileConstants.UPLOAD_EXTENSIONS.join(",")}" style="display:none"> 
                         <button type="button" data-upload-trigger="coverLetterUpload" ${application.application?.coverLetter ? "disabled" : ""}>+ Datei hinzufügen</button> 
                     </div> 
  
@@ -112,7 +113,7 @@ export class ApplicationTemplate extends DetailBaseTemplate {
                         <div id="emailCoverLetterList" class="contact-list"> 
                             ${this.uploadRows(application.application?.emailCoverLetter ? [application.application.emailCoverLetter] : [], "emailCoverLetter")} 
                         </div> 
-                        <input type="file" id="emailCoverLetterUpload" data-upload-field="emailCoverLetter" style="display:none"> 
+                        <input type="file" id="emailCoverLetterUpload" data-upload-field="emailCoverLetter" accept="${FileConstants.UPLOAD_EXTENSIONS.join(",")}" style="display:none"> 
                         <button type="button" data-upload-trigger="emailCoverLetterUpload" ${application.application?.emailCoverLetter ? "disabled" : ""}>+ Datei hinzufügen</button> 
                     </div> 
                 </div> 
