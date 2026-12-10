@@ -1,8 +1,8 @@
 diff --git a/AI/log/log.md b/AI/log/log.md
-index 315c2fe..e5393a7 100644
+index 315c2fe..7eff301 100644
 --- a/AI/log/log.md
 +++ b/AI/log/log.md
-@@ -232,3 +232,8 @@
+@@ -232,3 +232,9 @@
  2026-10-14 22:20 | [FIX] | Notizen der Bewerbung: Das Textfeld "Notizen" im Abschnitt Bewerbung (ApplicationTemplate, #notes) war nirgends angebunden, getippter Text ging verloren. Jetzt ApplicationModel.notes (neues Feld, ältere Datensätze laden mit leeren Notizen), Anzeige im Textfeld (maskiert, führende Leerzeile bleibt erhalten) und Speichern beim Verlassen des Feldes und 800 ms nach der letzten Eingabe (neu js/controllers/detail/NotesSectionController.js, js/events/detail/NotesSectionEvent.js, eingebunden in DetailView). AppRecord.json und Datenstruktur.md angepasst.
  2026-10-14 22:20 | [NEW] | testdata/run-notes-test.mjs (npm run test:notes, 18 Prüfungen; das echte Textfeld braucht jsdom, sonst übersprungen).
  2026-10-14 22:20 | [INFO] | Abschnitt Bewerbung & Ausgabe geprüft: Beworben am (appliedAt, gesetzt über die Übersicht), Kennziffer (job.referenceNumber) und Dokumente (resume, coverLetter, emailCoverLetter mit Upload) sind im Model. Offen: Bewerbungsweg (channel) wird nirgends gesetzt, Portal, Benutzer und Kennwort kommen aus dem letzten History-Eintrag mit Kanal portal (kein Editor dafür), die drei Knöpfe E-Mail erstellen, Portal vorbereiten und Felder kopieren haben keine Funktion.
@@ -11,6 +11,7 @@ index 315c2fe..e5393a7 100644
 +2026-12-10 01:30 | [NEW] | Bewerbung & Ausgabe, Dokumente: Name jeder Datei änderbar. Nach dem Upload öffnet sich einmalig ein Eingabefeld für den Namen (Fokus, Enter oder Verlassen übernimmt, Escape behält den Originalnamen); sonst steht der Name als Text da, ein Knopf ✎ beim Überfahren der Zeile (auf Touch-Geräten immer sichtbar) macht ihn wieder zum Eingabefeld, danach wieder Text (ohne Neuzeichnen). Leerer Name = Originalname. UploadFileModel.name (neu, ältere Datensätze laden mit leerem Namen), displayName, downloadName (Name plus Endung des Originals), rename(); DocumentsSectionController.findFile/renameFile, uploadFile gibt die neue Datei zurück; DocumentsSectionEvent.bindRename/startRename; neu css/content/documents.css. AppRecord.json, Datenstruktur.md und testdata/Jobsinput.json angepasst.
 +2026-12-10 00:50 | [NEW] | testdata/run-communication-test.mjs (npm run test:communication, 37 Prüfungen; Telefonate brauchen jsdom, sonst übersprungen).
 +2026-12-10 01:30 | [NEW] | js/core/PageLeave.js: Speichern vor dem Verlassen der Seite (Tab schließen, neu laden, wegnavigieren, Tab-/Fensterwechsel über pagehide und visibilitychange "hidden"); je Schlüssel eine Funktion. Genutzt von Telefonaten (ungespeicherte Eingabe) und Notizen (Eingabe in der 800-ms-Wartezeit).
++2026-12-10 01:45 | [INFO] | AI/workflow/OpenFeatures.md: Abschnitt "Betrieb auf einem Server (netcup, Linux)" mit fünf Punkten und den Entscheidungen: Webserver davor (Apache oder nginx) und Port, freie Version ohne Anmeldung mit Abgleich nach Anmeldung (E-Mail-Bestätigung, dann Passkey oder TOTP), /api/fetch-url auf das Nötigste beschränken, Auslieferung auf die App beschränken (Projektdaten nur Admin), Chrome auf dem Linux-Server (LinkedIn besser über das Bookmarklet).
 diff --git a/AI/structure/AppRecord.json b/AI/structure/AppRecord.json
 index 3c84a7e..ff6792f 100644
 --- a/AI/structure/AppRecord.json
@@ -52,6 +53,118 @@ index 76fa64c..b624523 100644
  - `ApplicationStatusHistoryModel` – Statusänderung: `date`, `status`, `reason`.
  - `ApplicationHistoryModel` – ein Kontaktereignis: `channel` plus `entry`, das je nach
    `channel` eine Instanz von `ApplicationPortalModel`, `ApplicationEmailModel`,
+diff --git a/AI/workflow/OpenFeatures.md b/AI/workflow/OpenFeatures.md
+index fd2990f..5df5134 100644
+--- a/AI/workflow/OpenFeatures.md
++++ b/AI/workflow/OpenFeatures.md
+@@ -4,7 +4,7 @@ Hier stehen größere Funktionen, die noch nicht umgesetzt sind und bei denen er
+ wann. Kleine, klar beschriebene Aufgaben gehören in `todo.md`. Eine Funktion wandert aus dieser Datei in
+ `todo.md`, sobald sie beschlossen ist, und wird hier gestrichen, wenn sie umgesetzt ist (Eintrag im Log).
+ 
+-Stand: 2026-10-14
++Stand: 2026-12-10
+ 
+ ## Firmenseite mit dem Chrome des Servers laden (Rückfall für Seiten mit JavaScript)
+ 
+@@ -35,3 +35,98 @@ leerem Ergebnis auslösen (Text unter `ImportConstants.MIN_COMPANY_PAGE_CHARS` o
+ grundsätzlich.
+ 
+ **Aufwand (Schätzung):** mittel (Server, `UrlImporter`, Tests mit Beispielseite).
++
++---
++
++# Betrieb auf einem Server (netcup, Linux)
++
++Ziel: Die App läuft auf einem Server; der Nutzer braucht nur einen Browser. Heute ist alles auf den Betrieb
++am eigenen PC ausgelegt (`node server.js`, Port 3000, keine Anmeldung). Die folgenden Punkte gehören
++zusammen und sind vor einem öffentlichen Betrieb nötig. Reihenfolge-Vorschlag: 3 und 4 (Absicherung), dann
++1 (Webserver), dann 2 (Anmeldung und Abgleich), 5 nach Bedarf.
++
++## 1. Webserver davor (HTTPS) und Port
++
++**Heute:** `server.js` hört fest auf Port 3000, die Startmeldung nennt immer `localhost`.
++
++**Entscheidung:** Ein Webserver nimmt die Anfragen an (HTTPS mit Let's Encrypt) und leitet sie an Node
++weiter (Reverse Proxy). Am PC kann der vorhandene Apache genutzt werden (Module `proxy`, `proxy_http`,
++`ssl`, `headers`); auf dem netcup-Server Apache oder nginx, je nachdem, was dort schon läuft.
++
++**Umsetzung:**
++- Port und Adresse über Umgebungsvariablen (`PORT`, `HOST`, Standard 3000 und `127.0.0.1`), damit Node
++  nur über den Webserver erreichbar ist.
++- Upload-Größe im Webserver passend zu `FileConstants.MAX_UPLOAD_SIZE` einstellen.
++- Node als Dienst starten (systemd), Neustart bei Absturz, Log über journald.
++
++## 2. Freie Version ohne Anmeldung, Abgleich mit dem Server nach Anmeldung
++
++**Heute:** Alle Bewerbungen liegen nur im Browser (IndexedDB, `AppDB`/`LocalDB`); auf dem Server liegen
++nur hochgeladene Dateien (`documents/`, für alle gemeinsam).
++
++**Entscheidung:**
++- Ohne Anmeldung (freie Version): wie heute, Daten nur im Browser. Uploads dann entweder gar nicht auf den
++  Server oder mit Ablaufdatum (noch entscheiden).
++- Mit Anmeldung: Bewerbungen, Skills und Dateien werden mit dem Server abgeglichen; die IndexedDB bleibt
++  der Arbeitsspeicher (App läuft weiter ohne Netz), der Server die Sicherung und Quelle für andere Geräte.
++- Anmeldung in zwei Schritten, einfach zu bedienen:
++  1. Registrierung mit E-Mail-Bestätigung (Link mit Ablaufzeit).
++  2. Direkt danach zweiter Faktor, möglichst automatisch: bevorzugt Passkey (WebAuthn; Fingerabdruck,
++     Gesicht oder PIN des Geräts, keine App nötig), als Alternative TOTP-App per QR-Code. Dazu
++     Wiederherstellungscodes zum Ausdrucken.
++
++**Offene Fragen:**
++- Abgleich: je Bewerbung ein Änderungszeitpunkt (`updatedAt`) und gelöschte Einträge merken; Konflikt,
++  wenn auf zwei Geräten dieselbe Bewerbung geändert wurde (neuere gewinnt oder Nachfrage).
++- Erste Anmeldung: lokale Daten in das Konto übernehmen (Nachfrage).
++- Speicher auf dem Server: Datenbank (z. B. SQLite) statt Dateien; Dateien je Nutzer in eigenem Ordner,
++  Abruf nur mit Anmeldung.
++- Kennwort ja/nein: mit Passkey als erstem Faktor ist kein Kennwort nötig (E-Mail + Passkey).
++- E-Mail-Versand über SMTP des netcup-Postfachs.
++- Datenschutz: Bewerbungsdaten sind personenbezogen (Ansprechpartner) - Datenschutzerklärung,
++  Löschen des Kontos samt Daten, Export.
++
++**Aufwand (Schätzung):** groß (Server-Datenbank, Anmeldung, Abgleich, Oberfläche, Tests).
++
++## 3. `/api/fetch-url` auf das Nötigste beschränken
++
++**Heute:** Lädt jede Adresse, die übergeben wird (offene Weiterleitung, Gefahr von Zugriffen auf das
++interne Netz des Servers).
++
++**Entscheidung:** Einschränken auf das Nötigste:
++- nur `http`/`https`, nur Standard-Ports;
++- keine Adressen in `localhost`, privaten Netzen, Link-Local und IPv6-Entsprechungen; die Prüfung nach
++  der DNS-Auflösung und bei jeder Weiterleitung wiederholen;
++- nur HTML/Text, Größen- und Zeitgrenze, Begrenzung der Anfragen je Nutzer/IP;
++- auf dem Server nur für angemeldete Nutzer (oder mit Begrenzung für die freie Version).
++Dasselbe gilt für `/api/browser-fetch` (heute schon auf LinkedIn beschränkt).
++
++## 4. Auslieferung auf die App beschränken, Projektdaten nur für den Admin
++
++**Heute:** `StaticFileHandler` liefert den ganzen Projektordner aus (auch `AI/`, `testdata/`, `patch/`,
++`server/`, `server.js`, `package.json`).
++
++**Entscheidung:** Öffentlich nur, was die App braucht (`index.html`, `css/`, `js/`, `shared/`, `assets/`,
++Icon). Projektdaten (`AI/`, `dok/`, `testdata/`, `patch/`, Server-Code) und `admin/` nur für den Admin
++(Anmeldung mit Admin-Rolle), am besten gar nicht über den Webserver, sondern per SSH/Git.
++`documents/` nur für den angemeldeten Besitzer der Datei (siehe 2).
++
++## 5. Chrome auf dem Linux-Server (LinkedIn-Import)
++
++**Heute:** `BrowserSession` startet Chrome/Edge mit dem Profil `.chrome-profile`, in dem LinkedIn
++angemeldet ist; am PC meldet man sich dort einmal im sichtbaren Fenster an.
++
++**Problem auf dem Server:** Kein Bildschirm (Chrome läuft unsichtbar/headless), die Anmeldung bei
++LinkedIn ist dort umständlich; außerdem würden sich alle Nutzer ein LinkedIn-Konto teilen.
++
++**Vorschlag:**
++- Für Nutzer: LinkedIn über das vorhandene Bookmarklet importieren - die Seite wird im eigenen Browser
++  gelesen, in dem der Nutzer ohnehin bei LinkedIn angemeldet ist. Kein Chrome auf dem Server, keine
++  geteilte Anmeldung. Prüfen, ob das Bookmarklet alle Teile liefert, die heute der Server-Chrome holt.
++- Server-Chrome nur noch für den Admin oder für öffentliche Seiten ohne Anmeldung (siehe "Firmenseite
++  mit dem Chrome des Servers laden").
++- Falls der Server-Chrome doch angemeldet sein muss: einmalige Anmeldung durch den Admin über einen
++  SSH-Tunnel auf den Debug-Port (`ssh -L 9222:127.0.0.1:9222 server`, dann am PC in Chrome
++  `chrome://inspect` öffnen und die Seite fernsteuern). Der Port bleibt dabei nur auf `127.0.0.1`.
++- Voraussetzung bei netcup: ein Server, auf dem eigene Programme laufen dürfen (VPS oder Root-Server).
++  Auf einem reinen Webhosting-Paket läuft Chrome in der Regel nicht.
 diff --git a/css/content/communication.css b/css/content/communication.css
 index a2a0f50..18fbfe3 100644
 --- a/css/content/communication.css
