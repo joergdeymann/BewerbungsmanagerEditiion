@@ -43,6 +43,9 @@ logs/
 # ==========================================
 
 documents/
+# Konten, Sitzungen und abgeglichene Daten (Anmeldung), Mails im Entwicklungsmodus
+data/
+error.log
 
 # ==========================================
 # Build / Distribution

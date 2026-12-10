@@ -14,6 +14,9 @@ import { AccessControl } from "./server/AccessControl.js";
 import { UserSession } from "./server/UserSession.js";
 import { UserStore } from "./server/UserStore.js";
 import { SecurityConstants } from "./server/SecurityConstants.js";
+import { AccountHandler } from "./server/account/AccountHandler.js";
+import { LegalHandler } from "./server/LegalHandler.js";
+import { PaymentModule } from "./payment/server/PaymentModule.js";
 
 // Port und Adresse über Umgebungsvariablen; Standard nur lokal erreichbar (ein Webserver davor leitet weiter).
 // Im eigenen Netz erreichbar machen: HOST=0.0.0.0
@@ -29,6 +32,22 @@ const userStore = new UserStore(__dirname);
 const staticFileHandler = new StaticFileHandler(__dirname, PORT, userStore);
 const proxyHandler = new ProxyHandler();
 const documentHandler = new DocumentHandler(__dirname, userStore);
+const accountHandler = new AccountHandler({ dataDir: path.join(__dirname, "data"), userStore });
+const legalHandler = new LegalHandler(__dirname);
+
+// Bezahlbaustein (payment/, Blackbox): Einstellungen aus PAYMENT_*, PAYPAL_*, STRIPE_*, BANK_*;
+// nach bestätigter Zahlung verlängert das Konto seine Laufzeit (paidUntil)
+const paymentModule = PaymentModule.fromEnv(process.env, {
+    dataDir: path.join(__dirname, "data"),
+    productName: "Bewerbungsmanager",
+    referencePrefix: "BM",
+    returnPath: "/#/konto",
+    getCustomer: async req => req.account ? { id: req.account.id, name: req.account.email, email: req.account.email } : null,
+    isAdmin: req => AccessControl.isAdmin(req),
+    baseUrl: req => AccessControl.appOrigin(req).origin,
+    onPaid: info => accountHandler.extendPaid(info),
+    onEvent: (type, payment, details) => accountHandler.paymentEvent(type, payment, details)
+});
 const browserSession = new BrowserSession(__dirname, { log: message => console.log(`[Browser] ${message}`) });
 const browserHandler = new BrowserHandler(browserSession);
 
@@ -38,8 +57,22 @@ const server = http.createServer(async (req, res) => {
         const pathname = url.pathname;
         const method = req.method.toUpperCase();
 
-        // Benutzer ohne Anmeldung (Cookie auf dem Rechner des Nutzers)
-        req.userId = userSession.resolve(req, res);
+        // Benutzer ohne Anmeldung (Cookie auf dem Rechner des Nutzers); angemeldet gelten die Dateien des Kontos
+        req.anonUserId = userSession.resolve(req, res);
+        const account = await accountHandler.resolve(req, res);
+        req.userId = account ? account.documentsId : req.anonUserId;
+
+        if (await accountHandler.handle(req, res, pathname, method)) {
+            return;
+        }
+
+        if (await legalHandler.handle(req, res, pathname)) {
+            return;
+        }
+
+        if (await paymentModule.handle(req, res, pathname)) {
+            return;
+        }
 
         // 1. API-Routing
         if (pathname === "/api/fetch-url" && method === "GET") {
@@ -96,9 +129,17 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Dateien von Benutzern, die länger als 30 Tage nicht da waren, löschen: beim Start und regelmäßig
-const cleanupUsers = () => userStore.cleanup()
-    .then(removed => removed.length && console.log(`[Benutzer] ${removed.length} unbenutzte Benutzer-Ordner gelöscht.`))
-    .catch(error => console.error("[Benutzer] Aufräumen fehlgeschlagen:", error));
+// und Konten, die 30 Tage nicht genutzt wurden (ohne Rückfrage, mit allen Daten)
+const cleanupUsers = async () => {
+    try {
+        const removed = await userStore.cleanup();
+        if (removed.length) console.log(`[Benutzer] ${removed.length} unbenutzte Benutzer-Ordner gelöscht.`);
+        const accounts = await accountHandler.cleanup();
+        if (accounts.length) console.log(`[Konten] ${accounts.length} unbenutzte Konten gelöscht.`);
+    } catch (error) {
+        console.error("[Benutzer] Aufräumen fehlgeschlagen:", error);
+    }
+};
 cleanupUsers();
 setInterval(cleanupUsers, SecurityConstants.USER_CLEANUP_INTERVAL_MS).unref();
 

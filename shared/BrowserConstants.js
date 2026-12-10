@@ -6,6 +6,8 @@
 export class BrowserConstants {
     /** Route des lokalen Servers. */
     static API_PATH = "/api/browser-fetch";
+    // Antwort für alle außer dem Admin (der Server-Chrome ist mit dessen LinkedIn-Konto angemeldet)
+    static BOOKMARKLET_ONLY_MESSAGE = 'LinkedIn-Seiten bitte über das Lesezeichen "Stelle importieren" übernehmen: Anzeige auf LinkedIn öffnen und dort das Lesezeichen anklicken (es steht im Reiter Import)';
     static STATUS_PATH = "/api/browser-status";
 
     /** Adressen, die ueber den Browser geladen werden (auch die Route des Servers akzeptiert nur diese). */

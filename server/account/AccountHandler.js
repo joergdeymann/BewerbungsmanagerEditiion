@@ -1,0 +1,864 @@
+// server/account/AccountHandler.js
+import crypto from "node:crypto";
+import path from "node:path";
+import { AccountConstants } from "./AccountConstants.js";
+import { AccountStore } from "./AccountStore.js";
+import { SessionStore } from "./SessionStore.js";
+import { SyncStore } from "./SyncStore.js";
+import { JsonFileStore } from "./JsonFileStore.js";
+import { Mailer } from "./Mailer.js";
+import { Totp } from "./Totp.js";
+import { WebAuthn, WebAuthnError } from "./WebAuthn.js";
+import { AccessControl } from "../AccessControl.js";
+import { Cookies } from "../Cookies.js";
+import { RateLimiter } from "../RateLimiter.js";
+import { Logger } from "../Logger.js";
+
+/**
+ * Anmeldung und Abgleich (Routen /api/account/... und /api/sync).
+ *
+ * Ablauf:
+ * 1. E-Mail eingeben -> Link per Mail (bestätigt die Adresse, legt beim ersten Mal das Konto an).
+ * 2. Link öffnen -> angefangene Anmeldung ("pending"):
+ *    - Konto ohne zweiten Faktor: einrichten (Passkey, sonst Code-App) -> Wiederherstellungscodes -> angemeldet.
+ *    - Konto mit zweitem Faktor: Passkey, Code aus der App oder Wiederherstellungscode -> angemeldet.
+ * Schnell-Anmeldung: nur Passkey (ohne E-Mail), der Passkey ist selbst zweistufig (Gerät + PIN/Fingerabdruck).
+ * Zugang verloren: nach dem Link "Zugang wiederherstellen" anfordern -> nach 72 Stunden setzt ein neuer Link
+ * den zweiten Faktor zurück (Daten bleiben). Eine Anmeldung mit zweitem Faktor in der Wartezeit bricht ab.
+ * Beim Anmelden werden die Dateien des Benutzers ohne Anmeldung (dieser Browser) ins Konto übernommen.
+ */
+export class AccountHandler {
+    /**
+     * @param {{dataDir: string, userStore: object, mailer?: Mailer, now?: Function, log?: Function}} options
+     */
+    constructor({ dataDir, userStore, mailer = new Mailer(), now = Date.now, log = console.log }) {
+        this.accounts = new AccountStore(dataDir);
+        this.sessions = new SessionStore(dataDir, now);
+        this.sync = new SyncStore(this.accounts, now);
+        this.links = new JsonFileStore(path.join(path.resolve(dataDir), "links.json"), () => ({}));
+        this.userStore = userStore;
+        this.mailer = mailer;
+        this.now = now;
+        this.log = log;
+        this.pending = new Map();
+        this.challenges = new Map();
+        this.mailIpLimiter = new RateLimiter(AccountConstants.MAIL_LIMIT_IP, AccountConstants.MAIL_LIMIT_WINDOW_MS, now);
+        this.mailLimiter = new RateLimiter(AccountConstants.MAIL_LIMIT_EMAIL, AccountConstants.MAIL_LIMIT_WINDOW_MS, now);
+        this.loginLimiter = new RateLimiter(AccountConstants.LOGIN_LIMIT_IP, AccountConstants.LOGIN_LIMIT_WINDOW_MS, now);
+    }
+
+    // ---------- Sitzung der Anfrage ----------
+
+    /**
+     * Setzt req.account (oder null) aus dem Sitzungs-Cookie; erneuert das Cookie bei Bedarf.
+     */
+    async resolve(req, res) {
+        req.sessionToken = Cookies.read(req.headers.cookie, AccountConstants.SESSION_COOKIE);
+        req.account = null;
+        const session = await this.sessions.resolve(req.sessionToken).catch(() => null);
+        if (!session) return null;
+
+        const account = await this.accounts.get(session.accountId).catch(() => null);
+        if (!account) return null;
+
+        if (session.refresh) Cookies.append(res, this.sessions.cookie(req.sessionToken, AccessControl.isHttps(req)));
+        await this.touch(account);
+        req.account = account;
+        return account;
+    }
+
+    /**
+     * Nutzung merken (höchstens einmal je Stunde): unbenutzte Konten werden nach 30 Tagen gelöscht.
+     */
+    async touch(account) {
+        const now = this.now();
+        if (now - (Date.parse(account.lastSeenAt ?? "") || 0) < AccountConstants.LAST_SEEN_REFRESH_MS) return;
+        await this.accounts.update(account.id, data => { data.lastSeenAt = new Date(now).toISOString(); });
+    }
+
+    /**
+     * Läuft beim Start und regelmäßig (server.js):
+     * - Angefangene Konten (nie ein zweiter Faktor eingerichtet) ohne Nutzung seit 30 Tagen: ohne Rückfrage löschen.
+     * - Fertige Konten: Daten bleiben. Ist die Zahlung abgelaufen (paidUntil), gehen Erinnerungen raus
+     *   (paymentSchedule); nach 60 Tagen wird das Konto mit allen Daten gelöscht.
+     * @param {{baseUrl?: string}} [options] Adresse der App für die Mails (sonst APP_URL).
+     * @returns {Promise<string[]>} Gelöschte E-Mail-Adressen.
+     */
+    async cleanup(options = {}) {
+        const now = this.now();
+        const day = 24 * 60 * 60 * 1000;
+        const removed = [];
+
+        for (const id of await this.accounts.listIds()) {
+            const account = await this.accounts.get(id).catch(() => null);
+            if (!account) continue;
+
+            if (!this.hasSecondFactor(account)) {
+                if (AccountStore.lastActivity(account) < now - AccountConstants.UNFINISHED_ACCOUNT_MAX_IDLE_DAYS * day) {
+                    await this.removeAccountData(account);
+                    removed.push(account.email);
+                }
+                continue;
+            }
+
+            const paidUntil = Date.parse(account.paidUntil ?? "");
+            if (!Number.isFinite(paidUntil) || paidUntil > now) continue;
+
+            const deleteAt = paidUntil + AccountConstants.PAYMENT_GRACE_DAYS * day;
+            if (now >= deleteAt) {
+                await this.removeAccountData(account);
+                await this.mailTo(account.email, options.baseUrl, "Konto gelöscht - Bewerbungsmanager", [
+                    `Die Zahlung für dein Konto ist seit dem ${AccountHandler.formatDay(paidUntil)} abgelaufen.`,
+                    "Wie angekündigt haben wir dein Konto mit allen Bewerbungen und Dateien gelöscht."
+                ]);
+                removed.push(account.email);
+                continue;
+            }
+
+            await this.sendPaymentReminder(account, paidUntil, deleteAt, now, options.baseUrl);
+        }
+        return removed;
+    }
+
+    /**
+     * Zeitpunkte der Erinnerungen nach Ablauf der Zahlung (ms ab paidUntil).
+     * @returns {number[]} z.B. bei 60 Tagen: Tag 20, 40, 58.
+     */
+    static paymentSchedule() {
+        const day = 24 * 60 * 60 * 1000;
+        const grace = AccountConstants.PAYMENT_GRACE_DAYS;
+        const steps = AccountConstants.PAYMENT_REMINDERS;
+        const schedule = Array.from({ length: steps }, (_, index) => Math.round(grace * (index + 1) / (steps + 1)) * day);
+        schedule.push((grace - AccountConstants.FINAL_REMINDER_DAYS_BEFORE) * day);
+        return schedule;
+    }
+
+    /**
+     * Schickt die fällige Erinnerung (je Ablaufdatum jede höchstens einmal; waren mehrere fällig - z.B. Server
+     * war aus -, geht nur die letzte raus).
+     */
+    async sendPaymentReminder(account, paidUntil, deleteAt, now, baseUrl) {
+        const schedule = AccountHandler.paymentSchedule();
+        const since = now - paidUntil;
+        let due = -1;
+        schedule.forEach((offset, index) => { if (since >= offset) due = index; });
+        if (due === -1) return;
+
+        const notice = account.paymentNotice?.paidUntil === account.paidUntil ? account.paymentNotice : { paidUntil: account.paidUntil, sent: -1 };
+        if (notice.sent >= due) return;
+
+        const last = due === schedule.length - 1;
+        const daysLeft = Math.max(1, Math.ceil((deleteAt - now) / (24 * 60 * 60 * 1000)));
+        await this.accounts.update(account.id, data => { data.paymentNotice = { paidUntil: account.paidUntil, sent: due }; });
+        await this.mailTo(account.email, baseUrl,
+            last ? "Letzte Erinnerung: Konto wird in 2 Tagen gelöscht - Bewerbungsmanager" : "Erinnerung: Zahlung für dein Konto - Bewerbungsmanager",
+            [
+                `Die Zahlung für dein Konto ist seit dem ${AccountHandler.formatDay(paidUntil)} abgelaufen.`,
+                `Ohne Zahlung wird dein Konto am ${AccountHandler.formatDay(deleteAt)} (in ${daysLeft} Tagen) mit allen`,
+                "Bewerbungen und Dateien gelöscht.",
+                "",
+                process.env.PAYMENT_INFO || "Verlängern kannst du auf der Konto-Seite unter \"Laufzeit kaufen\" - per PayPal, Kreditkarte oder Überweisung.",
+                "",
+                "Tipp: Unter \"Daten\" kannst du jederzeit eine Sicherung herunterladen."
+            ]);
+    }
+
+    /** Mail außerhalb einer Anfrage (Aufräumen); Fehler beim Versand verhindern den Ablauf nicht. */
+    async mailTo(email, baseUrl, subject, lines) {
+        const origin = baseUrl || process.env.APP_URL || "";
+        try {
+            await this.mailer.send({ to: email, subject, text: ["Hallo,", "", ...lines, "", origin, "", "Bewerbungsmanager"].filter((line, index, all) => line !== "" || all[index - 1] !== "").join("\n") });
+        } catch (error) {
+            Logger.logError("AccountHandler.mailTo", error);
+        }
+    }
+
+    static formatDay(value) {
+        return new Date(value).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric" });
+    }
+
+    /**
+     * Admin: Zahlung erfassen (bezahlt bis). Setzt die Erinnerungen zurück.
+     * @param {string} email Konto.
+     * @param {string|null} paidUntil Datum (YYYY-MM-DD) oder null (keine Zahlungspflicht).
+     */
+    async setPaidUntil(email, paidUntil) {
+        const account = await this.accounts.findByEmail(AccountStore.normalizeEmail(email));
+        if (!account) throw new AccountError(404, "Konto nicht gefunden.");
+        let value = null;
+        if (paidUntil) {
+            const date = new Date(`${paidUntil}T23:59:59+01:00`);
+            if (Number.isNaN(date.getTime())) throw new AccountError(400, "Ungültiges Datum.");
+            value = date.toISOString();
+        }
+        await this.accounts.update(account.id, data => {
+            data.paidUntil = value;
+            data.paymentNotice = null;
+        });
+        return { email: account.email, paidUntil: value };
+    }
+
+    /**
+     * Bezahlbaustein: Zahlung bestätigt -> Laufzeit verlängern (ab heute bzw. ab Ende der bezahlten Zeit),
+     * Erinnerungen zurücksetzen, Bestätigung per Mail.
+     * @param {{customerId: string, months: number, amountCents: number, currency: string, reference: string}} info
+     */
+    async extendPaid(info) {
+        const account = await this.accounts.get(info.customerId).catch(() => null);
+        if (!account) return;
+
+        const now = this.now();
+        const current = Date.parse(account.paidUntil ?? "");
+        const start = new Date(Number.isFinite(current) && current > now ? current : now);
+        const until = new Date(start);
+        until.setMonth(until.getMonth() + info.months);
+        if (until.getDate() !== start.getDate()) until.setDate(0); // 31.01. + 1 Monat -> 28./29.02.
+
+        await this.accounts.update(account.id, data => {
+            data.paidUntil = until.toISOString();
+            data.paymentNotice = null;
+        });
+        const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: info.currency }).format(info.amountCents / 100);
+        await this.mailTo(account.email, null, "Zahlung erhalten - Bewerbungsmanager", [
+            `Danke! Deine Zahlung über ${amount} (${info.reference}) ist eingegangen.`,
+            `Dein Konto ist jetzt bezahlt bis zum ${AccountHandler.formatDay(until)}.`
+        ]);
+    }
+
+    /**
+     * Bezahlbaustein: Ereignisse -> Mails (Bankdaten bei Überweisung, Ablehnung).
+     */
+    async paymentEvent(type, payment, details = {}) {
+        if (!payment.customerEmail) return;
+        const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(payment.amountCents / 100);
+        if (type === "bank-pending" && details.bank) {
+            const bank = details.bank;
+            await this.mailTo(payment.customerEmail, null, `Überweisung für ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`} - Bewerbungsmanager`, [
+                "Bitte überweise:",
+                "",
+                `Empfänger:        ${bank.holder}`,
+                `IBAN:             ${bank.iban}`,
+                bank.bic ? `BIC:              ${bank.bic}` : "",
+                `Betrag:           ${amount}`,
+                `Verwendungszweck: ${bank.purpose}`,
+                "",
+                "Sobald das Geld eingegangen ist, schalten wir die Laufzeit frei und schicken dir eine Bestätigung."
+            ].filter(line => line !== null));
+        }
+        if (type === "rejected") {
+            await this.mailTo(payment.customerEmail, null, "Überweisung nicht zugeordnet - Bewerbungsmanager", [
+                `Wir konnten zu deiner Überweisung ${payment.reference} (${amount}) keinen Geldeingang zuordnen.`,
+                "Bitte melde dich bei uns, falls du bereits überwiesen hast."
+            ]);
+        }
+    }
+
+    /** Admin: Übersicht der Konten (ohne Geheimnisse). */
+    async listAccounts() {
+        const result = [];
+        for (const id of await this.accounts.listIds()) {
+            const account = await this.accounts.get(id).catch(() => null);
+            if (!account) continue;
+            result.push({
+                email: account.email,
+                createdAt: account.createdAt,
+                lastSeenAt: account.lastSeenAt ?? account.lastLoginAt ?? null,
+                finished: this.hasSecondFactor(account),
+                paidUntil: account.paidUntil ?? null,
+                deleteAt: this.paymentDeleteAt(account)
+            });
+        }
+        return result.sort((a, b) => a.email.localeCompare(b.email));
+    }
+
+    paymentDeleteAt(account) {
+        const paidUntil = Date.parse(account.paidUntil ?? "");
+        if (!Number.isFinite(paidUntil) || paidUntil > this.now()) return null;
+        return new Date(paidUntil + AccountConstants.PAYMENT_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    }
+
+    async removeAccountData(account) {
+        await this.userStore.removeUser(account.documentsId);
+        await this.sessions.removeAccount(account.id);
+        this.sync.forget(account.id);
+        await this.accounts.delete(account.id);
+    }
+
+    // ---------- Routen ----------
+
+    /**
+     * @returns {Promise<boolean>} true, wenn die Route bearbeitet wurde.
+     */
+    async handle(req, res, pathname, method) {
+        if (!pathname.startsWith("/api/account/") && pathname !== "/api/sync") return false;
+
+        const routes = {
+            "GET /api/account/me": () => this.me(req),
+            "POST /api/account/start": body => this.start(req, body),
+            "POST /api/account/link": body => this.openLink(req, body),
+            "POST /api/account/passkey/register-options": body => this.registerOptions(req, body),
+            "POST /api/account/passkey/register": body => this.register(req, res, body),
+            "POST /api/account/totp/setup": body => this.totpSetup(req, body),
+            "POST /api/account/totp/confirm": body => this.totpConfirm(req, res, body),
+            "POST /api/account/passkey/login-options": body => this.loginOptions(req, body),
+            "POST /api/account/passkey/login": body => this.passkeyLogin(req, res, body),
+            "POST /api/account/totp/login": body => this.totpLogin(req, res, body),
+            "POST /api/account/recovery/login": body => this.recoveryLogin(req, res, body),
+            "POST /api/account/recovery/new": () => this.newRecoveryCodes(req),
+            "POST /api/account/access-recovery": body => this.requestAccessRecovery(req, body),
+            "POST /api/account/passkey/remove": body => this.removePasskey(req, body),
+            "POST /api/account/totp/remove": () => this.removeTotp(req),
+            "POST /api/account/logout": () => this.logout(req, res),
+            "POST /api/account/delete": body => this.deleteAccount(req, res, body),
+            "POST /api/sync": body => this.syncData(req, body),
+            "GET /api/account/admin/list": () => this.requireAdmin(req, () => this.listAccounts().then(accounts => ({ accounts }))),
+            "POST /api/account/admin/paid": body => this.requireAdmin(req, () => this.setPaidUntil(body.email, body.paidUntil))
+        };
+
+        const route = routes[`${method} ${pathname}`];
+        if (!route) {
+            this.send(res, 404, { error: "Unbekannte Anfrage." });
+            return true;
+        }
+
+        try {
+            if (method === "POST" && !AccessControl.isSameOrigin(req)) throw new AccountError(403, "Anfrage nicht erlaubt.");
+            const body = method === "POST"
+                ? await AccountHandler.readJson(req, pathname === "/api/sync" ? AccountConstants.SYNC_MAX_BYTES : AccountConstants.MAX_JSON_BYTES)
+                : {};
+            const result = await route(body);
+            if (!res.headersSent) this.send(res, 200, result ?? { ok: true });
+        } catch (error) {
+            const known = error instanceof AccountError || error instanceof WebAuthnError;
+            if (!known) Logger.logError("AccountHandler", error);
+            if (!res.headersSent) this.send(res, known ? error.status : 500, { error: known ? error.message : "Interner Fehler bei der Anmeldung." });
+        }
+        return true;
+    }
+
+    send(res, status, body) {
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify(body));
+    }
+
+    static async readJson(req, maxBytes) {
+        const type = String(req.headers["content-type"] || "");
+        if (!type.includes("application/json")) throw new AccountError(415, "JSON erwartet.");
+
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of req) {
+            size += chunk.length;
+            if (size > maxBytes) throw new AccountError(413, "Anfrage zu groß.");
+            chunks.push(chunk);
+        }
+        try {
+            const value = JSON.parse(Buffer.concat(chunks).toString("utf-8") || "{}");
+            return value && typeof value === "object" ? value : {};
+        } catch {
+            throw new AccountError(400, "Ungültige Anfrage.");
+        }
+    }
+
+    // ---------- Status ----------
+
+    me(req) {
+        const account = req.account;
+        if (!account) return { loggedIn: false };
+        return {
+            loggedIn: true,
+            email: account.email,
+            documentsId: account.documentsId,
+            passkeys: account.passkeys.map(({ id, name, createdAt, lastUsedAt }) => ({ id, name, createdAt, lastUsedAt })),
+            totp: Boolean(account.totp),
+            recoveryCodesLeft: account.recoveryCodes.length,
+            paidUntil: account.paidUntil ?? null,
+            deleteAt: this.paymentDeleteAt(account)
+        };
+    }
+
+    // ---------- 1. E-Mail ----------
+
+    async start(req, body) {
+        const email = AccountStore.normalizeEmail(body.email);
+        if (!email) throw new AccountError(400, "Bitte eine gültige E-Mail-Adresse eingeben.");
+
+        if (!this.mailIpLimiter.allow(AccessControl.clientIp(req)) || !this.mailLimiter.allow(email)) {
+            throw new AccountError(429, "Zu viele E-Mails angefordert. Bitte später erneut versuchen.");
+        }
+
+        const token = crypto.randomBytes(32).toString("base64url");
+        const now = this.now();
+        await this.links.update(links => {
+            Object.keys(links).forEach(key => { if (links[key].expires <= now) delete links[key]; });
+            links[AccountStore.hash(token)] = { email, expires: now + AccountConstants.LINK_TTL_MS };
+        });
+
+        const { origin } = AccessControl.appOrigin(req);
+        const link = `${origin}/#/konto/link/${token}`;
+        const minutes = Math.round(AccountConstants.LINK_TTL_MS / 60000);
+        const account = await this.accounts.findByEmail(email);
+
+        const result = await this.mailer.send({
+            to: email,
+            subject: account ? "Anmeldung beim Bewerbungsmanager" : "E-Mail bestätigen - Bewerbungsmanager",
+            text: [
+                "Hallo,",
+                "",
+                account
+                    ? "mit diesem Link meldest du dich beim Bewerbungsmanager an:"
+                    : "mit diesem Link bestätigst du deine E-Mail-Adresse und richtest dein Konto beim Bewerbungsmanager ein:",
+                "",
+                link,
+                "",
+                `Der Link gilt ${minutes} Minuten und nur einmal.`,
+                "Wenn du das nicht angefordert hast, kannst du diese E-Mail ignorieren.",
+                "",
+                "Bewerbungsmanager"
+            ].join("\n")
+        });
+
+        // Gleiche Antwort für bekannte und neue Adressen (verrät nicht, wer ein Konto hat)
+        return { ok: true, mailSent: result.sent, devLink: !result.sent && AccessControl.isAdmin(req) ? link : undefined };
+    }
+
+    // ---------- 2. Link öffnen ----------
+
+    async openLink(req, body) {
+        this.checkLoginLimit(req);
+        const token = String(body.token ?? "");
+        const now = this.now();
+
+        const entry = await this.links.update(links => {
+            const key = AccountStore.hash(token);
+            const found = links[key];
+            delete links[key];
+            return found && found.expires > now ? found : null;
+        });
+        if (!entry) throw new AccountError(400, "Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern.");
+
+        let account = await this.accounts.findByEmail(entry.email) ?? await this.accounts.create(entry.email);
+        await this.touch(account);
+
+        // Wiederherstellung fällig: zweiten Faktor zurücksetzen, neu einrichten
+        let recovered = false;
+        if (account.accessRecovery && Date.parse(account.accessRecovery.readyAt) <= now) {
+            await this.resetSecondFactor(req, account);
+            account = await this.accounts.get(account.id);
+            recovered = true;
+        }
+
+        const stage = this.hasSecondFactor(account) ? "second-factor" : "setup";
+        const pendingId = this.createPending(account.id, stage);
+
+        return {
+            pending: pendingId,
+            stage,
+            email: account.email,
+            recovered,
+            accessRecovery: account.accessRecovery ? { readyAt: account.accessRecovery.readyAt } : null,
+            methods: { passkey: account.passkeys.length > 0, totp: Boolean(account.totp), recovery: account.recoveryCodes.length > 0 }
+        };
+    }
+
+    /**
+     * Zugang verloren: Zurücksetzen anfordern (nur nach dem Link aus der E-Mail). Wirksam nach der Wartezeit.
+     */
+    async requestAccessRecovery(req, body) {
+        const pending = this.getPending(body.pending, "second-factor");
+        const account = await this.accounts.get(pending.accountId);
+        if (account.accessRecovery) return { readyAt: account.accessRecovery.readyAt, already: true };
+
+        const now = this.now();
+        const readyAt = new Date(now + AccountConstants.ACCESS_RECOVERY_DELAY_HOURS * 60 * 60 * 1000).toISOString();
+        await this.accounts.update(account.id, data => {
+            data.accessRecovery = { requestedAt: new Date(now).toISOString(), readyAt };
+        });
+
+        await this.notify(req, account, "Zugang wird wiederhergestellt - Bewerbungsmanager", [
+            "Für dein Konto wurde angefordert, den Zugang zurückzusetzen (Passkey, Code-App und",
+            "Wiederherstellungscodes werden entfernt, deine Daten bleiben erhalten).",
+            "",
+            `Ab ${AccountHandler.formatDate(readyAt)} kannst du mit einem neuen Link aus der Anmeldung`,
+            "einen neuen Passkey oder eine Code-App einrichten.",
+            "",
+            "Warst du das nicht? Melde dich einfach wie gewohnt mit Passkey oder Code-App an -",
+            "das bricht die Wiederherstellung sofort ab."
+        ]);
+        return { readyAt };
+    }
+
+    async resetSecondFactor(req, account) {
+        await this.accounts.update(account.id, data => {
+            data.passkeys = [];
+            data.totp = null;
+            data.recoveryCodes = [];
+            data.accessRecovery = null;
+        });
+        await this.sessions.removeAccount(account.id);
+        await this.notify(req, account, "Zugang zurückgesetzt - Bewerbungsmanager", [
+            "Der zweite Schutz deines Kontos wurde wie angefordert zurückgesetzt und alle angemeldeten Geräte",
+            "wurden abgemeldet. Richte jetzt einen neuen Passkey oder eine Code-App ein."
+        ]);
+    }
+
+    /** Mail an den Kontoinhaber; Fehler beim Versand verhindern den Ablauf nicht. */
+    async notify(req, account, subject, lines) {
+        const { origin } = AccessControl.appOrigin(req);
+        try {
+            await this.mailer.send({ to: account.email, subject, text: ["Hallo,", "", ...lines, "", origin, "", "Bewerbungsmanager"].join("\n") });
+        } catch (error) {
+            Logger.logError("AccountHandler.notify", error);
+        }
+    }
+
+    static formatDate(value) {
+        return new Date(value).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "long", timeStyle: "short" }) + " Uhr";
+    }
+
+    hasSecondFactor(account) {
+        return account.passkeys.length > 0 || Boolean(account.totp);
+    }
+
+    createPending(accountId, stage) {
+        const id = crypto.randomBytes(24).toString("base64url");
+        const now = this.now();
+        this.pending.forEach((value, key) => { if (value.expires <= now) this.pending.delete(key); });
+        this.pending.set(id, { accountId, stage, expires: now + AccountConstants.PENDING_TTL_MS, attempts: 0 });
+        return id;
+    }
+
+    getPending(id, stage = null) {
+        const pending = this.pending.get(String(id ?? ""));
+        if (!pending || pending.expires <= this.now()) {
+            throw new AccountError(400, "Die Anmeldung ist abgelaufen. Bitte den Link neu anfordern.");
+        }
+        if (stage && pending.stage !== stage) throw new AccountError(400, "Dieser Schritt passt nicht zur Anmeldung.");
+        return pending;
+    }
+
+    /**
+     * Konto für Einrichtungsschritte: angefangene Einrichtung (pending, stage setup) oder angemeldet.
+     */
+    async setupAccount(req, body) {
+        if (body.pending) {
+            const pending = this.getPending(body.pending, "setup");
+            return { account: await this.accounts.get(pending.accountId), pending, pendingId: body.pending };
+        }
+        if (req.account) return { account: req.account, pending: null, pendingId: null };
+        throw new AccountError(401, "Bitte zuerst anmelden.");
+    }
+
+    // ---------- Passkey einrichten ----------
+
+    async registerOptions(req, body) {
+        const { account, pending } = await this.setupAccount(req, body);
+        const { hostname } = AccessControl.appOrigin(req);
+        const challenge = WebAuthn.challenge();
+        const holder = pending ?? this.sessionHolder(req);
+        holder.registerChallenge = challenge;
+
+        return WebAuthn.registrationOptions({
+            rpId: hostname,
+            challenge,
+            userHandle: account.userHandle,
+            email: account.email,
+            excludeIds: account.passkeys.map(passkey => passkey.id)
+        });
+    }
+
+    async register(req, res, body) {
+        const { account, pending, pendingId } = await this.setupAccount(req, body);
+        const holder = pending ?? this.sessionHolder(req);
+        const challenge = holder.registerChallenge;
+        delete holder.registerChallenge;
+        if (!challenge) throw new AccountError(400, "Bitte den Passkey erneut anlegen.");
+
+        const { origin, hostname } = AccessControl.appOrigin(req);
+        const verified = WebAuthn.verifyRegistration(body.credential, { challenge, origin, rpId: hostname });
+
+        const existing = await this.accounts.findByCredential(verified.id);
+        if (existing) throw new AccountError(400, "Dieser Passkey ist schon eingerichtet.");
+
+        const name = String(body.name ?? "").trim().slice(0, 60) || AccountHandler.deviceName(req);
+        await this.accounts.update(account.id, data => {
+            data.passkeys.push({
+                id: verified.id,
+                publicKey: verified.publicKey,
+                alg: verified.alg,
+                counter: verified.counter,
+                createdAt: new Date(this.now()).toISOString(),
+                lastUsedAt: null,
+                name
+            });
+        });
+
+        if (pending) return this.finishSetup(req, res, account.id, pendingId);
+        return { ok: true };
+    }
+
+    static deviceName(req) {
+        const agent = String(req.headers["user-agent"] || "");
+        const system = /Windows/.test(agent) ? "Windows" : /Android/.test(agent) ? "Android"
+            : /iPhone|iPad/.test(agent) ? "iPhone/iPad" : /Mac OS/.test(agent) ? "Mac" : /Linux/.test(agent) ? "Linux" : "Gerät";
+        const browser = /Edg\//.test(agent) ? "Edge" : /Chrome\//.test(agent) ? "Chrome" : /Firefox\//.test(agent) ? "Firefox"
+            : /Safari\//.test(agent) ? "Safari" : "Browser";
+        return `${browser} auf ${system}`;
+    }
+
+    /** Ablage für Challenges angemeldeter Nutzer (je Sitzung). */
+    sessionHolder(req) {
+        const key = `session:${SessionStore.hash(req.sessionToken ?? "")}`;
+        if (!this.challenges.has(key)) this.challenges.set(key, { expires: this.now() + AccountConstants.CHALLENGE_TTL_MS });
+        return this.challenges.get(key);
+    }
+
+    // ---------- Code-App einrichten ----------
+
+    async totpSetup(req, body) {
+        const { account, pending } = await this.setupAccount(req, body);
+        if (account.totp) throw new AccountError(400, "Die Code-App ist schon eingerichtet.");
+
+        const holder = pending ?? this.sessionHolder(req);
+        holder.totpSecret = Totp.createSecret();
+        const { hostname } = AccessControl.appOrigin(req);
+        return {
+            secret: holder.totpSecret.replace(/(.{4})/g, "$1 ").trim(),
+            uri: Totp.uri(holder.totpSecret, account.email, `${AccountConstants.TOTP_ISSUER} (${hostname})`)
+        };
+    }
+
+    async totpConfirm(req, res, body) {
+        const { account, pending, pendingId } = await this.setupAccount(req, body);
+        const holder = pending ?? this.sessionHolder(req);
+        if (!holder.totpSecret) throw new AccountError(400, "Bitte die Code-App erneut einrichten.");
+
+        this.countAttempt(holder);
+        const step = Totp.verify(holder.totpSecret, body.code, -1, this.now());
+        if (step === null) throw new AccountError(400, "Der Code stimmt nicht. Bitte den aktuellen Code aus der App eingeben.");
+
+        const secret = holder.totpSecret;
+        delete holder.totpSecret;
+        await this.accounts.update(account.id, data => {
+            data.totp = { secret, enabledAt: new Date(this.now()).toISOString(), lastStep: step };
+        });
+
+        if (pending) return this.finishSetup(req, res, account.id, pendingId);
+        return { ok: true };
+    }
+
+    countAttempt(holder) {
+        holder.attempts = (holder.attempts ?? 0) + 1;
+        if (holder.attempts > AccountConstants.MAX_CODE_ATTEMPTS) {
+            holder.expires = 0;
+            throw new AccountError(429, "Zu viele Fehlversuche. Bitte den Link neu anfordern.");
+        }
+    }
+
+    async finishSetup(req, res, accountId, pendingId) {
+        this.pending.delete(pendingId);
+        const { codes, hashes } = AccountStore.createRecoveryCodes(AccountConstants.RECOVERY_CODE_COUNT);
+        await this.accounts.update(accountId, data => {
+            if (!data.recoveryCodes.length) data.recoveryCodes = hashes;
+        });
+        const account = await this.accounts.get(accountId);
+        const result = await this.complete(req, res, account);
+        // Nur bei der ersten Einrichtung neue Codes zeigen
+        return account.recoveryCodes[0] === hashes[0] ? { ...result, recoveryCodes: codes } : result;
+    }
+
+    // ---------- Anmelden ----------
+
+    checkLoginLimit(req) {
+        if (!this.loginLimiter.allow(AccessControl.clientIp(req))) {
+            throw new AccountError(429, "Zu viele Anmeldeversuche. Bitte später erneut versuchen.");
+        }
+    }
+
+    async loginOptions(req, body) {
+        this.checkLoginLimit(req);
+        const { hostname } = AccessControl.appOrigin(req);
+        const challenge = WebAuthn.challenge();
+        const challengeId = crypto.randomBytes(16).toString("base64url");
+        let allowIds = [];
+
+        if (body.pending) {
+            const pending = this.getPending(body.pending, "second-factor");
+            const account = await this.accounts.get(pending.accountId);
+            allowIds = account.passkeys.map(passkey => passkey.id);
+            if (!allowIds.length) throw new AccountError(400, "Für dieses Konto ist kein Passkey eingerichtet.");
+        }
+
+        const now = this.now();
+        this.challenges.forEach((value, key) => { if (value.expires <= now) this.challenges.delete(key); });
+        this.challenges.set(challengeId, { challenge, pending: body.pending ?? null, expires: now + AccountConstants.CHALLENGE_TTL_MS });
+        return { challengeId, options: WebAuthn.authenticationOptions({ rpId: hostname, challenge, allowIds }) };
+    }
+
+    async passkeyLogin(req, res, body) {
+        this.checkLoginLimit(req);
+        const entry = this.challenges.get(String(body.challengeId ?? ""));
+        this.challenges.delete(String(body.challengeId ?? ""));
+        if (!entry || entry.expires <= this.now()) throw new AccountError(400, "Die Anfrage ist abgelaufen. Bitte erneut versuchen.");
+
+        const credentialId = String(body.credential?.id ?? "");
+        const account = await this.accounts.findByCredential(credentialId);
+        if (!account) throw new AccountError(400, "Dieser Passkey ist hier nicht bekannt.");
+
+        if (entry.pending) {
+            const pending = this.getPending(entry.pending, "second-factor");
+            if (pending.accountId !== account.id) throw new AccountError(400, "Der Passkey gehört zu einem anderen Konto.");
+            this.pending.delete(entry.pending);
+        }
+
+        const passkey = account.passkeys.find(item => item.id === credentialId);
+        const { origin, hostname } = AccessControl.appOrigin(req);
+        const verified = WebAuthn.verifyAuthentication(body.credential, { challenge: entry.challenge, origin, rpId: hostname, passkey });
+
+        await this.accounts.update(account.id, data => {
+            const stored = data.passkeys.find(item => item.id === credentialId);
+            stored.counter = verified.counter;
+            stored.lastUsedAt = new Date(this.now()).toISOString();
+        });
+        return this.complete(req, res, await this.accounts.get(account.id));
+    }
+
+    async totpLogin(req, res, body) {
+        this.checkLoginLimit(req);
+        const pending = this.getPending(body.pending, "second-factor");
+        const account = await this.accounts.get(pending.accountId);
+        if (!account.totp) throw new AccountError(400, "Für dieses Konto ist keine Code-App eingerichtet.");
+
+        this.countAttempt(pending);
+        const step = Totp.verify(account.totp.secret, body.code, account.totp.lastStep ?? -1, this.now());
+        if (step === null) throw new AccountError(400, "Der Code stimmt nicht.");
+
+        this.pending.delete(body.pending);
+        await this.accounts.update(account.id, data => { data.totp.lastStep = step; });
+        return this.complete(req, res, await this.accounts.get(account.id));
+    }
+
+    async recoveryLogin(req, res, body) {
+        this.checkLoginLimit(req);
+        const pending = this.getPending(body.pending, "second-factor");
+        this.countAttempt(pending);
+
+        const hash = AccountStore.hash(AccountStore.normalizeCode(body.code));
+        const used = await this.accounts.update(pending.accountId, data => {
+            const index = data.recoveryCodes.indexOf(hash);
+            if (index === -1) return false;
+            data.recoveryCodes.splice(index, 1);
+            return true;
+        });
+        if (!used) throw new AccountError(400, "Der Wiederherstellungscode stimmt nicht oder wurde schon benutzt.");
+
+        this.pending.delete(body.pending);
+        const account = await this.accounts.get(pending.accountId);
+        return { ...(await this.complete(req, res, account)), recoveryCodesLeft: account.recoveryCodes.length };
+    }
+
+    /**
+     * Angemeldet: Sitzung anlegen, Dateien dieses Browsers ins Konto übernehmen.
+     */
+    async complete(req, res, account) {
+        if (req.sessionToken) await this.sessions.remove(req.sessionToken);
+        const token = await this.sessions.create(account.id);
+        Cookies.append(res, this.sessions.cookie(token, AccessControl.isHttps(req)));
+
+        await this.userStore.markAccount(account.documentsId);
+        let relink = null;
+        if (req.anonUserId && req.anonUserId !== account.documentsId) {
+            const moved = await this.userStore.moveFiles(req.anonUserId, account.documentsId);
+            if (moved > 0) relink = { from: `/documents/${req.anonUserId}/`, to: `/documents/${account.documentsId}/` };
+        }
+
+        const cancelled = Boolean(account.accessRecovery);
+        await this.accounts.update(account.id, data => {
+            data.lastLoginAt = new Date(this.now()).toISOString();
+            data.lastSeenAt = data.lastLoginAt;
+            data.accessRecovery = null;
+        });
+        if (cancelled) {
+            await this.notify(req, account, "Wiederherstellung abgebrochen - Bewerbungsmanager", [
+                "Du hast dich mit deinem zweiten Schutz angemeldet. Die angeforderte Wiederherstellung des Zugangs",
+                "wurde deshalb abgebrochen. Passkey und Code-App bleiben wie bisher."
+            ]);
+        }
+        req.account = account;
+        return { ok: true, email: account.email, documentsId: account.documentsId, relink };
+    }
+
+    // ---------- Verwalten (angemeldet) ----------
+
+    /** Nur der Admin (direkt über localhost, siehe AccessControl.isAdmin). */
+    requireAdmin(req, action) {
+        if (!AccessControl.isAdmin(req)) throw new AccountError(404, "Unbekannte Anfrage.");
+        return action();
+    }
+
+    requireAccount(req) {
+        if (!req.account) throw new AccountError(401, "Bitte zuerst anmelden.");
+        return req.account;
+    }
+
+    async newRecoveryCodes(req) {
+        const account = this.requireAccount(req);
+        const { codes, hashes } = AccountStore.createRecoveryCodes(AccountConstants.RECOVERY_CODE_COUNT);
+        await this.accounts.update(account.id, data => { data.recoveryCodes = hashes; });
+        return { recoveryCodes: codes };
+    }
+
+    async removePasskey(req, body) {
+        const account = this.requireAccount(req);
+        const remaining = account.passkeys.filter(passkey => passkey.id !== body.id);
+        if (remaining.length === account.passkeys.length) throw new AccountError(404, "Passkey nicht gefunden.");
+        if (!remaining.length && !account.totp) throw new AccountError(400, "Mindestens ein zweiter Faktor muss bleiben (Passkey oder Code-App).");
+        await this.accounts.update(account.id, data => { data.passkeys = data.passkeys.filter(passkey => passkey.id !== body.id); });
+        return { ok: true };
+    }
+
+    async removeTotp(req) {
+        const account = this.requireAccount(req);
+        if (!account.passkeys.length) throw new AccountError(400, "Mindestens ein zweiter Faktor muss bleiben (Passkey oder Code-App).");
+        await this.accounts.update(account.id, data => { data.totp = null; });
+        return { ok: true };
+    }
+
+    async logout(req, res) {
+        await this.sessions.remove(req.sessionToken);
+        Cookies.append(res, this.sessions.clearCookie(AccessControl.isHttps(req)));
+        req.account = null;
+        return { ok: true };
+    }
+
+    async deleteAccount(req, res, body) {
+        const account = this.requireAccount(req);
+        if (AccountStore.normalizeEmail(body.email) !== account.email) {
+            throw new AccountError(400, "Zur Bestätigung bitte die E-Mail-Adresse des Kontos eingeben.");
+        }
+
+        await this.removeAccountData(account);
+        Cookies.append(res, this.sessions.clearCookie(AccessControl.isHttps(req)));
+        req.account = null;
+        return { ok: true };
+    }
+
+    // ---------- Abgleich ----------
+
+    async syncData(req, body) {
+        const account = this.requireAccount(req);
+        const records = Array.isArray(body.records) ? body.records : [];
+        if (records.some(record => !record || typeof record !== "object" || typeof record.id !== "string" || !record.id || record.id.length > 100)) {
+            throw new AccountError(400, "Ungültige Datensätze.");
+        }
+        const deleted = body.deleted && typeof body.deleted === "object" ? body.deleted : {};
+        return this.sync.merge(account.id, { records, deleted });
+    }
+}
+
+export class AccountError extends Error {
+    constructor(status, message) {
+        super(message);
+        this.status = status;
+    }
+}

@@ -43,10 +43,11 @@ export class SecurityConstants {
     // Öffentlich: nur was die App braucht. Alles andere (AI/, dok/, testdata/, patch/, admin/, server/, ...)
     // nur für den Admin.
     static PUBLIC_FILES = ["index.html", "bewerbungsmanager-icon.svg"];
-    static PUBLIC_DIRS = ["css/", "js/", "shared/", "assets/"];
+    static PUBLIC_DIRS = ["css/", "js/", "shared/", "assets/", "payment/client/"];
     // documents/: nur der Besitzer der Datei (Benutzer-Ordner documents/<Benutzer-Id>/), siehe UserStore
     // Niemals ausliefern, auch nicht an den Admin
-    static NEVER_DIRS = ["node_modules/"];
+    static NEVER_DIRS = ["node_modules/", "data/"];
+    static NEVER_FILES = ["error.log"];
 
     // ---------- Benutzer ohne Anmeldung ----------
     // Kennung als Cookie auf dem Rechner des Nutzers; gilt 30 Tage, jede Nutzung verlängert sie.
@@ -56,6 +57,14 @@ export class SecurityConstants {
     static USER_REFRESH_MS = 60 * 60 * 1000;
     // Aufräumen: Ordner unbenutzter Benutzer löschen (beim Start und in diesem Abstand)
     static USER_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+    // Speicher je Benutzer (Dateien in documents/<Benutzer-Id>/)
+    static USER_MAX_FILES = 50;
+    static USER_MAX_BYTES = 100 * 1024 * 1024;
+    // Uploads je Zeitfenster: je Benutzer und je IP (damit ein neues Cookie die Grenze nicht aufhebt)
+    static UPLOAD_LIMIT_USER = 30;
+    static UPLOAD_LIMIT_IP = 100;
+    static UPLOAD_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
     // Header, die ein vorgeschalteter Webserver (Apache, nginx) setzt
     static FORWARDED_HEADERS = ["x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded"];

@@ -11,6 +11,8 @@ import { StaticFileHandler } from "../server/StaticFileHandler.js";
 import { UserSession } from "../server/UserSession.js";
 import { UserStore } from "../server/UserStore.js";
 import { DocumentHandler } from "../server/DocumentHandler.js";
+import { BrowserHandler } from "../server/BrowserHandler.js";
+import { LegalHandler } from "../server/LegalHandler.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import { Readable } from "node:stream";
@@ -131,7 +133,7 @@ const accessTable = [
     ["testdata/Jobsinput.json", "admin"], ["patch/x.patch", "admin"], ["server.js", "admin"], ["server/Logger.js", "admin"],
     ["package.json", "admin"], ["README.md", "admin"], ["js.zip", "admin"], ["jsx/a.js", "admin"],
     [".git/config", "never"], [".chrome-profile/Default/Cookies", "never"], ["js/.env", "never"],
-    ["node_modules/jsdom/package.json", "never"]
+    ["node_modules/jsdom/package.json", "never"], ["data/accounts/x/account.json", "never"], ["error.log", "never"]
 ];
 const accessWrong = accessTable.filter(([value, expected]) => access(value) !== expected);
 
@@ -168,7 +170,7 @@ staticServer.close();
 let clock = Date.parse("2026-12-10T10:00:00Z");
 const now = () => clock;
 const session = new UserSession(now);
-const cookieRes = () => ({ headers: {}, setHeader(name, value) { this.headers[name] = value; } });
+const cookieRes = () => ({ headers: {}, setHeader(name, value) { this.headers[name] = value; }, getHeader(name) { return this.headers[name]; } });
 const firstRes = cookieRes();
 const firstId = session.resolve({ headers: {}, socket: {} }, firstRes);
 const setCookie = firstRes.headers["Set-Cookie"] || "";
@@ -179,7 +181,9 @@ clock += 2 * 60 * 60 * 1000;
 const laterRes = cookieRes();
 session.resolve({ headers: { cookie: `bm_user=${token}` }, socket: {} }, laterRes);
 const httpsRes = cookieRes();
-session.resolve({ headers: { "x-forwarded-proto": "https" }, socket: {} }, httpsRes);
+session.resolve({ headers: { "x-forwarded-proto": "https" }, socket: { remoteAddress: "127.0.0.1" } }, httpsRes);
+const spoofRes = cookieRes();
+session.resolve({ headers: { "x-forwarded-proto": "https" }, socket: { remoteAddress: "203.0.113.9" } }, spoofRes);
 const fakeRes = cookieRes();
 const fakeId = session.resolve({ headers: { cookie: "bm_user=../../etc" }, socket: {} }, fakeRes);
 
@@ -242,6 +246,51 @@ const serveLegacyUser = await serveDoc(userA, legacyLink);
 const serveLegacyAdmin = await serveDoc(userA, legacyLink, "127.0.0.1");
 const serveLastSeen = await serveDoc(userA, `/documents/${userA}/.lastseen`);
 
+// Grenzen je Benutzer
+const limited = new DocumentHandler(tempDir, store, { maxFiles: 2, maxBytes: 10, userLimiter: new RateLimiter(4, 60000), ipLimiter: new RateLimiter(100, 60000) });
+const limitedUpload = async (userId, name, content, address = "203.0.113.20") => {
+    const req = Readable.from([Buffer.from(content)]);
+    req.headers = { "x-original-filename": encodeURIComponent(name) };
+    req.socket = { remoteAddress: address };
+    req.userId = userId;
+    const res = jsonRes();
+    await limited.handleUploadDocument(req, res);
+    return res;
+};
+const userC = UserSession.idFor("c".repeat(43));
+const userD = UserSession.idFor("d".repeat(43));
+const quota1 = await limitedUpload(userC, "a.pdf", "12345");
+const quotaBytes = await limitedUpload(userC, "b.pdf", "1234567");
+const quota2 = await limitedUpload(userC, "c.pdf", "123");
+const quotaFiles = await limitedUpload(userC, "d.pdf", "1");
+const quotaRate = await limitedUpload(userC, "e.pdf", "1");
+const usageC = await store.usage(userC);
+const ipLimited = new DocumentHandler(tempDir, store, { userLimiter: new RateLimiter(100, 60000), ipLimiter: new RateLimiter(1, 60000) });
+const ipReq = userId => { const req = Readable.from([Buffer.from("x")]); req.headers = { "x-original-filename": "x.pdf" }; req.socket = { remoteAddress: "203.0.113.30" }; req.userId = userId; return req; };
+const ipRes1 = jsonRes(); await ipLimited.handleUploadDocument(ipReq(userD), ipRes1);
+const ipRes2 = jsonRes(); await ipLimited.handleUploadDocument(ipReq(UserSession.idFor("e".repeat(43))), ipRes2);
+
+// Server-Chrome (LinkedIn) nur für den Admin
+const loaded = [];
+const browserHandler = new BrowserHandler({ loadPage: async target => { loaded.push(target); return { html: "<html>LinkedIn</html>" }; } });
+const browserCall = async address => {
+    const res = { status: 0, body: "", writeHead(status) { this.status = status; }, end(body) { this.body = String(body); } };
+    await browserHandler.handleBrowserFetch({ headers: {}, socket: { remoteAddress: address } }, res, new URL("http://app/api/browser-fetch?url=" + encodeURIComponent("https://www.linkedin.com/jobs/view/123/")));
+    return res;
+};
+const browserUser = await browserCall("203.0.113.9");
+const browserAdmin = await browserCall("127.0.0.1");
+
+// Impressum und Datenschutz
+const legalEmpty = new LegalHandler(baseDir, {});
+const legalFull = new LegalHandler(baseDir, { LEGAL_NAME: "Max <script>alert(1)</script> Muster", LEGAL_STREET: "Weg 1", LEGAL_CITY: "12345 Ort", LEGAL_EMAIL: "max@example.de", LEGAL_PHONE: "+49 1" });
+const impressumEmpty = await legalEmpty.render("impressum");
+const impressumFull = await legalFull.render("impressum");
+const privacyFull = await legalFull.render("datenschutz");
+const legalUnknown = await legalFull.render("../server");
+const footerFull = legalFull.footerLine();
+const footerEmpty = legalEmpty.footerLine();
+
 const ownDelete = await remove(userA, linkA);
 const ownGone = !(await exists(userA, linkA));
 
@@ -299,7 +348,7 @@ const checks = [
     ["Benutzer: erster Besuch bekommt Kennung als Cookie (HttpOnly, SameSite=Lax, 30 Tage)", /^[0-9a-f]{32}$/.test(firstId) && /^[A-Za-z0-9_-]{43}$/.test(token || "") && setCookie.includes("HttpOnly") && setCookie.includes("SameSite=Lax") && setCookie.includes(`Max-Age=${30 * 24 * 60 * 60}`) && !setCookie.includes("Secure")],
     ["Benutzer: gleiche Kennung = gleicher Benutzer, Cookie nicht bei jeder Anfrage neu", againId === firstId && !againRes.headers["Set-Cookie"]],
     ["Benutzer: Nutzung verlängert das Cookie (nach einer Stunde)", (laterRes.headers["Set-Cookie"] || "").includes(token)],
-    ["Benutzer: über HTTPS mit Secure", (httpsRes.headers["Set-Cookie"] || "").includes("Secure")],
+    ["Benutzer: über HTTPS (eigener Webserver) mit Secure, gefälschte Angabe von außen ignoriert", (httpsRes.headers["Set-Cookie"] || "").includes("Secure") && !(spoofRes.headers["Set-Cookie"] || "").includes("Secure")],
     ["Benutzer: ungültige Kennung ergibt einen neuen Benutzer", /^[0-9a-f]{32}$/.test(fakeId) && Boolean(fakeRes.headers["Set-Cookie"])],
     ["Dateien: Upload landet im eigenen Ordner", upA.status === 200 && linkA.startsWith(`/documents/${userA}/`) && linkA.endsWith(".pdf") && linkB.startsWith(`/documents/${userB}/`)],
     ["Dateien: HTML und andere nicht erlaubte Typen abgelehnt (415)", upHtml.status === 415],
@@ -311,7 +360,19 @@ const checks = [
     ["Dateien: Abruf der eigenen Datei ja, fremde nein (auch nicht für den Admin)", serveOwn === 200 && serveForeign === 404 && serveForeignAdmin === 404],
     ["Dateien: alte Datei abrufen nur Admin; .lastseen nie", serveLegacyUser === 404 && serveLegacyAdmin === 200 && serveLastSeen === 404],
     ["Dateien: eigene Datei löschen", ownDelete.status === 200 && ownGone],
-    ["Aufräumen: nach 30 Tagen ohne Nutzung wird der Ordner gelöscht, aktive und alte Dateien bleiben", bRemoved && aKept && legacyKept && removedUsers.length === 1 && removedUsers[0] === userB]
+    ["Grenzen: Speicherplatz je Benutzer (507), Upload danach mit kleinerer Datei möglich", quota1.status === 200 && quotaBytes.status === 507 && quotaBytes.body.error.includes("Speicherplatz") && quota2.status === 200],
+    ["Grenzen: Anzahl Dateien je Benutzer (507)", quotaFiles.status === 507 && quotaFiles.body.error.includes("Höchstens 2 Dateien")],
+    ["Grenzen: Uploads je Zeit und Benutzer (429)", quotaRate.status === 429],
+    ["Grenzen: belegter Speicher ohne .lastseen gezählt", usageC.files === 2 && usageC.bytes === 8],
+    ["Grenzen: neues Cookie hebt die Grenze je IP nicht auf", ipRes1.status === 200 && ipRes2.status === 429],
+    ["LinkedIn: Server-Chrome für Nutzer gesperrt, Hinweis aufs Lesezeichen, kein Abruf", browserUser.status === 403 && JSON.parse(browserUser.body).error.includes("Lesezeichen") && loaded.length === 1],
+    ["LinkedIn: Admin darf den Server-Chrome nutzen", browserAdmin.status === 200 && browserAdmin.body.includes("LinkedIn")],
+    ["Rechtstexte: fehlende Angaben markiert, keine Platzhalter oder Kommentare übrig", impressumEmpty.includes("[LEGAL_NAME in den Einstellungen eintragen]") && !impressumEmpty.includes("{{") && !impressumEmpty.includes("<!--")],
+    ["Rechtstexte: Angaben eingesetzt, HTML darin unschädlich", impressumFull.includes("12345 Ort") && impressumFull.includes('href="mailto:max@example.de"') && impressumFull.includes("Telefon: +49 1") && impressumFull.includes("&lt;script&gt;") && !impressumFull.includes("<script>")],
+    ["Rechtstexte: Datenschutz nennt Cookies, 30-Tage-Löschung und netcup", privacyFull.includes("bm_user") && privacyFull.includes("bm_session") && privacyFull.includes("30 Tagen ohne Nutzung") && privacyFull.includes("Emmy-Noether-Straße 10") && !privacyFull.includes("{{")],
+    ["Rechtstexte: nur Impressum und Datenschutz abrufbar", legalUnknown === null],
+    ["Footer: Firmendaten einzeilig aus den Einstellungen, leer wenn nichts eingestellt", footerFull === "Max <script>alert(1)</script> Muster · Weg 1 · 12345 Ort · max@example.de" && footerEmpty === ""],
+    ["Aufräumen: nach 30 Tagen ohne Nutzung wird der Ordner gelöscht, aktive und alte Dateien bleiben", bRemoved && aKept && legacyKept && removedUsers.includes(userB) && !removedUsers.includes(userA)]
 ];
 
 let failed = 0;

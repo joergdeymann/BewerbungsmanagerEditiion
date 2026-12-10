@@ -1,5 +1,6 @@
 import { LocalDB } from "./LocalDB.js";
 import { AppModel } from "../models/AppModel.js";
+import { StoreEvents } from "./StoreEvents.js";
 
 export class AppDB {
     static storeName = "Bewerbungsmanager";
@@ -19,7 +20,11 @@ export class AppDB {
 
     async save(appModel) {
         await this.ensureStore();
-        return LocalDB.updateOrAdd(appModel.data);
+        // Zeitpunkt der Änderung: beim Abgleich gewinnt die neuere Fassung
+        appModel.updatedAt = new Date().toISOString();
+        const id = await LocalDB.updateOrAdd(appModel.data);
+        StoreEvents.emit("save", id);
+        return id;
     }
 
     async get(id) {
@@ -45,5 +50,7 @@ export class AppDB {
     async delete(id) {
         await this.ensureStore();
         await LocalDB.delete(id);
+        StoreEvents.markDeleted(id);
+        StoreEvents.emit("delete", id);
     }
 }

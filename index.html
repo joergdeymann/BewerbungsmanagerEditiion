@@ -28,6 +28,9 @@
   <link rel="stylesheet" href="css/content/sources.css">
   <link rel="stylesheet" href="css/content/documents.css">
   <link rel="stylesheet" href="css/content/data.css">
+  <link rel="stylesheet" href="css/content/account.css">
+  <link rel="stylesheet" href="css/content/legal.css">
+  <link rel="stylesheet" href="payment/client/payment.css">
   <link rel="stylesheet" href="css/content/dynamic-fields.css">
   <link rel="stylesheet" href="css/content/important-badges.css">
   <link rel="stylesheet" href="css/content/benefits.css">
@@ -49,19 +52,30 @@
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
 </head>
 <body>
-  <header class="app-header rounded-top">
-    <div>
-      <h1>Bewerbungsmanager</h1>
-      <p>Firmen, Stellenanzeigen und Bewerbungen verwalten</p>
-    </div>
-    <nav>
-      <button data-route="#/">Suche & Übersicht</button>
-      <button id="skillsNavButton" data-route="#/skills">Kenntnisse</button>
-      <button data-route="#/data" title="Daten sichern und wiederherstellen">Daten</button>
-      <button class="primary" data-route="#/new">+ Neue Bewerbung</button>
+  <!-- Scrollbereich: Kopfzeile und Inhalt; der Footer steht darunter fest (kleine Fenster: am Ende) -->
+  <div class="page-scroll" id="pageScroll">
+    <header class="app-header rounded-top">
+      <div>
+        <h1>Bewerbungsmanager</h1>
+        <p>Firmen, Stellenanzeigen und Bewerbungen verwalten</p>
+      </div>
+      <nav>
+        <button data-route="#/">Suche & Übersicht</button>
+        <button id="skillsNavButton" data-route="#/skills">Kenntnisse</button>
+        <button data-route="#/data" title="Daten sichern und wiederherstellen">Daten</button>
+        <button id="accountNavButton" data-route="#/konto" title="Anmelden, Daten auf allen Geräten">Anmelden</button>
+        <button class="primary" data-route="#/new">+ Neue Bewerbung</button>
+      </nav>
+    </header>
+    <main id="app"></main>
+  </div>
+  <footer class="legal-footer">
+    <span class="legal-footer-company" id="footerCompany"></span>
+    <nav class="legal-footer-links">
+      <a href="#/impressum">Impressum</a>
+      <a href="#/datenschutz">Datenschutz</a>
     </nav>
-  </header>
-  <main id="app"></main>
+  </footer>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,142 @@
+/* payment/client/payment.css - Stile des Bezahlbausteins (nutzt Variablen des Programms, falls vorhanden) */
+
+.payment-block {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+}
+
+.payment-block h3,
+.payment-history h4 {
+   margin: 0;
+}
+
+.payment-row {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+}
+
+.payment-row select {
+   padding: 6px 8px;
+   font: inherit;
+}
+
+.payment-total {
+   margin: 0;
+   font-size: 1.1em;
+}
+
+.payment-methods {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+}
+
+.payment-button {
+   padding: 10px 16px;
+   border: 1px solid var(--border-color, #ccc);
+   border-radius: var(--radius-sm, 6px);
+   background: #fff;
+   font: inherit;
+   cursor: pointer;
+}
+
+.payment-button:hover:not(:disabled) {
+   border-color: var(--primary, #4f46e5);
+}
+
+.payment-button--paypal {
+   background: #ffc439;
+   border-color: #ffc439;
+   color: #111;
+   font-weight: bold;
+}
+
+.payment-button:disabled {
+   opacity: 0.6;
+   cursor: default;
+}
+
+.payment-message {
+   margin: 0;
+   padding: 8px 12px;
+   border-radius: var(--radius-sm, 6px);
+}
+
+.payment-message--info { background: #eef2ff; }
+.payment-message--ok { background: #e8f5e9; }
+.payment-message--error { background: #fdecea; }
+
+.payment-bank {
+   padding: 12px;
+   border: 1px dashed var(--border-color, #ccc);
+   border-radius: var(--radius-sm, 6px);
+}
+
+.payment-bank-grid {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 16px;
+   align-items: flex-start;
+}
+
+.payment-bank-row {
+   display: grid;
+   grid-template-columns: 140px 1fr auto;
+   gap: 8px;
+   align-items: center;
+   padding: 3px 0;
+}
+
+.payment-bank-row strong {
+   overflow-wrap: anywhere;
+}
+
+.payment-copy,
+.payment-link {
+   padding: 2px 8px;
+   border: 0;
+   background: none;
+   color: var(--primary, #4f46e5);
+   cursor: pointer;
+   font: inherit;
+   font-size: 0.9em;
+}
+
+.payment-qr {
+   display: flex;
+   flex-direction: column;
+   align-items: center;
+   gap: 4px;
+   width: 170px;
+   background: #fff;
+}
+
+.payment-qr svg {
+   width: 100%;
+   height: auto;
+}
+
+.payment-history ul {
+   margin: 6px 0 0;
+   padding-left: 1.2em;
+}
+
+.payment-history-item {
+   margin-bottom: 4px;
+}
+
+.payment-history-item--paid { color: #1b5e20; }
+.payment-history-item--cancelled,
+.payment-history-item--rejected { color: var(--text-muted, #666); }
+
+@media (max-width: 560px) {
+   .payment-bank-row {
+      grid-template-columns: 1fr auto;
+   }
+   .payment-bank-row span {
+      grid-column: 1 / -1;
+      font-size: 0.85em;
+   }
+}

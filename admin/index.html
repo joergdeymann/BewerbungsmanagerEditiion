@@ -6,9 +6,10 @@
     <link rel="stylesheet" href="../css/base/default.css">
     <link rel="stylesheet" href="../css/base/style.css">
     <link rel="stylesheet" href="../css/components/buttons.css">
+    <link rel="stylesheet" href="../payment/client/payment.css">
     <style>
         body {
-            max-width: 480px;
+            max-width: 860px;
             margin: 60px auto;
             padding: 0 20px;
         }
@@ -17,6 +18,18 @@
             flex-direction: column;
             gap: 12px;
             margin-top: 20px;
+        }
+        .admin-table {
+            width: 100%;
+            margin-top: 16px;
+            border-collapse: collapse;
+            font-size: 0.9em;
+        }
+        .admin-table th,
+        .admin-table td {
+            padding: 6px 8px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
         }
         #adminStatus {
             margin-top: 20px;
@@ -39,8 +52,26 @@
 
     <div id="adminStatus">Bereit.</div>
 
+    <h2>Konten</h2>
+    <p class="muted">Zahlung erfassen: "bezahlt bis" setzen. Ist das Datum vorbei, bekommt das Konto Erinnerungen
+       (Tag 20, 40, 58) und wird nach 60 Tagen gelöscht. Leer = keine Zahlungspflicht.</p>
+    <form id="paidForm" class="admin-buttons">
+        <input id="paidEmail" type="email" placeholder="E-Mail des Kontos" required>
+        <input id="paidUntil" type="date">
+        <button type="submit" class="primary">Speichern</button>
+        <button type="button" class="secondary" id="accountsButton">Konten anzeigen</button>
+    </form>
+    <div id="accountsTable"></div>
+
+    <h2>Zahlungen</h2>
+    <p class="muted">Überweisungen: Eingang auf dem Konto prüfen (Verwendungszweck enthält die Kennung BM-...),
+       dann "Eingang bestätigen" - die Laufzeit wird freigeschaltet und der Kunde bekommt eine Mail.</p>
+    <div id="paymentAdmin"></div>
+
     <script type="module">
-        import { seed, clear, backup } from "./admin.js";
+        import { seed, clear, backup, listAccounts, setPaidUntil } from "./admin.js";
+        import { PaymentAdmin } from "../payment/client/PaymentAdmin.js";
+        new PaymentAdmin(document.getElementById("paymentAdmin")).render();
 
         const status = document.getElementById("adminStatus");
 
@@ -56,6 +87,20 @@
         document.getElementById("seedButton").onclick = run("Seed", seed);
         document.getElementById("clearButton").onclick = run("Clear", clear);
         document.getElementById("backupButton").onclick = run("Backup", backup);
+
+        const showAccounts = async () => {
+            document.getElementById("accountsTable").innerHTML = await listAccounts();
+            return "Konten geladen.";
+        };
+        document.getElementById("accountsButton").onclick = run("Konten", showAccounts);
+        document.getElementById("paidForm").onsubmit = event => {
+            event.preventDefault();
+            run("Zahlung", async () => {
+                const message = await setPaidUntil(document.getElementById("paidEmail").value, document.getElementById("paidUntil").value);
+                await showAccounts();
+                return message;
+            })();
+        };
     </script>
 </body>
 </html>

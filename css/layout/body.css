@@ -1,32 +1,45 @@
 /* ============================================================
    BODY
-   Grundgerüst der Seite: body sowie die direkten Kinder
-   header / main / footer.
+   Grundgerüst der Seite: Scrollbereich (.page-scroll mit header
+   und main) und darunter der feste Footer. Der Scrollbalken endet
+   am Footer. In kleinen Fenstern läuft alles untereinander, der
+   Footer steht dann am Ende der Seite.
 ============================================================ */
 
 body {
    display: flex;
    flex-direction: column;
    height: 100vh;
+   height: 100dvh;
+   overflow: hidden;
 
    background-color: var(--bg-card);
    font-family: Arial, sans-serif;
-   scroll-behavior: smooth;
-   overflow-y: scroll;
-   margin:0;
-   padding:4px;
+   margin: 0;
+   padding: 0;
 }
 
-body > header,
-body > main,
+.page-scroll {
+   display: flex;
+   flex-direction: column;
+   flex: 1 1 auto;
+   min-height: 0;
+   overflow-y: scroll;
+   padding: 4px;
+   scroll-behavior: smooth;
+}
+
+.page-scroll > header,
+.page-scroll > main,
 body > footer {
    display: flex;
    width: 100%;
    max-width: 1024px;
    margin: 0 auto;
+   box-sizing: border-box;
 }
 
-body > main {
+.page-scroll > main {
    flex: 1;
    flex-direction: column;
 }
@@ -36,4 +49,18 @@ main {
    flex-direction: column;
    flex: 1;
    min-height: 0;
+}
+
+/* Kleine Fenster: kein fester Footer, die ganze Seite scrollt, Footer am Ende */
+@media (max-height: 560px), (max-width: 640px) {
+   body {
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
+   }
+
+   .page-scroll {
+      flex: 1 0 auto;
+      overflow: visible;
+   }
 }

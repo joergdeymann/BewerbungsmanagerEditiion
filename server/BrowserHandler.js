@@ -1,10 +1,13 @@
 // server/BrowserHandler.js
 import { Logger } from "./Logger.js";
 import { BrowserConstants } from "../shared/BrowserConstants.js";
+import { AccessControl } from "./AccessControl.js";
 
 /**
  * Route /api/browser-fetch?url=...: laedt eine Seite in einem echten Chrome (BrowserSession)
- * und liefert das HTML der fertig aufgebauten Seite.
+ * und liefert das HTML der fertig aufgebauten Seite. Nur fuer den Admin: Der Chrome ist mit dessen
+ * LinkedIn-Konto angemeldet. Alle anderen importieren LinkedIn ueber das Lesezeichen (Bookmarklet), das die
+ * Seite im eigenen Browser mit der eigenen Anmeldung liest.
  */
 export class BrowserHandler {
 
@@ -20,6 +23,11 @@ export class BrowserHandler {
         const site = req.headers["sec-fetch-site"];
         if (site && site !== "same-origin" && site !== "none") {
             this.sendError(res, 403, "Anfrage nicht erlaubt.");
+            return;
+        }
+
+        if (!AccessControl.isAdmin(req)) {
+            this.sendError(res, 403, BrowserConstants.BOOKMARKLET_ONLY_MESSAGE);
             return;
         }
 

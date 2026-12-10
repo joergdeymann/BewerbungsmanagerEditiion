@@ -1,0 +1,66 @@
+/* ---------- Impressum, Datenschutzerklärung und Fußzeile mit den Links ---------- */
+
+.legal-text {
+   max-width: 760px;
+   line-height: 1.55;
+}
+
+.legal-text h2 {
+   margin-top: 0;
+}
+
+.legal-text h3 {
+   margin: 1.4em 0 0.4em;
+}
+
+.legal-text ul {
+   padding-left: 1.4em;
+}
+
+.legal-missing {
+   padding: 0 4px;
+   background-color: #fff3cd;
+   color: #7a4b00;
+}
+
+/* Fester Footer unten: Firmendaten (einzeilig), Impressum, Datenschutz */
+body > footer.legal-footer {
+   flex: 0 0 auto;
+   align-items: center;
+   justify-content: space-between;
+   gap: 16px;
+   padding: 8px 14px;
+   border-top: 1px solid var(--border-color, #ddd);
+   color: var(--text-muted, #64748b);
+   font-size: 0.82em;
+}
+
+.legal-footer-company {
+   flex: 1 1 auto;
+   min-width: 0;
+   overflow: hidden;
+   white-space: nowrap;
+   text-overflow: ellipsis;
+}
+
+.legal-footer-links {
+   display: flex;
+   flex: 0 0 auto;
+   gap: 16px;
+}
+
+.legal-footer a {
+   color: var(--text-muted, #64748b);
+}
+
+@media (max-width: 640px) {
+   body > footer.legal-footer {
+      flex-direction: column;
+      gap: 6px;
+      text-align: center;
+   }
+
+   .legal-footer-company {
+      white-space: normal;
+   }
+}

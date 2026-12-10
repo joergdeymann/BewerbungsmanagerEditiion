@@ -1,0 +1,147 @@
+<!--
+  Datenschutzerklärung. Beschreibt, was der Bewerbungsmanager tatsächlich verarbeitet (Stand des Programms).
+  Platzhalter {{...}} füllt der Server aus den Einstellungen (LEGAL_*). Bei Änderungen am Programm
+  (neue Cookies, neue Dienste) diesen Text anpassen. Keine Rechtsberatung - vor dem öffentlichen Betrieb
+  prüfen lassen.
+-->
+<h2>Datenschutzerklärung</h2>
+<p class="muted">Stand: {{DATE}}</p>
+
+<h3>1. Verantwortlicher</h3>
+<p>
+    {{NAME}}<br>
+    {{STREET}}<br>
+    {{CITY}}<br>
+    E-Mail: {{EMAIL_LINK}}
+</p>
+
+<h3>2. Das Wichtigste in Kürze</h3>
+<ul>
+    <li>Ohne Konto bleiben deine Bewerbungen <strong>nur in deinem Browser</strong> (auf deinem Gerät). Auf den
+        Server kommen nur Dateien, die du hochlädst.</li>
+    <li>Mit Konto werden deine Bewerbungen und Dateien auf dem Server gespeichert, damit du sie auf mehreren
+        Geräten nutzen kannst.</li>
+    <li>Es gibt <strong>keine Werbung, keine Analyse- oder Tracking-Dienste</strong> und keine eingebundenen
+        Inhalte anderer Anbieter (keine fremden Schriften, Skripte oder Karten).</li>
+    <li>Ohne Konto werden hochgeladene Dateien nach <strong>30 Tagen ohne Nutzung</strong> automatisch gelöscht.
+        Mit Konto bleiben deine Daten erhalten, solange das Konto besteht.</li>
+</ul>
+
+<h3>3. Hosting und Server-Protokolle</h3>
+<p>
+    Die App läuft auf einem Server von {{HOSTER}}. Mit dem Anbieter besteht ein Vertrag zur
+    Auftragsverarbeitung (Art. 28 DSGVO). Beim Aufruf der App verarbeitet der Webserver technisch notwendige
+    Angaben (IP-Adresse, Zeitpunkt, aufgerufene Adresse, Browserkennung) in Protokolldateien, um den Betrieb und
+    die Sicherheit zu gewährleisten (Art. 6 Abs. 1 lit. f DSGVO). Die Protokolle werden nach {{LOG_DAYS}} Tagen
+    gelöscht. Zum Schutz vor Missbrauch zählt der Server Anfragen je IP-Adresse kurzzeitig im Arbeitsspeicher
+    (z.B. für Uploads und Anmeldeversuche); diese Zähler werden nicht dauerhaft gespeichert.
+</p>
+
+<h3>4. Speicherung in deinem Browser</h3>
+<p>
+    Bewerbungen, Notizen, Telefonate, Ansprechpartner und deine Liste der Kenntnisse speichert die App in der
+    Datenbank deines Browsers (IndexedDB). Diese Daten verlassen dein Gerät ohne Konto nicht. Du kannst sie
+    unter „Daten“ jederzeit als Datei sichern oder über die Einstellungen deines Browsers löschen. Für kleine
+    Hilfsangaben (z.B. welches Telefonat gerade bearbeitet wird, gelöschte Einträge bis zum nächsten Abgleich)
+    nutzt die App den lokalen Speicher deines Browsers (localStorage, sessionStorage).
+</p>
+
+<h3>5. Cookies</h3>
+<p>Die App setzt nur technisch notwendige Cookies (§ 25 Abs. 2 Nr. 2 TDDDG, Art. 6 Abs. 1 lit. b und f DSGVO):</p>
+<ul>
+    <li><strong>bm_user</strong> – zufällige Kennung deines Browsers, damit nur du deine hochgeladenen Dateien
+        abrufen und löschen kannst. Gültig 30 Tage, jede Nutzung verlängert sie.</li>
+    <li><strong>bm_session</strong> – nur mit Konto: hält dich angemeldet. Gültig 30 Tage, jede Nutzung
+        verlängert sie; beim Abmelden wird es gelöscht.</li>
+</ul>
+<p>Beide Cookies sind für Skripte nicht lesbar (HttpOnly) und werden nicht an andere Seiten geschickt.</p>
+
+<h3>6. Hochgeladene Dateien</h3>
+<p>
+    Lebensläufe und Anschreiben, die du hochlädst, speichert der Server in einem Ordner, auf den nur dein
+    Browser (ohne Konto) bzw. dein Konto zugreifen kann. Ohne Konto werden sie gelöscht, wenn du die App
+    30 Tage nicht genutzt hast; mit Konto, wenn du sie löschst oder das Konto gelöscht wird.
+    Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Nutzung der App).
+</p>
+
+<h3>7. Abruf von Stellenanzeigen und Firmenseiten</h3>
+<p>
+    Gibst du die Adresse einer Stellenanzeige oder Firmenseite ein, ruft der Server diese Seite ab, damit die App
+    die Angaben übernehmen kann. Der Anbieter der Seite sieht dabei die IP-Adresse des Servers, nicht deine.
+    Der Inhalt wird nur an deinen Browser weitergegeben und auf dem Server nicht gespeichert.
+    Mit dem Lesezeichen „Stelle importieren“ liest dein eigener Browser die geöffnete Seite (z.B. bei LinkedIn,
+    mit deiner dortigen Anmeldung) und gibt sie direkt an die App in deinem Browser weiter; der Server ist daran
+    nicht beteiligt. Für die Datenverarbeitung auf den abgerufenen Seiten sind deren Anbieter verantwortlich.
+</p>
+
+<h3>8. Konto (freiwillig)</h3>
+<p>Wenn du ein Konto anlegst, speichern wir:</p>
+<ul>
+    <li>deine E-Mail-Adresse (für Anmeldelinks und Hinweise zu deinem Konto),</li>
+    <li>für die Anmeldung: den öffentlichen Schlüssel deines Passkeys (kein Fingerabdruck und kein Gesichtsbild –
+        diese verlassen dein Gerät nie), bzw. den Schlüssel der Code-App, sowie die Wiederherstellungscodes
+        (nur verschlüsselt als Prüfwert),</li>
+    <li>deine Bewerbungsdaten und Dateien zum Abgleich zwischen deinen Geräten,</li>
+    <li>Zeitpunkte von Anlage, Anmeldung und letzter Nutzung sowie bis wann das Konto bezahlt ist.</li>
+</ul>
+<p>
+    Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. E-Mails werden über den Mailserver
+    {{MAIL_PROVIDER}} verschickt. Du kannst dein Konto jederzeit unter „Konto“ löschen; dann werden alle
+    Angaben und Dateien sofort gelöscht. Ist die Zahlung für dein Konto abgelaufen, erinnern wir dich per E-Mail
+    (nach 20 und 40 Tagen sowie 2 Tage vor der Löschung); wird nicht gezahlt, löschen wir das Konto
+    <strong>60 Tage nach Ablauf</strong> mit allen Daten und Dateien. Angefangene Konten, bei denen die Anmeldung
+    nie fertig eingerichtet wurde, löschen wir nach 30 Tagen ohne Nutzung. Lade bei Bedarf vorher unter „Daten“
+    eine Sicherung herunter.
+</p>
+
+<h3>9. Bezahlen</h3>
+<p>
+    Für eine bezahlte Laufzeit speichern wir je Zahlung: Konto, Laufzeit, Betrag, Zahlungsart, eine Kennung
+    (steht im Verwendungszweck bzw. in der Beschreibung beim Zahlungsanbieter, zusammen mit deiner E-Mail-Adresse
+    und dem Programmnamen), Zeitpunkte und den Status. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO; Belege
+    bewahren wir wegen gesetzlicher Aufbewahrungspflichten (Handels- und Steuerrecht) auch nach dem Löschen des
+    Kontos auf.
+</p>
+<ul>
+    <li><strong>PayPal</strong> (PayPal (Europe) S.à r.l. et Cie, S.C.A., Luxemburg): Du wirst zu PayPal
+        weitergeleitet und zahlst dort mit deinem PayPal-Konto oder als Gast mit Karte. PayPal verarbeitet deine
+        Zahlungsdaten in eigener Verantwortung; wir erhalten nur die Bestätigung der Zahlung.</li>
+    <li><strong>Kreditkarte über Stripe</strong> (Stripe Payments Europe, Ltd., Irland), falls angeboten: Du
+        zahlst auf der Seite von Stripe; Kartendaten erreichen unseren Server nie. Stripe verarbeitet die Daten
+        in eigener Verantwortung bzw. in unserem Auftrag.</li>
+    <li><strong>Überweisung</strong>: Wir sehen den Zahlungseingang mit Name, Betrag und Verwendungszweck auf
+        unserem Bankkonto und ordnen ihn deiner Zahlung zu.</li>
+</ul>
+<p>Die Zahlungsanbieter können Daten auch außerhalb der EU verarbeiten; Einzelheiten stehen in deren
+   Datenschutzerklärungen.</p>
+
+<h3>10. Daten Dritter in deinen Bewerbungen</h3>
+<p>
+    Stellenanzeigen enthalten oft Namen und Kontaktdaten von Ansprechpartnern. Diese Angaben verarbeitest du
+    für deine eigene Bewerbung; mit Konto speichern wir sie in deinem Auftrag und geben sie nicht weiter.
+</p>
+
+<h3>11. Weitergabe</h3>
+<p>
+    Wir geben deine Daten nicht an Dritte weiter und verkaufen sie nicht. Empfänger sind nur der Hoster
+    (Auftragsverarbeitung), der Mailserver für den Versand der E-Mails und - nur wenn du bezahlst - der von dir
+    gewählte Zahlungsanbieter. Eine Übermittlung in Länder außerhalb der EU findet durch uns nicht statt.
+</p>
+
+<h3>12. Deine Rechte</h3>
+<p>Du hast das Recht auf</p>
+<ul>
+    <li>Auskunft über deine gespeicherten Daten (Art. 15 DSGVO),</li>
+    <li>Berichtigung (Art. 16) und Löschung (Art. 17) – direkt in der App oder per E-Mail,</li>
+    <li>Einschränkung der Verarbeitung (Art. 18),</li>
+    <li>Datenübertragbarkeit (Art. 20) – unter „Daten“ kannst du alles als Datei herunterladen,</li>
+    <li>Widerspruch gegen Verarbeitungen auf Grundlage berechtigter Interessen (Art. 21),</li>
+    <li>Beschwerde bei einer Datenschutz-Aufsichtsbehörde (Art. 77 DSGVO).</li>
+</ul>
+<p>Für Anfragen genügt eine E-Mail an {{EMAIL_LINK}}.</p>
+
+<h3>13. Sicherheit</h3>
+<p>
+    Die Verbindung ist verschlüsselt (HTTPS). Die Anmeldung erfolgt ohne Kennwort mit E-Mail-Link und zweitem
+    Schutz (Passkey oder Code-App). Jede Person sieht nur ihre eigenen Dateien und Daten.
+</p>

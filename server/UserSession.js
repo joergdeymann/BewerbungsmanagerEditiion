@@ -1,6 +1,8 @@
 // server/UserSession.js
 import crypto from "node:crypto";
 import { SecurityConstants } from "./SecurityConstants.js";
+import { Cookies } from "./Cookies.js";
+import { AccessControl } from "./AccessControl.js";
 
 /**
  * Benutzer ohne Anmeldung: Jeder Browser bekommt beim ersten Besuch eine zufällige Kennung als Cookie
@@ -25,7 +27,7 @@ export class UserSession {
      * @returns {string} Benutzer-Id (32 Hex-Zeichen).
      */
     resolve(req, res) {
-        let token = UserSession.readCookie(req.headers.cookie, SecurityConstants.USER_COOKIE);
+        let token = Cookies.read(req.headers.cookie, SecurityConstants.USER_COOKIE);
         const isNew = !token || !UserSession.TOKEN_REGEX.test(token);
         if (isNew) token = crypto.randomBytes(32).toString("base64url");
 
@@ -34,7 +36,7 @@ export class UserSession {
         const last = this.refreshed.get(id) ?? 0;
 
         if (isNew || now - last >= SecurityConstants.USER_REFRESH_MS) {
-            res.setHeader("Set-Cookie", this.cookie(token, req));
+            Cookies.append(res, this.cookie(token, req));
             this.refreshed.set(id, now);
             this.cleanupMemory(now);
         }
@@ -52,16 +54,8 @@ export class UserSession {
 
     cookie(token, req) {
         const maxAge = SecurityConstants.USER_MAX_AGE_DAYS * 24 * 60 * 60;
-        const secure = req.socket?.encrypted || String(req.headers["x-forwarded-proto"] || "").toLowerCase() === "https";
+        const secure = AccessControl.isHttps(req);
         return `${SecurityConstants.USER_COOKIE}=${token}; Max-Age=${maxAge}; Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
-    }
-
-    static readCookie(header = "", name) {
-        for (const part of String(header).split(";")) {
-            const index = part.indexOf("=");
-            if (index > 0 && part.slice(0, index).trim() === name) return part.slice(index + 1).trim();
-        }
-        return null;
     }
 
     cleanupMemory(now) {

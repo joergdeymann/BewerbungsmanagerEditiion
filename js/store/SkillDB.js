@@ -1,6 +1,7 @@
 import { LocalDB } from "./LocalDB.js";
 import { AppDB } from "./AppDB.js";
 import { SkillListModel } from "../models/SkillListModel.js";
+import { StoreEvents } from "./StoreEvents.js";
 
 export class SkillDB {
 
@@ -22,6 +23,10 @@ export class SkillDB {
 
     async save(skillListModel) {
         await this.ensureStore();
-        return LocalDB.update(skillListModel.data);
+        // Zeitpunkt der Änderung für den Abgleich (die Liste selbst kennt kein updatedAt)
+        const data = { ...skillListModel.data, updatedAt: new Date().toISOString() };
+        const id = await LocalDB.update(data);
+        StoreEvents.emit("save", id);
+        return id;
     }
 }

@@ -134,3 +134,27 @@ AppModel
 
 - Änderungen an der Datenstruktur müssen hier nachgezogen werden.
 - Wird eine hier dokumentierte Struktur für eine vereinbarte Änderung benötigt, aber noch nicht angelegt, muss sie entsprechend dieser Dokumentation angelegt werden.
+## Server-Daten (Anmeldung, Ordner `data/`, nicht im Git, nie ausgeliefert)
+
+- `data/accounts/index.json` – `{ emails: { <E-Mail>: <Konto-Id> }, credentials: { <Passkey-Id>: <Konto-Id> } }`
+- `data/accounts/<Konto-Id>/account.json` – `{ id, email, createdAt, verifiedAt, lastLoginAt, lastSeenAt,
+  documentsId, userHandle, passkeys: [{ id, publicKey (JWK), alg, counter, createdAt, lastUsedAt, name }],
+  totp: { secret, enabledAt, lastStep } | null, recoveryCodes: [SHA-256-Hash],
+  accessRecovery: { requestedAt, readyAt } | null, paidUntil: ISO-Zeitpunkt | null,
+  paymentNotice: { paidUntil, sent } | null }` – `lastSeenAt` (höchstens stündlich) entscheidet nur bei angefangenen
+  Konten (ohne zweiten Faktor) über das Löschen nach 30 Tagen; `accessRecovery` = angeforderte Wiederherstellung
+  (wirksam ab `readyAt`); `paidUntil` = bezahlt bis (Admin-Seite), danach Erinnerungen (`paymentNotice.sent` =
+  zuletzt verschickte: 0 = Tag 20, 1 = Tag 40, 2 = Tag 58) und Löschung 60 Tage nach Ablauf
+- `data/accounts/<Konto-Id>/records.json` – abgeglichene Daten `{ records: { <id>: Datensatz wie in der
+  IndexedDB }, deleted: { <id>: Zeitpunkt ms } }`
+- `data/sessions.json` – `{ <SHA-256 des Cookies bm_session>: { accountId, createdAt, lastSeen, expiresAt } }`
+- `data/links.json` – Links aus der E-Mail `{ <SHA-256 des Tokens>: { email, expires } }`
+- `data/mail/` – Mails, wenn kein SMTP eingestellt ist (Entwicklung)
+- `data/payments.json` – Bezahlbaustein: `{ <Zahlungs-Id>: { id, reference (BM-XXXXXX), customerId (Konto-Id),
+  customerName, customerEmail, months, amountCents, currency, method (paypal|card|bank), provider
+  (paypal|stripe|bank), purpose, description, status (created|redirected|pending|paid|cancelled|rejected),
+  createdAt, paidAt, providerRef (PayPal-Order-Id / Stripe-Session-Id), message, details } }`
+- Dateien des Kontos: `documents/<documentsId>/` (mit Kennzeichen `.account`, wird nicht nach 30 Tagen gelöscht)
+
+Im Browser: Jeder gespeicherte Datensatz bekommt `updatedAt` (AppDB.save, SkillDB.save); gelöschte Ids
+stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.

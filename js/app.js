@@ -7,6 +7,12 @@ import { DetailView } from "./views/detail/DetailView.js";
 import { EditView } from "./views/edit/EditView.js";
 import { SkillsView } from "./views/skills/SkillsView.js";
 import { DataView } from "./views/data/DataView.js";
+import { AccountView } from "./views/account/AccountView.js";
+import { LegalView } from "./views/legal/LegalView.js";
+import { LegalController } from "./controllers/legal/LegalController.js";
+import { AccountController } from "./controllers/account/AccountController.js";
+import { SyncService } from "./store/SyncService.js";
+import { AccountApi } from "./api/AccountApi.js";
 import { ImportInbox } from "./io/ImportInbox.js";
 import { ImportConstants } from "./constants/ImportConstants.js";
 
@@ -32,13 +38,37 @@ await skillCache.load();
 const appcache = new AppCache(skillCache);
 await appcache.load();
 
+// Konto: angemeldet -> Daten mit dem Server abgleichen (ohne Anmeldung bleibt alles nur in diesem Browser)
+const sync = new SyncService(appcache, skillCache);
+function updateAccountNav(me) {
+    const button = document.querySelector("#accountNavButton");
+    if (!button) return;
+    button.textContent = me?.loggedIn ? "Konto" : "Anmelden";
+    button.title = me?.loggedIn ? `Angemeldet als ${me.email}` : "Anmelden, Daten auf allen Geräten";
+}
+const accountController = new AccountController(sync, updateAccountNav);
+try {
+    const me = await AccountApi.me();
+    updateAccountNav(me);
+    if (me.loggedIn) {
+        sync.enable();
+        await sync.syncNow();
+    }
+} catch {
+    // Server nicht erreichbar: ohne Konto weiterarbeiten
+}
+
 const router = new Router(root, {
     "/": () => new OverviewView(appcache),
     "/new": () => new EditView(appcache, null),
     "/edit/:id": (params) => new EditView(appcache, params.id),
     "/detail/:id": (params) => new DetailView(appcache, params.id, skillCache),
     "/skills": () => new SkillsView(skillCache),
-    "/data": () => new DataView(appcache, skillCache)
+    "/data": () => new DataView(appcache, skillCache),
+    "/konto": () => new AccountView(accountController),
+    "/konto/link/:token": (params) => new AccountView(accountController, params.token),
+    "/impressum": () => new LegalView("impressum"),
+    "/datenschutz": () => new LegalView("datenschutz")
 });
 
 document.addEventListener("click", event => {
@@ -61,6 +91,20 @@ function updateSkillsNavButton() {
         button.dataset.route = "#/skills";
     }
 }
+
+// Abgleich im Hintergrund hat etwas geändert: Übersicht neu zeichnen (andere Seiten nicht, dort wird evtl. gerade bearbeitet)
+sync.onChange(({ changed }) => {
+    if (changed && (location.hash === "" || location.hash === "#/")) router.render();
+});
+
+// Footer: Firmendaten (eine Zeile) aus den Einstellungen des Servers
+new LegalController().footerLine().then(line => {
+    const element = document.querySelector("#footerCompany");
+    if (element) {
+        element.textContent = line;
+        element.title = line;
+    }
+});
 
 router.start();
 window.addEventListener("hashchange", updateSkillsNavButton);

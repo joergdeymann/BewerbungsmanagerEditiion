@@ -12,6 +12,8 @@ import { Logger } from "./Logger.js";
  */
 export class UserStore {
     static LAST_SEEN = ".lastseen";
+    // Ordner eines Kontos (Anmeldung): wird nicht nach 30 Tagen gelöscht
+    static ACCOUNT_MARKER = ".account";
 
     constructor(baseDir, now = Date.now) {
         this.documentsDir = path.join(path.resolve(baseDir), "documents");
@@ -57,6 +59,30 @@ export class UserStore {
     }
 
     /**
+     * Belegter Speicher des Benutzers (ohne .lastseen).
+     * @param {string} userId Benutzer-Id.
+     * @returns {Promise<{files: number, bytes: number}>}
+     */
+    async usage(userId) {
+        const usage = { files: 0, bytes: 0 };
+        let entries = [];
+        try {
+            entries = await fs.readdir(this.userDir(userId), { withFileTypes: true });
+        } catch (error) {
+            if (error.code === "ENOENT") return usage;
+            throw error;
+        }
+
+        for (const entry of entries) {
+            if (!entry.isFile() || entry.name.startsWith(".")) continue;
+            const stats = await fs.stat(path.join(this.userDir(userId), entry.name));
+            usage.files++;
+            usage.bytes += stats.size;
+        }
+        return usage;
+    }
+
+    /**
      * Merkt die Nutzung (höchstens einmal je Stunde), nur wenn der Benutzer schon einen Ordner hat.
      * @param {string} userId Benutzer-Id.
      * @param {boolean} [create] Ordner anlegen (beim Upload).
@@ -96,6 +122,7 @@ export class UserStore {
             if (!entry.isDirectory() || !UserSession.ID_REGEX.test(entry.name)) continue;
 
             const dir = path.join(this.documentsDir, entry.name);
+            if (await this.isAccount(dir)) continue;
             if ((await this.lastSeen(dir)) >= limit) continue;
 
             await fs.rm(dir, { recursive: true, force: true });
@@ -103,6 +130,58 @@ export class UserStore {
             removed.push(entry.name);
         }
         return removed;
+    }
+
+    async isAccount(dir) {
+        return fs.access(path.join(dir, UserStore.ACCOUNT_MARKER)).then(() => true, () => false);
+    }
+
+    /**
+     * Kennzeichnet den Ordner als Konto-Ordner (legt ihn bei Bedarf an).
+     * @param {string} userId Benutzer-Id des Kontos (documentsId).
+     */
+    async markAccount(userId) {
+        const dir = this.userDir(userId);
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(path.join(dir, UserStore.ACCOUNT_MARKER), "");
+    }
+
+    /**
+     * Verschiebt alle Dateien eines Benutzers zu einem anderen (Anmeldung: Dateien dieses Browsers ins Konto).
+     * @param {string} fromId Bisherige Benutzer-Id.
+     * @param {string} toId Neue Benutzer-Id.
+     * @returns {Promise<number>} Anzahl verschobener Dateien.
+     */
+    async moveFiles(fromId, toId) {
+        const from = this.userDir(fromId);
+        const to = this.userDir(toId);
+        let entries = [];
+        try {
+            entries = await fs.readdir(from, { withFileTypes: true });
+        } catch (error) {
+            if (error.code === "ENOENT") return 0;
+            throw error;
+        }
+
+        await fs.mkdir(to, { recursive: true });
+        let moved = 0;
+        for (const entry of entries) {
+            if (!entry.isFile() || entry.name.startsWith(".")) continue;
+            await fs.rename(path.join(from, entry.name), path.join(to, entry.name));
+            moved++;
+        }
+        if (!(await this.isAccount(from))) await fs.rm(from, { recursive: true, force: true });
+        this.touched.delete(fromId);
+        return moved;
+    }
+
+    /**
+     * Löscht alle Dateien eines Benutzers (Konto löschen).
+     * @param {string} userId Benutzer-Id.
+     */
+    async removeUser(userId) {
+        await fs.rm(this.userDir(userId), { recursive: true, force: true });
+        this.touched.delete(userId);
     }
 
     async lastSeen(dir) {

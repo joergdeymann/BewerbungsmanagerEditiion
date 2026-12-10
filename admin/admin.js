@@ -58,3 +58,35 @@ export async function backup() {
 
     return `${records.length} Datensätze als Backup heruntergeladen.`;
 }
+const escapeHtml = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const day = value => value ? new Date(value).toLocaleDateString("de-DE") : "-";
+
+async function adminRequest(path, body = null) {
+    const response = await fetch(path, body
+        ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+        : { cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Fehler ${response.status} (nur direkt über localhost als Admin)`);
+    return data;
+}
+
+/** Konten als Tabelle (nur Admin). */
+export async function listAccounts() {
+    const { accounts } = await adminRequest("/api/account/admin/list");
+    if (!accounts.length) return "<p>Keine Konten.</p>";
+    const rows = accounts.map(account => `
+        <tr>
+            <td>${escapeHtml(account.email)}</td>
+            <td>${account.finished ? "ja" : "nein (wird nach 30 Tagen ohne Nutzung gelöscht)"}</td>
+            <td>${day(account.lastSeenAt)}</td>
+            <td>${day(account.paidUntil)}</td>
+            <td>${account.deleteAt ? `<strong>${day(account.deleteAt)}</strong>` : "-"}</td>
+        </tr>`).join("");
+    return `<table class="admin-table"><thead><tr><th>E-Mail</th><th>Eingerichtet</th><th>Zuletzt genutzt</th><th>Bezahlt bis</th><th>Löschung am</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/** Zahlung erfassen: bezahlt bis (YYYY-MM-DD) oder leer. */
+export async function setPaidUntil(email, paidUntil) {
+    const result = await adminRequest("/api/account/admin/paid", { email, paidUntil: paidUntil || null });
+    return result.paidUntil ? `${result.email}: bezahlt bis ${day(result.paidUntil)}.` : `${result.email}: keine Zahlungspflicht.`;
+}

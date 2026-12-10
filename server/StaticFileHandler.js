@@ -32,6 +32,7 @@ export class StaticFileHandler {
 
         if (segments.some(segment => segment.startsWith("."))) return "never";
         if (SecurityConstants.NEVER_DIRS.some(dir => asDir === dir || asDir.startsWith(dir))) return "never";
+        if (SecurityConstants.NEVER_FILES.includes(normalized)) return "never";
 
         if (asDir === "documents/" || asDir.startsWith("documents/")) return "owner";
         if (normalized === "" || SecurityConstants.PUBLIC_FILES.includes(normalized)) return "public";

@@ -44,6 +44,34 @@ export class AccessControl {
     }
 
     /**
+     * Über HTTPS? Direkt (TLS) oder über den eigenen Webserver (X-Forwarded-Proto).
+     * @param {import("node:http").IncomingMessage} req Anfrage.
+     * @returns {boolean}
+     */
+    static isHttps(req) {
+        if (req.socket?.encrypted) return true;
+        return AccessControl.isLoopback(req.socket?.remoteAddress)
+            && String(req.headers["x-forwarded-proto"] || "").toLowerCase() === "https";
+    }
+
+    /**
+     * Adresse der App, wie der Browser sie sieht (für Passkeys und Links in E-Mails). APP_URL hat Vorrang;
+     * sonst Host und Protokoll der Anfrage (über den eigenen Webserver aus X-Forwarded-*).
+     * @param {import("node:http").IncomingMessage} req Anfrage.
+     * @returns {{origin: string, hostname: string}}
+     */
+    static appOrigin(req) {
+        if (process.env.APP_URL) {
+            const url = new URL(process.env.APP_URL);
+            return { origin: url.origin, hostname: url.hostname };
+        }
+        const viaProxy = AccessControl.isLoopback(req.socket?.remoteAddress);
+        const host = String((viaProxy && req.headers["x-forwarded-host"]) || req.headers.host || "localhost").split(",")[0].trim();
+        const url = new URL(`${AccessControl.isHttps(req) ? "https" : "http"}://${host}`);
+        return { origin: url.origin, hostname: url.hostname };
+    }
+
+    /**
      * Nur Anfragen der eigenen Seite (der Browser setzt Sec-Fetch-Site); Aufrufe ohne den Header (z.B. direkt
      * im Adressfeld) sind erlaubt.
      * @param {import("node:http").IncomingMessage} req Anfrage.

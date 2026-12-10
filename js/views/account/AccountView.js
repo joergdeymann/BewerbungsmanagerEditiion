@@ -1,0 +1,107 @@
+import { AccountTemplate } from "../../templates/account/AccountTemplate.js";
+import { AccountEvent } from "../../events/account/AccountEvent.js";
+import { PasskeyClient } from "../../api/PasskeyClient.js";
+import { PaymentWidget } from "../../../payment/client/PaymentWidget.js";
+import { QrCode } from "../../utils/QrCode.js";
+
+/**
+ * Seite "Konto" (#/konto, Link aus der E-Mail: #/konto/link/<token>).
+ * Zustände: loading, loggedOut, setup, secondFactor, codes, loggedIn.
+ */
+export class AccountView {
+
+    /**
+     * @param {import("../../controllers/account/AccountController.js").AccountController} controller
+     * @param {string|null} [token] Token aus dem Link der E-Mail.
+     */
+    constructor(controller, token = null) {
+        this.controller = controller;
+        this.token = token;
+        this.template = new AccountTemplate();
+        this.event = new AccountEvent(controller);
+        this.state = { name: "loading" };
+        this.me = null;
+        this.root = null;
+    }
+
+    async render(root) {
+        this.root = root;
+        this.draw();
+
+        if (this.token) {
+            // Token nicht in der Adresszeile lassen (Neuladen würde ihn erneut schicken)
+            history.replaceState(null, "", `${location.pathname}#/konto`);
+            try {
+                const link = await this.controller.openLink(this.token);
+                this.setState({
+                    name: link.stage === "setup" ? "setup" : "secondFactor",
+                    pending: link.pending,
+                    email: link.email,
+                    methods: link.methods,
+                    recovered: link.recovered,
+                    accessRecovery: link.accessRecovery
+                });
+            } catch (error) {
+                this.setState({ name: "loggedOut", message: error.message, messageType: "error" });
+            }
+            return;
+        }
+
+        try {
+            this.me = await this.controller.me();
+            if (this.me.loggedIn) await this.showLoggedIn();
+            else this.setState({ name: "loggedOut" });
+        } catch (error) {
+            this.setState({ name: "loggedOut", message: error.message, messageType: "error" });
+        }
+    }
+
+    setState(state) {
+        this.state = { passkeySupported: PasskeyClient.isSupported(), ...state };
+        this.draw();
+    }
+
+    update(patch) {
+        this.state = { ...this.state, ...patch };
+        this.draw();
+    }
+
+    async showLoggedIn(extra = {}) {
+        this.me = await this.controller.me();
+        if (!this.me.loggedIn) {
+            this.setState({ name: "loggedOut", ...extra });
+            return;
+        }
+        const sync = this.controller.sync;
+        this.setState({
+            name: "loggedIn",
+            me: this.me,
+            totp: extra.totp ?? (this.state.name === "loggedIn" ? this.state.totp : null),
+            sync: { lastSync: sync.lastSync?.toLocaleString("de-DE") ?? null, error: sync.lastError },
+            ...extra
+        });
+    }
+
+    draw() {
+        // Nur zeichnen, solange die Seite "Konto" offen ist (Antworten des Servers können später kommen)
+        if (!this.root || !location.hash.startsWith("#/konto")) return;
+        this.root.innerHTML = this.template.render(this.state);
+        this.event.bind(this.root, this);
+        this.mountPayment();
+    }
+
+    /**
+     * Bezahlblock (Bezahlbaustein payment/) für angemeldete Nutzer; bleibt beim Neuzeichnen erhalten.
+     */
+    mountPayment() {
+        const element = this.root.querySelector("#paymentBlock");
+        if (!element) return;
+        this.paymentWidget ??= new PaymentWidget(element, {
+            qrSvg: text => QrCode.encode(text, "M").toSvg(),
+            onPaid: () => setTimeout(() => this.showLoggedIn({ message: "Zahlung erhalten, Laufzeit freigeschaltet.", messageType: "ok" }), 0)
+        });
+        this.paymentWidget.container = element;
+        if (this.paymentWidget.config) this.paymentWidget.draw();
+        else this.paymentWidget.render();
+    }
+}

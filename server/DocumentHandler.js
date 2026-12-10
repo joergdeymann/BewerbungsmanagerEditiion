@@ -6,6 +6,9 @@ import { Logger } from "./Logger.js";
 import { FileConstants } from "../shared/FileConstants.js";
 import { AccessControl } from "./AccessControl.js";
 import { UserStore } from "./UserStore.js";
+import { RateLimiter } from "./RateLimiter.js";
+import { SecurityConstants } from "./SecurityConstants.js";
+import { AccountConstants } from "./account/AccountConstants.js";
 
 /**
  * Hochladen, Löschen und Prüfen von Dateien. Jede Datei liegt im Ordner ihres Benutzers
@@ -18,9 +21,17 @@ export class DocumentHandler {
      * @param {string} baseDir Projektordner.
      * @param {UserStore} [userStore] Ablage der Benutzer-Dateien.
      */
-    constructor(baseDir, userStore = new UserStore(baseDir)) {
+    constructor(baseDir, userStore = new UserStore(baseDir), options = {}) {
         this.baseDir = baseDir;
         this.userStore = userStore;
+        this.maxFiles = options.maxFiles ?? SecurityConstants.USER_MAX_FILES;
+        this.maxBytes = options.maxBytes ?? SecurityConstants.USER_MAX_BYTES;
+        this.accountMaxFiles = options.accountMaxFiles ?? AccountConstants.ACCOUNT_MAX_FILES;
+        this.accountMaxBytes = options.accountMaxBytes ?? AccountConstants.ACCOUNT_MAX_BYTES;
+        this.userLimiter = options.userLimiter
+            ?? new RateLimiter(SecurityConstants.UPLOAD_LIMIT_USER, SecurityConstants.UPLOAD_LIMIT_WINDOW_MS);
+        this.ipLimiter = options.ipLimiter
+            ?? new RateLimiter(SecurityConstants.UPLOAD_LIMIT_IP, SecurityConstants.UPLOAD_LIMIT_WINDOW_MS);
     }
 
     /**
@@ -50,10 +61,29 @@ export class DocumentHandler {
             return;
         }
 
+        if (!this.userLimiter.allow(req.userId) || !this.ipLimiter.allow(AccessControl.clientIp(req))) {
+            this.sendJson(res, 429, { error: "Zu viele Uploads in kurzer Zeit. Bitte später erneut versuchen." });
+            return;
+        }
+
         try {
             const buffer = await this.readBody(req);
             if (!buffer) {
                 this.sendTooLarge(res);
+                return;
+            }
+
+            // Angemeldet (Konto): mehr Speicher als ohne Anmeldung
+            const maxFiles = req.account ? this.accountMaxFiles : this.maxFiles;
+            const maxBytes = req.account ? this.accountMaxBytes : this.maxBytes;
+            const usage = await this.userStore.usage(req.userId);
+            if (usage.files + 1 > maxFiles) {
+                this.sendJson(res, 507, { error: `Höchstens ${maxFiles} Dateien möglich. Bitte zuerst nicht mehr benötigte Dateien löschen.` });
+                return;
+            }
+            if (usage.bytes + buffer.length > maxBytes) {
+                const megabytes = Math.round(maxBytes / 1024 / 1024);
+                this.sendJson(res, 507, { error: `Speicherplatz voll (höchstens ${megabytes} MB). Bitte zuerst nicht mehr benötigte Dateien löschen.` });
                 return;
             }
 

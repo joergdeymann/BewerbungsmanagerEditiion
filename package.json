@@ -16,6 +16,9 @@
     "test:communication": "node testdata/run-communication-test.mjs",
     "test:security": "node testdata/run-security-test.mjs",
     "test:backup": "node testdata/run-backup-test.mjs",
+    "test:account": "node testdata/run-account-test.mjs",
+    "test:qrcode": "node testdata/run-qrcode-test.mjs",
+    "test:payment": "node testdata/run-payment-test.mjs",
     "browser:check": "node server/BrowserCheck.js"
   },
   "devDependencies": {

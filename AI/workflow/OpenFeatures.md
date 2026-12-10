@@ -38,85 +38,27 @@ grundsätzlich.
 
 ---
 
-# Betrieb auf einem Server (netcup, Linux)
+# Betrieb auf einem Server (netcup, Linux) - Reste
 
-Ziel: Die App läuft auf einem Server; der Nutzer braucht nur einen Browser. Heute ist alles auf den Betrieb
-am eigenen PC ausgelegt (`node server.js`, Port 3000, keine Anmeldung). Die folgenden Punkte gehören
-zusammen und sind vor einem öffentlichen Betrieb nötig. Reihenfolge: 1 (Webserver), dann 2 (Anmeldung und
-Abgleich), 5 nach Bedarf. Erledigt am 2026-12-10 (siehe Log): 3 `/api/fetch-url` auf das Nötigste beschränkt,
-4 Auslieferung auf die App beschränkt, Projektdaten nur für den Admin.
+Erledigt am 2026-12-10 (siehe Log): Webserver davor (Vorlagen nginx/Apache, `PORT`/`HOST`), Dienst
+(`dok/bewerbungsmanager.service`, `dok/bewerbungsmanager.env.example`), `/api/fetch-url` beschränkt,
+Auslieferung beschränkt (Projektdaten nur Admin), Benutzer ohne Anmeldung mit eigenen Dateien und Löschen
+nach 30 Tagen, Grenzen je Benutzer, Anmeldung (E-Mail-Link, Passkey oder Code-App, Wiederherstellungscodes)
+mit Abgleich von Bewerbungen, Kenntnissen und Dateien, LinkedIn auf dem Server nur über das Lesezeichen
+(Server-Chrome nur Admin). Ebenfalls erledigt: QR-Code für die Code-App, Aufräumen (ohne Konto und angefangene Konten nach
+30 Tagen ohne Rückfrage, fertige Konten bleiben; Zahlung abgelaufen: Erinnerungen und Löschung nach 60 Tagen), Impressum und Datenschutzerklärung (`legal/`, Angaben über `LEGAL_*`),
+automatische Wiederherstellung bei verlorenem Zugang (72 Stunden Wartezeit), Bezahlbaustein (`payment/`:
+PayPal, Kreditkarte, Überweisung; 2 € je Monat), fester Footer mit Firmendaten.
 
-## 1. Webserver davor (HTTPS) und Port
+Noch offen (klein, nach Bedarf):
 
-**Heute:** `server.js` hört fest auf Port 3000, die Startmeldung nennt immer `localhost`.
-
-**Entscheidung:** Ein Webserver nimmt die Anfragen an (HTTPS mit Let's Encrypt) und leitet sie an Node
-weiter (Reverse Proxy). Am PC kann der vorhandene Apache genutzt werden (Module `proxy`, `proxy_http`,
-`ssl`, `headers`); auf dem netcup-Server Apache oder nginx, je nachdem, was dort schon läuft.
-
-**Umsetzung:**
-- Erledigt (2026-12-10): Port und Adresse über Umgebungsvariablen (`PORT`, `HOST`, Standard 3000 und
-  `127.0.0.1`), Vorlagen `dok/nginx-bewerbungsmanager.conf` (verwendet; PC und netcup) und
-  `dok/apache-bewerbungsmanager.conf`.
-- Upload-Größe im Webserver passend zu `FileConstants.MAX_UPLOAD_SIZE` einstellen.
-- Node als Dienst starten (systemd), Neustart bei Absturz, Log über journald.
-- Der Webserver muss `X-Forwarded-For` setzen (Apache macht das von selbst, bei nginx
-  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`). Sonst gilt jede Anfrage als Admin
-  (`AccessControl.isAdmin`: localhost ohne Weiterleitungs-Header) und alle Nutzer teilen sich eine Grenze
-  für Abrufe.
-
-## 2. Freie Version ohne Anmeldung, Abgleich mit dem Server nach Anmeldung
-
-**Heute:** Alle Bewerbungen liegen nur im Browser (IndexedDB, `AppDB`/`LocalDB`); auf dem Server liegen
-nur hochgeladene Dateien (`documents/`, für alle gemeinsam).
-
-**Entscheidung:**
-- Ohne Anmeldung (freie Version): Bewerbungen nur im Browser. Für Uploads wird automatisch ein Benutzer
-  angelegt, dessen Kennung auf dem Rechner des Nutzers liegt (Cookie); jeder sieht und löscht nur seine
-  eigenen Dateien; nach 30 Tagen ohne Nutzung werden seine Dateien gelöscht. Erledigt am 2026-12-10
-  (`UserSession`, `UserStore`). Bei der Anmeldung später: Dateien dieses Benutzers in das Konto übernehmen.
-- Mit Anmeldung: Bewerbungen, Skills und Dateien werden mit dem Server abgeglichen; die IndexedDB bleibt
-  der Arbeitsspeicher (App läuft weiter ohne Netz), der Server die Sicherung und Quelle für andere Geräte.
-- Anmeldung in zwei Schritten, einfach zu bedienen:
-  1. Registrierung mit E-Mail-Bestätigung (Link mit Ablaufzeit).
-  2. Direkt danach zweiter Faktor, möglichst automatisch: bevorzugt Passkey (WebAuthn; Fingerabdruck,
-     Gesicht oder PIN des Geräts, keine App nötig), als Alternative TOTP-App per QR-Code. Dazu
-     Wiederherstellungscodes zum Ausdrucken.
-
-**Offene Fragen:**
-- Abgleich: je Bewerbung ein Änderungszeitpunkt (`updatedAt`) und gelöschte Einträge merken; Konflikt,
-  wenn auf zwei Geräten dieselbe Bewerbung geändert wurde (neuere gewinnt oder Nachfrage).
-- Erste Anmeldung: lokale Daten in das Konto übernehmen (Nachfrage).
-- Speicher auf dem Server: Datenbank (z. B. SQLite) statt Dateien; Dateien je Nutzer in eigenem Ordner,
-  Abruf nur mit Anmeldung.
-- `/api/fetch-url` nach der Anmeldung nur für angemeldete Nutzer bzw. mit engerer Grenze für die freie
-  Version.
-- Offen für die freie Version: Speicherplatz je Benutzer begrenzen (Anzahl/Größe der Dateien) und Uploads
-  je Zeit begrenzen, damit niemand den Server füllt. Die Bewerbungen im Browser bleiben nach 30 Tagen
-  erhalten; ihre Dateien sind dann weg (die Knöpfe Anzeigen/Download werden schon jetzt abgeschaltet).
-- Kennwort ja/nein: mit Passkey als erstem Faktor ist kein Kennwort nötig (E-Mail + Passkey).
-- E-Mail-Versand über SMTP des netcup-Postfachs.
-- Datenschutz: Bewerbungsdaten sind personenbezogen (Ansprechpartner) - Datenschutzerklärung,
-  Löschen des Kontos samt Daten, Export.
-
-**Aufwand (Schätzung):** groß (Server-Datenbank, Anmeldung, Abgleich, Oberfläche, Tests).
-
-## 5. Chrome auf dem Linux-Server (LinkedIn-Import)
-
-**Heute:** `BrowserSession` startet Chrome/Edge mit dem Profil `.chrome-profile`, in dem LinkedIn
-angemeldet ist; am PC meldet man sich dort einmal im sichtbaren Fenster an.
-
-**Problem auf dem Server:** Kein Bildschirm (Chrome läuft unsichtbar/headless), die Anmeldung bei
-LinkedIn ist dort umständlich; außerdem würden sich alle Nutzer ein LinkedIn-Konto teilen.
-
-**Vorschlag:**
-- Für Nutzer: LinkedIn über das vorhandene Bookmarklet importieren - die Seite wird im eigenen Browser
-  gelesen, in dem der Nutzer ohnehin bei LinkedIn angemeldet ist. Kein Chrome auf dem Server, keine
-  geteilte Anmeldung. Prüfen, ob das Bookmarklet alle Teile liefert, die heute der Server-Chrome holt.
-- Server-Chrome nur noch für den Admin oder für öffentliche Seiten ohne Anmeldung (siehe "Firmenseite
-  mit dem Chrome des Servers laden").
-- Falls der Server-Chrome doch angemeldet sein muss: einmalige Anmeldung durch den Admin über einen
-  SSH-Tunnel auf den Debug-Port (`ssh -L 9222:127.0.0.1:9222 server`, dann am PC in Chrome
-  `chrome://inspect` öffnen und die Seite fernsteuern). Der Port bleibt dabei nur auf `127.0.0.1`.
-- Voraussetzung bei netcup: ein Server, auf dem eigene Programme laufen dürfen (VPS oder Root-Server).
-  Auf einem reinen Webhosting-Paket läuft Chrome in der Regel nicht.
+- **Bezahlen - Recht und Buchhaltung:** AGB, Widerrufsbelehrung, Knopf-Beschriftung (§ 312j BGB),
+  Belege/Rechnungen mit Nummer (ggf. Hinweis § 19 UStG) - siehe `dok/TODO-Einrichtung.md` Abschnitt 5.
+- **Überweisung automatisch erkennen:** heute bestätigt der Admin den Eingang von Hand. Automatisch ginge
+  über eine Bank-Schnittstelle (FinTS/HBCI oder ein Kontoauszugs-Import, Kennung BM-XXXXXX im Verwendungszweck).
+- **Mehrere Server-Prozesse:** Konten, Sitzungen und Abgleich liegen in JSON-Dateien und sind für einen
+  Node-Prozess gebaut. Für mehrere Prozesse oder viele Nutzer auf eine Datenbank (z.B. SQLite) umstellen.
+- **Abgleich bei gleichzeitiger Änderung:** Ändern zwei Geräte dieselbe Bewerbung, gewinnt die neuere
+  Fassung ganz (keine Zusammenführung einzelner Felder, keine Nachfrage).
+- **Server-Chrome anmelden** (nur falls der Admin ihn auf dem Server braucht): einmalig über einen
+  SSH-Tunnel auf den Debug-Port (`ssh -L 9222:127.0.0.1:9222 server`, dann am PC `chrome://inspect`).

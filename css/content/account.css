@@ -1,0 +1,58 @@
+/* ---------- Seite "Konto" (Anmeldung) ---------- */
+
+.account-page .field > div {
+   margin-top: 8px;
+}
+
+.account-secret {
+   font-family: monospace;
+   font-size: 1.1em;
+   letter-spacing: 1px;
+   user-select: all;
+}
+
+.account-qr {
+   width: 220px;
+   max-width: 100%;
+   margin: 8px 0;
+   padding: 0;
+   background-color: #ffffff;
+   line-height: 0;
+}
+
+.account-qr svg {
+   width: 100%;
+   height: auto;
+}
+
+.account-qr-fallback summary {
+   cursor: pointer;
+   color: var(--primary);
+}
+
+.account-codes {
+   columns: 2;
+   font-family: monospace;
+   font-size: 1.05em;
+}
+
+.account-buttons {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+}
+
+.account-notice {
+   padding: 8px 12px;
+   border-radius: var(--radius-sm);
+}
+
+.account-devlink {
+   padding: 6px 10px;
+   border: 1px dashed var(--border-color);
+   border-radius: var(--radius-sm);
+}
+
+.account-list .contact-row {
+   align-items: center;
+}

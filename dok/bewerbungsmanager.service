@@ -1,0 +1,58 @@
+# systemd-Dienst für den Bewerbungsmanager (netcup, Linux)
+#
+# Startet "node server.js" beim Hochfahren, startet nach einem Absturz neu, schreibt die Ausgabe ins
+# System-Log (journalctl). nginx bzw. Apache davor leitet an 127.0.0.1:3000 weiter.
+#
+# Einrichten (einmalig, als root bzw. mit sudo):
+#   1. Benutzer ohne Anmelde-Shell anlegen:   useradd --system --home /opt/bewerbungsmanager --shell /usr/sbin/nologin bewerbung
+#   2. Programm nach /opt/bewerbungsmanager:  git clone ... /opt/bewerbungsmanager   (oder Dateien kopieren)
+#      Datenordner anlegen (müssen vorhanden sein, sonst darf der Dienst dort nicht schreiben):
+#                                             cd /opt/bewerbungsmanager && mkdir -p documents data && touch error.log
+#      Besitzer setzen:                       chown -R bewerbung:bewerbung /opt/bewerbungsmanager
+#   3. Node.js 22 installieren (z.B. über NodeSource) und prüfen:  node -v
+#   4. Einstellungen:  cp dok/bewerbungsmanager.env.example /etc/bewerbungsmanager.env
+#                      nano /etc/bewerbungsmanager.env      (APP_URL, SMTP_* eintragen)
+#                      chmod 600 /etc/bewerbungsmanager.env (enthält das Mail-Kennwort)
+#   5. Diese Datei:    cp dok/bewerbungsmanager.service /etc/systemd/system/
+#                      systemctl daemon-reload
+#                      systemctl enable --now bewerbungsmanager
+#
+# Bedienung:
+#   systemctl status bewerbungsmanager        Läuft er?
+#   systemctl restart bewerbungsmanager       Neu starten (z.B. nach git pull)
+#   journalctl -u bewerbungsmanager -f        Ausgabe live ansehen (Strg+C beendet)
+#   journalctl -u bewerbungsmanager --since today
+#
+# Aktualisieren:
+#   cd /opt/bewerbungsmanager && sudo -u bewerbung git pull && sudo systemctl restart bewerbungsmanager
+
+[Unit]
+Description=Bewerbungsmanager (Node.js)
+After=network-online.target
+Wants=network-online.target
+# Nicht endlos neu starten, wenn er sofort wieder abstürzt (z.B. Fehler in der Konfiguration)
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=bewerbung
+Group=bewerbung
+WorkingDirectory=/opt/bewerbungsmanager
+EnvironmentFile=/etc/bewerbungsmanager.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+
+# Absicherung: Programm darf nur in seine Datenordner schreiben
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# "-" vorn: fehlt ein Pfad, startet der Dienst trotzdem (Schreiben dorthin geht dann aber nicht)
+ReadWritePaths=-/opt/bewerbungsmanager/documents -/opt/bewerbungsmanager/data -/opt/bewerbungsmanager/error.log
+# Nur nötig, wenn der Server-Chrome (LinkedIn, nur Admin) genutzt wird:
+# ReadWritePaths=-/opt/bewerbungsmanager/.chrome-profile
+
+[Install]
+WantedBy=multi-user.target
