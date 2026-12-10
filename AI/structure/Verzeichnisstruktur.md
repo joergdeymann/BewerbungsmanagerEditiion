@@ -2,7 +2,7 @@
 
 ## 1. Projekt-Übersicht (Hauptverzeichnis)
 - **Wurzelverzeichnis:** Enthält Core-Konfigurationen (`package.json`, `server.js`, `index.html`), die Projekt-README (`README.md`, `README.html`), die KI-Kontextdatei `CLAUDE.md` sowie Automatisierungs-Skripte (`push.psl`).
-- **Serverseitig:** `server/` enthält die Node-Module des `server.js` (`StaticFileHandler.js`, `DocumentHandler.js`, `ProxyHandler.js`, `MimeTypes.js`, `Logger.js`). Seiten mit Anmeldung (LinkedIn) lädt der Server in einem echten Chrome: `BrowserHandler.js` (Route `/api/browser-fetch`), `BrowserSession.js` (startet Chrome mit Fernsteuerung und Profil `.chrome-profile`, lädt die Seite, schließt den Tab), `CdpClient.js` (DevTools-Protokoll). Absicherung für den Server-Betrieb: `SecurityConstants.js` (Grenzen, gesperrte Adressbereiche, öffentliche Pfade), `AddressGuard.js` (nur öffentliche Zieladressen), `SafeFetch.js` (abgesicherter Abruf für `/api/fetch-url`), `RateLimiter.js` (Anfragen je Nutzer), `AccessControl.js` (Admin = direkt über localhost, IP des Nutzers hinter Apache/nginx), `UserSession.js` (Benutzer ohne Anmeldung: Kennung als Cookie `bm_user`), `UserStore.js` (Dateien je Benutzer in `documents/<Benutzer-Id>/`, Löschen nach 30 Tagen ohne Nutzung). Uploads liegen in `documents/` (nicht im Git); Vorlage für Apache davor: `dok/apache-bewerbungsmanager.conf`.
+- **Serverseitig:** `server/` enthält die Node-Module des `server.js` (`StaticFileHandler.js`, `DocumentHandler.js`, `ProxyHandler.js`, `MimeTypes.js`, `Logger.js`). Seiten mit Anmeldung (LinkedIn) lädt der Server in einem echten Chrome: `BrowserHandler.js` (Route `/api/browser-fetch`), `BrowserSession.js` (startet Chrome mit Fernsteuerung und Profil `.chrome-profile`, lädt die Seite, schließt den Tab), `CdpClient.js` (DevTools-Protokoll). Absicherung für den Server-Betrieb: `SecurityConstants.js` (Grenzen, gesperrte Adressbereiche, öffentliche Pfade), `AddressGuard.js` (nur öffentliche Zieladressen), `SafeFetch.js` (abgesicherter Abruf für `/api/fetch-url`), `RateLimiter.js` (Anfragen je Nutzer), `AccessControl.js` (Admin = direkt über localhost, IP des Nutzers hinter Apache/nginx), `UserSession.js` (Benutzer ohne Anmeldung: Kennung als Cookie `bm_user`), `UserStore.js` (Dateien je Benutzer in `documents/<Benutzer-Id>/`, Löschen nach 30 Tagen ohne Nutzung). Uploads liegen in `documents/` (nicht im Git); Vorlagen für einen Webserver davor: `dok/nginx-bewerbungsmanager.conf` (eigener PC ohne HTTPS und Server mit HTTPS), `dok/apache-bewerbungsmanager.conf`.
 - **Geteilte Konstanten:** `shared/FileConstants.js` und `shared/BrowserConstants.js` (Route, erlaubte Hosts, Wartezeiten, Beschriftungen für Cookie-Zustimmung und "mehr") werden von Server und Client genutzt.
 - **Testdaten & Tests:** `testdata/` (siehe unten).
 - **Wichtige Alt-Dateien:** Bereinigte oder veraltete Skripte im Root nicht für neue Workflows nutzen (`old-server.js`, `js.zip`).
@@ -39,7 +39,8 @@ AI/
     ├── content/          # Inhalte & Sektionen (badges, benefits, cards, communication,
     │                     #   contact-list, content-frame, dynamic-fields, history-entries,
     │                     #   image-gallery, import-history, important-badges, list-row,
-    │                     #   page-frame, section-header, sources, subsections, work-days, import-status)
+    │                     #   page-frame, section-header, sources, subsections, work-days, import-status,
+    │                     #   documents, data)
     ├── layout/           # Grundgerüst (body, footer, header)
     └── pages/            # Seiten-Styles (editor, overview, skills)
 ```
@@ -53,26 +54,29 @@ AI/
     │   ├── extractors/   # Benefit-, Branch-, Company-, Contact-, Email-, Industry-, Job-, Location-,
     │   │                 #   Money-, Phone-, PostBox-, Qualification-, Street-, TaskExtractor, WorkLocationResolver, WorkModelExtractor
     │   └── parser/       # LineParser, ParseText, RequirementSplitter, SectionParser, SectionPart, TextCleaner
-    ├── api/              # Netzwerk-Schnittstellen (UrlImporter.js)
+    ├── api/              # Netzwerk-Schnittstellen (UrlImporter.js, DocumentApi.js: Upload/Download eigener Dateien)
     ├── constants/        # Systemweite Konstanten (Address, Benefit, Branch, Company, Contact, Industry, Job,
     │                     #   Import, Location, Parser, PostBox, Skill, SkillAlias, Web, WorkModel)
     ├── controllers/      # Ablaufsteuerung: Repository-Zugriff, Verarbeitung, Speichern
     │   ├── CommunicationController.js
+    │   ├── data/         # DataController.js (Sichern, Wiederherstellen)
     │   ├── detail/       # Communication-, Contact-, Documents-, NotesSectionController.js
     │   ├── edit/         # EditController.js, AnalysisController.js (Model-Befuellung)
     │   ├── overview/     # OverviewListController.js
     │   └── skills/       # SkillsController.js
-    ├── core/             # App-Steuerung (Router.js, NavigationState.js)
+    ├── core/             # App-Steuerung (Router.js, NavigationState.js, PageLeave.js: Speichern vor dem Verlassen der Seite)
     ├── events/           # Reines EventListener-Binding, ruft die zugehörigen Controller
+    │   ├── data/         # DataEvent.js
     │   ├── detail/       # Communication-, Contact-, DetailNavigation-, Documents-, Notes-, SourcesSectionEvent
     │   ├── edit/         # EditNavigationEvent.js
     │   ├── overview/     # OverviewEvent.js, OverviewFilterEvent.js, OverviewListEvent.js
     │   └── skills/       # SkillsEvent.js
     ├── store/             # Caching und IndexedDB-Wrapper (AppDB, AppCache, LocalDB, SkillDB, SkillCache)
-    ├── io/               # Seitenimport: ImportJobPage.js (Anzeigenbereich, Rohzeilen, Links), ImportInbox.js (Übergabe Bookmarklet -> Import-Reiter), CompanySubpages.js (Links zu Kontakt, Team, Karriere, Impressum auf der Firmenseite), ImageCollector.js (Bilder einer Seite), ContactImageMatcher.js (Bilder den Ansprechpartnern zuordnen), BookmarkletBuilder.js (Lesezeichen-Link)
+    ├── io/               # Seitenimport: ImportJobPage.js (Anzeigenbereich, Rohzeilen, Links), ImportInbox.js (Übergabe Bookmarklet -> Import-Reiter), CompanySubpages.js (Links zu Kontakt, Team, Karriere, Impressum auf der Firmenseite), ImageCollector.js (Bilder einer Seite), ContactImageMatcher.js (Bilder den Ansprechpartnern zuordnen), BookmarkletBuilder.js (Lesezeichen-Link), BackupFile.js (Format der Datensicherung)
     ├── models/           # Datenmodelle (Application-, App-, Branch-, Company-, Contact-, Skill-, Wage-, WorkModel, WorkDayModel …)
     ├── templates/        # HTML-Strukturen der Views
     │   ├── EditorView.html
+    │   ├── data/         # DataTemplate.js
     │   ├── detail/       # Application-, Benefits-, Communication-, Company-, Contact-, Job-,
     │   │                 #   Requirements-, Sources-, DetailBase/Header/NavigationTemplate
     │   ├── edit/         # Benefits-, Company-, Contact-, Import-, Job-, Requirements-EditTemplate,
@@ -88,6 +92,7 @@ AI/
     │   └── work/         # reserviert (nur README.md)
     ├── utils/            # Hilfsfunktionen (FormatUtils, GlobalUtils, HtmlUtils, TextBlockFormatter, TextMerge)
     └── views/            # Orchestrierung: Template rendern, Events verdrahten
+        ├── data/         # DataView.js (Seite "Daten", Route #/data)
         ├── detail/       # DetailView.js
         ├── edit/         # EditView.js + BaseEditTab und die *EditTab.js (Benefits, Company,
         │                 #   Contact, Import, Job, Requirements)

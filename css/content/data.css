@@ -1,0 +1,36 @@
+/* ---------- Seite "Daten" (Sichern, Wiederherstellen) ---------- */
+
+.data-page .field > div {
+   margin-top: 8px;
+}
+
+.data-option {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   margin: 8px 0 0;
+   font-weight: normal;
+   cursor: pointer;
+}
+
+.data-option input {
+   width: auto;
+}
+
+.data-status p {
+   margin: 0;
+   padding: 8px 12px;
+   border-radius: var(--radius-sm);
+}
+
+.data-status--info {
+   background-color: var(--primary-light);
+}
+
+.data-status--ok {
+   background-color: #e8f5e9;
+}
+
+.data-status--error {
+   background-color: #fdecea;
+}

@@ -6,6 +6,7 @@ import { OverviewView } from "./views/overview/OverviewView.js";
 import { DetailView } from "./views/detail/DetailView.js";
 import { EditView } from "./views/edit/EditView.js";
 import { SkillsView } from "./views/skills/SkillsView.js";
+import { DataView } from "./views/data/DataView.js";
 import { ImportInbox } from "./io/ImportInbox.js";
 import { ImportConstants } from "./constants/ImportConstants.js";
 
@@ -36,7 +37,8 @@ const router = new Router(root, {
     "/new": () => new EditView(appcache, null),
     "/edit/:id": (params) => new EditView(appcache, params.id),
     "/detail/:id": (params) => new DetailView(appcache, params.id, skillCache),
-    "/skills": () => new SkillsView(skillCache)
+    "/skills": () => new SkillsView(skillCache),
+    "/data": () => new DataView(appcache, skillCache)
 });
 
 document.addEventListener("click", event => {

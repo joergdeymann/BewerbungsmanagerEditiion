@@ -15,6 +15,7 @@
     "test:notes": "node testdata/run-notes-test.mjs",
     "test:communication": "node testdata/run-communication-test.mjs",
     "test:security": "node testdata/run-security-test.mjs",
+    "test:backup": "node testdata/run-backup-test.mjs",
     "browser:check": "node server/BrowserCheck.js"
   },
   "devDependencies": {

@@ -1,6 +1,7 @@
 import { UploadFileModel } from "../../models/UploadFileModel.js";
 import { VerifyPrompt } from "../../views/windows/VerifyPrompt.js";
 import { InfoPrompt } from "../../views/windows/InfoPrompt.js";
+import { DocumentApi } from "../../api/DocumentApi.js";
 import { FileConstants } from "../../../shared/FileConstants.js";
 
 export class DocumentsSectionController {
@@ -120,26 +121,7 @@ export class DocumentsSectionController {
         }        
  
         try {
-            const response = await fetch("/api/upload", {
-                method: "POST",
-                headers: {
-                    "X-Original-Filename": encodeURIComponent(file.name)
-                },
-                body: file
-            });
-
-            if (!response.ok) {
-                let message = "Upload fehlgeschlagen.";
-                try {
-                    const body = await response.json();
-                    if (body?.error) message = body.error;
-                } catch {
-                    // keine JSON-Antwort, Standardmeldung verwenden
-                }
-                throw new Error(message);
-            }
-
-            return await response.json();
+            return await DocumentApi.upload(file, file.name);
         } catch (error) {
             const infoPrompt = new InfoPrompt();
             await infoPrompt.show(

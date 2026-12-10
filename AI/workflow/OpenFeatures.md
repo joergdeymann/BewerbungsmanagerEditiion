@@ -56,7 +56,8 @@ weiter (Reverse Proxy). Am PC kann der vorhandene Apache genutzt werden (Module 
 
 **Umsetzung:**
 - Erledigt (2026-12-10): Port und Adresse über Umgebungsvariablen (`PORT`, `HOST`, Standard 3000 und
-  `127.0.0.1`), Vorlage `dok/apache-bewerbungsmanager.conf`.
+  `127.0.0.1`), Vorlagen `dok/nginx-bewerbungsmanager.conf` (verwendet; PC und netcup) und
+  `dok/apache-bewerbungsmanager.conf`.
 - Upload-Größe im Webserver passend zu `FileConstants.MAX_UPLOAD_SIZE` einstellen.
 - Node als Dienst starten (systemd), Neustart bei Absturz, Log über journald.
 - Der Webserver muss `X-Forwarded-For` setzen (Apache macht das von selbst, bei nginx

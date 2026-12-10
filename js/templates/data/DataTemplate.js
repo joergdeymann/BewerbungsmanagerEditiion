@@ -1,0 +1,67 @@
+import { HtmlUtils } from "../../utils/HtmlUtils.js";
+
+/**
+ * Seite "Daten": Sichern und Wiederherstellen aller Daten dieses Browsers.
+ */
+export class DataTemplate {
+
+    /**
+     * @param {{applications: number, files: number}} stats Anzahl Bewerbungen und hochgeladener Dateien.
+     * @returns {string} HTML der Seite.
+     */
+    render(stats) {
+        return `
+            <section class="subsection-display content-frame data-page">
+                <section class="section-header">
+                    <div>
+                        <span class="section-icon">💾</span>
+                        <div>
+                            <h2>Daten sichern und wiederherstellen</h2>
+                            <p>Deine Bewerbungen liegen nur in diesem Browser unter dieser Adresse</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="section-body">
+                    <div class="field">
+                        <label>Sichern</label>
+                        <p>
+                            ${stats.applications} Bewerbung${stats.applications === 1 ? "" : "en"}
+                            und ${stats.files} hochgeladene Datei${stats.files === 1 ? "" : "en"}
+                            als Datei auf deinen Rechner herunterladen.
+                        </p>
+                        <label class="data-option">
+                            <input type="checkbox" id="backupIncludeFiles" checked>
+                            Hochgeladene Dateien (Lebenslauf, Anschreiben) mitsichern
+                        </label>
+                        <div><button type="button" class="primary" id="createBackup">Sicherung herunterladen</button></div>
+                    </div>
+
+                    <div class="field">
+                        <label>Wiederherstellen</label>
+                        <p class="muted">
+                            Eine Sicherung einlesen, z. B. von einer anderen Adresse oder einem anderen Rechner.
+                            Bewerbungen aus der Sicherung, die es hier schon gibt, werden ersetzt; alle übrigen
+                            bleiben erhalten. Mitgesicherte Dateien werden neu hochgeladen.
+                        </p>
+                        <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
+                        <div><button type="button" class="secondary" id="chooseRestore">Sicherung auswählen ...</button></div>
+                    </div>
+
+                    <div class="field">
+                        <div id="dataStatus" class="data-status" role="status" aria-live="polite"></div>
+                    </div>
+                </section>
+            </section>
+        `;
+    }
+
+    /**
+     * @param {string} text Meldung.
+     * @param {"info"|"ok"|"error"} [type] Art der Meldung.
+     * @returns {string} HTML der Meldung.
+     */
+    status(text, type = "info") {
+        return `<p class="data-status--${type}">${HtmlUtils.escape(text).replace(/\n/g, "<br>")}</p>`;
+    }
+}
