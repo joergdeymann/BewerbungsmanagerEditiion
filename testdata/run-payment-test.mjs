@@ -7,6 +7,11 @@ import { PaymentModule } from "../payment/server/PaymentModule.js";
 import { StripeProvider } from "../payment/server/providers/StripeProvider.js";
 import { AccountHandler } from "../server/account/AccountHandler.js";
 import { UserStore } from "../server/UserStore.js";
+import { Mailer } from "../server/account/Mailer.js";
+import { LegalHandler } from "../server/LegalHandler.js";
+import { EInvoiceXml } from "../payment/server/EInvoiceXml.js";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 // Prüft den Bezahlbaustein (payment/) mit nachgemachtem PayPal und Stripe: Betrag = Monate x 2 Euro,
 // Betreff/Verwendungszweck mit Programm und Benutzer, Freischaltung genau einmal nach Bestätigung
@@ -63,6 +68,7 @@ async function fakeFetch(url, init = {}) {
 // ---------- Baustein mit nachgemachtem Programm ----------
 const paid = [];
 const events = [];
+const eventDetails = [];
 const customers = { "kunde-1": { id: "kunde-1", name: "joerg@example.de", email: "joerg@example.de" }, "kunde-2": { id: "kunde-2", name: "anna@example.de", email: "anna@example.de" } };
 const makeModule = (overrides = {}) => new PaymentModule({
     dataDir: tempDir,
@@ -74,9 +80,16 @@ const makeModule = (overrides = {}) => new PaymentModule({
     bank: { holder: "Jörg Muster", iban: "DE89 3704 0044 0532 0130 00", bic: "COBADEFFXXX", bankName: "Testbank" },
     getCustomer: async req => customers[req.headers["x-test-customer"]] ?? null,
     isAdmin: req => req.headers["x-test-admin"] === "1",
+    clientIp: req => req.headers["x-test-ip"] ?? "127.0.0.1",
     baseUrl: () => "https://app.test",
-    onPaid: async info => { paid.push(info); },
-    onEvent: async (type, payment) => { events.push({ type, id: payment.id }); },
+    onPaid: async info => { paid.push(info); return { periodStart: "2026-12-10T10:00:00.000Z", periodEnd: "2027-03-10T10:00:00.000Z" }; },
+    onEvent: async (type, payment, details) => { events.push({ type, id: payment?.id ?? null }); eventDetails.push({ type, details, payment }); },
+    invoice: {
+        invoiceDir: path.join(tempDir, "invoices"),
+        seller: () => ({ name: "Jörg Muster", street: "Musterweg 1", city: "12345 Musterstadt", email: "kontakt@example.de", phone: "+49 123 456789", taxId: "12/345/67890" }),
+        vatRate: () => 19,
+        bank: () => ({ holder: "Jörg Muster", iban: "DE89 3704 0044 0532 0130 00" })
+    },
     fetch: fakeFetch,
     ...overrides
 });
@@ -86,13 +99,22 @@ const server = http.createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/api/payment`;
-const call = async (pathName, { body, customer = "kunde-1", admin = false, method, headers = {} } = {}) => {
+const call = async (pathName, { body, customer = "kunde-1", admin = false, method, headers = {}, ip } = {}) => {
+    // Bestellung: AGB und sofortiger Beginn bestätigt, außer der Test lässt es weg (noConsent)
+    if (pathName === "/start" && body && typeof body === "object") {
+        const { noConsent, ...rest } = body;
+        body = noConsent ? rest : { acceptTerms: true, earlyStart: true, ...rest };
+    }
+    if (ip) headers = { ...headers, "x-test-ip": ip };
     const response = await fetch(base + pathName, {
         method: method ?? (body !== undefined ? "POST" : "GET"),
         redirect: "manual",
         headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(customer ? { "x-test-customer": customer } : {}), ...(admin ? { "x-test-admin": "1" } : {}), ...headers },
         body: body !== undefined ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined
     });
+    const type = response.headers.get("content-type") ?? "";
+    if (type.includes("application/pdf")) return { status: response.status, pdf: Buffer.from(await response.arrayBuffer()), type };
+    if (type.includes("application/xml")) return { status: response.status, xml: await response.text(), type, disposition: response.headers.get("content-disposition") };
     return { status: response.status, location: response.headers.get("location"), body: await response.json().catch(() => null) };
 };
 
@@ -178,21 +200,125 @@ const paidBeforeRace = paid.length;
 await Promise.all([call(`/return/paypal?pid=${race.body.id}&token=${raceOrder}`), call("/webhook/paypal", { body: raceEvent, customer: null }), call(`/return/paypal?pid=${race.body.id}&token=${raceOrder}`)]);
 const raceCount = paid.length - paidBeforeRace;
 
+// Rechnungen
+const minePaid = (await call("/mine")).body.payments.filter(payment => payment.status === "paid");
+const invoiceNumbers = minePaid.map(payment => payment.invoiceNumber).filter(Boolean).sort();
+const ownInvoice = await call(`/invoice?id=${pp.body.id}`);
+const foreignInvoice = await call(`/invoice?id=${pp.body.id}`, { customer: "kunde-2" });
+const adminInvoice = await call(`/admin/invoice?id=${pp.body.id}`, { admin: true });
+const notAdminInvoice = await call(`/admin/invoice?id=${pp.body.id}`, { customer: "kunde-2" });
+const paidEvents = eventDetails.filter(event => event.type === "paid");
+const invoiceFiles = (await fs.readdir(path.join(tempDir, "invoices", String(new Date().getFullYear())))).sort();
+const pdfText = ownInvoice.pdf?.toString("latin1") ?? "";
+const paidAtInvoices = paid.length;
+
+// Bestellen: Zustimmungen, Rechnungsadresse (Pflicht über 250 €)
+const noTerms = await call("/start", { body: { months: 1, method: "paypal", earlyStart: true, noConsent: true } });
+const noEarly = await call("/start", { body: { months: 1, method: "paypal", acceptTerms: true, noConsent: true } });
+const configNew = (await call("/config")).body;
+const bigModule = makeModule({ maxMonths: 200 });
+const bigServer = http.createServer(async (req, res) => { if (!(await bigModule.handle(req, res, new URL(req.url, "http://x").pathname))) { res.writeHead(404); res.end(); } });
+await new Promise(resolve => bigServer.listen(0, "127.0.0.1", resolve));
+const bigCall = (body) => fetch(`http://127.0.0.1:${bigServer.address().port}/api/payment/start`, { method: "POST", headers: { "content-type": "application/json", "x-test-customer": "kunde-1" }, body: JSON.stringify({ acceptTerms: true, earlyStart: true, ...body }) }).then(async response => ({ status: response.status, body: await response.json() }));
+const big125 = await bigCall({ months: 125, method: "bank" });          // 250,00 € -> ohne Anschrift erlaubt
+const big126 = await bigCall({ months: 126, method: "bank" });          // 252,00 € -> Anschrift Pflicht
+const big126Address = await bigCall({ months: 126, method: "bank", billing: { name: "Erika Muster", street: "Weg 2", zip: "54321", city: "Ort" } });
+bigServer.close();
+const badZip = await call("/start", { body: { months: 1, method: "bank", billing: { name: "A", zip: "1234x", city: "Ort" } } });
+const badCountry = await call("/start", { body: { months: 1, method: "bank", billing: { name: "A", country: "Deutschland" } } });
+const tooLong = await call("/start", { body: { months: 1, method: "bank", billing: { name: "x".repeat(81) } } });
+
+// Mit Rechnungsadresse per Überweisung -> XRechnung; ohne Adresse (PayPal oben) -> EN 16931
+const withAddress = await call("/start", { body: { months: 2, method: "bank", billing: { name: "Erika Mustermann", company: "Muster & Söhne <GmbH>", street: "Musterweg 7", zip: "54321", city: "Beispielstadt", vatId: "DE123456789" } } });
+await call("/admin/confirm", { body: { id: withAddress.body.id }, admin: true });
+const mineAfterAddress = await call("/mine");
+const addrPayment = mineAfterAddress.body.payments.find(payment => payment.id === withAddress.body.id);
+const addrXml = await call(`/invoice?id=${withAddress.body.id}&format=xml`);
+const addrPdf = await call(`/invoice?id=${withAddress.body.id}`);
+const ppXml = await call(`/invoice?id=${pp.body.id}&format=xml`);
+const foreignXml = await call(`/invoice?id=${pp.body.id}&format=xml`, { customer: "kunde-2" });
+const adminXml = await call(`/admin/invoice?id=${pp.body.id}&format=xml`, { admin: true });
+const addrEvent = eventDetails.filter(event => event.type === "paid").at(-1);
+const xmlFiles = (await fs.readdir(path.join(tempDir, "invoices", String(new Date().getFullYear())))).filter(name => name.endsWith(".xml"));
+const previewXml = module.invoicePreview("xml").toString("utf-8");
+const checkAll = module.eInvoiceCheck();
+const checkMissing = makeModule({ invoice: { invoiceDir: path.join(tempDir, "inv2"), seller: () => ({ name: "X", city: "Ort", email: "a@b.de" }), vatRate: () => 0 } }).eInvoiceCheck();
+
+// Zahlen in der E-Rechnung prüfen (Regeln aus EN 16931: Summen, Steuer, offener Betrag)
+const pick = (xml, tag) => [...xml.matchAll(new RegExp(`<cbc:${tag}[^>]*>([^<]*)</cbc:${tag}>`, "g"))].map(match => match[1]);
+const xmlRules = xml => {
+    const num = tag => Number(pick(xml, tag)[0]);
+    const taxAmounts = pick(xml, "TaxAmount").map(Number);
+    return num("TaxInclusiveAmount") === Math.round((num("TaxExclusiveAmount") + taxAmounts[0]) * 100) / 100
+        && num("PayableAmount") === Math.round((num("TaxInclusiveAmount") - num("PrepaidAmount")) * 100) / 100
+        && num("LineExtensionAmount") === num("TaxExclusiveAmount")
+        && Math.abs(taxAmounts[0] - Math.round(num("TaxableAmount") * Number(pick(xml, "Percent")[0])) / 100) <= 0.01
+        && pick(xml, "IssueDate")[0]?.match(/^\d{4}-\d{2}-\d{2}$/) !== null
+        && pick(xml, "BuyerReference")[0]?.startsWith("BM-")
+        && xml.includes("<cac:PaymentMeans>");
+};
+// Schema-Prüfung (UBL 2.1), wenn die XSD vorhanden ist: BM_UBL_XSD=/pfad/UBL-Invoice-2.1.xsd
+let xsdResult = "übersprungen";
+if (process.env.BM_UBL_XSD) {
+    const files = [["adresse.xml", addrXml.xml], ["paypal.xml", ppXml.xml], ["muster.xml", previewXml]];
+    try {
+        for (const [name, xml] of files) await fs.writeFile(path.join(tempDir, name), xml);
+        execFileSync("xmllint", ["--noout", "--schema", process.env.BM_UBL_XSD, ...files.map(([name]) => path.join(tempDir, name))], { stdio: "pipe" });
+        xsdResult = "gültig";
+    } catch (error) {
+        xsdResult = `ungültig: ${error.stderr?.toString() ?? error.message}`;
+    }
+}
+
+// Widerruf (§ 356a BGB): ohne Anmeldung, zuordnen, Eingangsbestätigung über onEvent, begrenzt
+const wNoName = await call("/withdraw", { body: { name: "", contract: "BM-X", email: "a@b.de" }, customer: null });
+const wNoMail = await call("/withdraw", { body: { name: "A", contract: "BM-X", email: "kein" }, customer: null });
+const ppReference = minePaid.find(payment => payment.id === pp.body.id)?.reference;
+const wOk = await call("/withdraw", { body: { name: "Jörg Muster", contract: `Bestellung ${ppReference.toLowerCase()} vom Dezember`, email: "JOERG@example.de", reason: "soll ignoriert werden" }, customer: null, ip: "10.0.0.1" });
+const wForeign = await call("/withdraw", { body: { name: "Fremd", contract: ppReference, email: "fremd@example.de" }, customer: null, ip: "10.0.0.2" });
+const wEvent = eventDetails.filter(event => event.type === "withdrawal");
+const mineWithdrawn = (await call("/mine")).body.payments.find(payment => payment.id === pp.body.id);
+const wListNotAdmin = await call("/admin/withdrawals");
+const wList = await call("/admin/withdrawals", { admin: true });
+const wDone = await call("/admin/withdrawal-done", { body: { id: wOk.body?.withdrawal ? wList.body.withdrawals.find(item => item.name === "Jörg Muster").id : "" }, admin: true });
+const wListAfter = await call("/admin/withdrawals", { admin: true });
+const limited = [];
+for (let index = 0; index < 6; index++) limited.push((await call("/withdraw", { body: { name: "Spam", contract: "x", email: "s@example.de" }, customer: null, ip: "10.9.9.9" })).status);
+const crossWithdraw = await call("/withdraw", { body: { name: "A", contract: "x", email: "a@b.de" }, customer: null, headers: { "sec-fetch-site": "cross-site" }, ip: "10.0.0.3" });
+
 server.close();
+
+// Mail mit Anhang
+const attachmentMail = new Mailer({ host: "", from: "Bewerbungsmanager <app@example.de>" }).build({ to: "a@b.de", subject: "Rechnung", text: "Hallo", attachments: [{ filename: "RE-2026-00001.pdf", content: Buffer.from("%PDF-1.4 TEST"), contentType: "application/pdf" }] });
 
 // ---------- Laufzeit im Konto verlängern ----------
 let clock = Date.parse("2027-01-31T10:00:00Z");
 const mails = [];
 const handler = new AccountHandler({ dataDir: path.join(tempDir, "data"), userStore: new UserStore(tempDir), now: () => clock, mailer: { send: async mail => { mails.push(mail); return { sent: true }; } } });
 const account = await handler.accounts.create("kunde@example.de");
-await handler.extendPaid({ customerId: account.id, months: 1, amountCents: 200, currency: "EUR", reference: "BM-TEST01" });
+const period = await handler.extendPaid({ customerId: account.id, months: 1, amountCents: 200, currency: "EUR", reference: "BM-TEST01" });
 const first = (await handler.accounts.get(account.id)).paidUntil;
 await handler.extendPaid({ customerId: account.id, months: 3, amountCents: 600, currency: "EUR", reference: "BM-TEST02" });
 const second = (await handler.accounts.get(account.id)).paidUntil;
 await handler.accounts.update(account.id, data => { data.paidUntil = "2026-12-01T00:00:00.000Z"; data.paymentNotice = { paidUntil: data.paidUntil, sent: 1 }; });
 await handler.extendPaid({ customerId: account.id, months: 2, amountCents: 400, currency: "EUR", reference: "BM-TEST03" });
 const fromNow = await handler.accounts.get(account.id);
-await handler.paymentEvent("bank-pending", { customerEmail: "kunde@example.de", currency: "EUR", amountCents: 600, months: 3 }, { bank: { holder: "Jörg Muster", iban: "DE89 3704", bic: "", purpose: "Bewerbungsmanager kunde@example.de BM-ABC" } });
+const envBefore = { INVOICE_COPY_EMAIL: process.env.INVOICE_COPY_EMAIL, APP_URL: process.env.APP_URL, LEGAL_EMAIL: process.env.LEGAL_EMAIL };
+process.env.INVOICE_COPY_EMAIL = "buchhaltung@example.de";
+process.env.APP_URL = "https://bewerbung.example.de";
+const repoDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+handler.legal = new LegalHandler(repoDir, { LEGAL_NAME: "Jörg Muster", LEGAL_STREET: "Weg 1", LEGAL_CITY: "12345 Ort", LEGAL_EMAIL: "kontakt@example.de", APP_URL: "https://bewerbung.example.de", INVOICE_VAT_RATE: "19" });
+await handler.paymentEvent("paid", { customerEmail: "kunde@example.de", currency: "EUR", amountCents: 600, months: 3, reference: "BM-TEST04", method: "paypal", createdAt: "2027-01-31T09:00:00Z", consent: { terms: true, earlyStart: true, at: "2027-01-31T09:00:00Z" } }, { invoice: { number: "RE-2027-00001", pdf: Buffer.from("%PDF"), xml: Buffer.from("<Invoice/>"), xrechnung: false, missing: ["PLZ und Ort des Kunden"] }, period: { periodEnd: "2027-05-28T10:00:00.000Z" } });
+const paidMail = mails.find(mail => mail.to === "kunde@example.de" && mail.subject.includes("RE-2027-00001"));
+const copyMail = mails.find(mail => mail.to === "buchhaltung@example.de" && mail.subject.includes("RE-2027-00001"));
+await handler.paymentEvent("bank-pending", { customerEmail: "kunde@example.de", currency: "EUR", amountCents: 600, months: 3, reference: "BM-ABC", method: "bank", createdAt: "2027-01-31T09:00:00Z", consent: { terms: true, earlyStart: true, at: "2027-01-31T09:00:00Z" } }, { bank: { holder: "Jörg Muster", iban: "DE89 3704", bic: "", purpose: "Bewerbungsmanager kunde@example.de BM-ABC" } });
+const bankMail = mails.at(-1);
+await handler.paymentEvent("withdrawal", null, { withdrawal: { name: "Max", contract: "BM-ABC123", email: "max@example.de", createdAt: "2027-02-03T14:05:09.000Z", emailMatches: false } });
+const withdrawalMail = mails.find(mail => mail.to === "max@example.de");
+const withdrawalOwner = mails.find(mail => mail.to === "buchhaltung@example.de" && mail.subject.includes("Widerruf"));
+const agbText = await handler.legal.text("agb");
+const widerrufHtml = await handler.legal.render("widerruf");
+for (const [key, value] of Object.entries(envBefore)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
 await fs.rm(tempDir, { recursive: true, force: true });
 
 const day = iso => iso?.slice(0, 10);
@@ -222,10 +348,43 @@ const checks = [
     ["Gleichzeitig Rückkehr und Webhook: genau eine Freischaltung", raceCount === 1],
     ["Stripe-Formular: verschachtelte Werte richtig kodiert", StripeProvider.form({ a: { 0: { b: "x y" } } }) === "a%5B0%5D%5Bb%5D=x%20y"],
 
-    ["Konto: 1 Monat ab heute (31.01. -> 28.02.), Bestätigungsmail", day(first) === "2027-02-28" && mails[0]?.subject.includes("Zahlung erhalten")],
+    ["Rechnung: je bezahlter Zahlung genau eine, fortlaufend nummeriert ohne Lücke", invoiceNumbers.length === minePaid.length && paidEvents.length === minePaid.length && invoiceFiles.filter(name => name.endsWith(".pdf")).length === paidAtInvoices && /^RE-\d{4}-00001$/.test([...invoiceFiles].sort()[0].replace(".pdf", "")) && invoiceFiles.filter(name => name.endsWith(".pdf")).every((name, index, all) => name === `RE-${new Date().getFullYear()}-${String(index + 1).padStart(5, "0")}.pdf`)],
+    ["Rechnung: Kunde lädt eigene als PDF, fremde nicht; Admin über eigene Route, andere nicht", ownInvoice.status === 200 && pdfText.startsWith("%PDF-1.4") && foreignInvoice.status === 404 && adminInvoice.status === 200 && notAdminInvoice.status === 404],
+    ["Rechnung: Inhalt mit Nummer, Kennung, Brutto 12,00, Netto 10,08, USt 19 % 1,92, Leistungszeitraum", pdfText.includes("Rechnungsnummer") && pdfText.includes("10,08 \x80") && pdfText.includes("1,92 \x80") && pdfText.includes("12,00 \x80") && pdfText.includes("Umsatzsteuer 19 %") && pdfText.includes("10.12.2026 - 10.03.2027") && pdfText.includes(pp.body.payment?.reference ?? "BM-")],
+    ["Rechnung: Ereignis 'paid' liefert PDF und E-Rechnung für die Mail", paidEvents.filter(event => event.details.invoice?.pdf && event.details.invoice?.xml).length === paidAtInvoices],
+    ["Mail: Anhang als multipart/mixed mit PDF", attachmentMail.includes("Content-Type: multipart/mixed") && attachmentMail.includes('filename="RE-2026-00001.pdf"') && attachmentMail.includes(Buffer.from("%PDF-1.4 TEST").toString("base64"))],
+    ["Konto: 1 Monat ab heute (31.01. -> 28.02.), Leistungszeitraum für die Rechnung", day(first) === "2027-02-28" && day(period.periodStart) === "2027-01-31" && day(period.periodEnd) === "2027-02-28"],
     ["Konto: weitere 3 Monate ab Ende der bezahlten Zeit", day(second) === "2027-05-28"],
     ["Konto: abgelaufen -> ab heute, Erinnerungen zurückgesetzt", day(fromNow.paidUntil) === "2027-03-31" && fromNow.paymentNotice === null],
-    ["Konto: Mail mit Bankdaten bei Überweisung", mails.some(mail => mail.subject.includes("Überweisung für 3 Monate") && mail.text.includes("Verwendungszweck: Bewerbungsmanager kunde@example.de BM-ABC"))]
+    ["Konto: Bestätigungsmail mit Rechnung im Anhang und Laufzeit", paidMail?.subject.includes("Rechnung RE-2027-00001") && paidMail.attachments?.[0]?.filename === "RE-2027-00001.pdf" && paidMail.text.includes("bezahlt bis zum 28. Mai 2027")],
+    ["Konto: Mail mit Bankdaten bei Überweisung", mails.some(mail => mail.subject.includes("Überweisung für 3 Monate") && mail.text.includes("Verwendungszweck: Bewerbungsmanager kunde@example.de BM-ABC"))],
+
+    ["Bestellen: ohne AGB oder ohne Zustimmung zum sofortigen Beginn keine Zahlung", noTerms.status === 400 && /AGB/.test(noTerms.body.error) && noEarly.status === 400 && /sofort/.test(noEarly.body.error)],
+    ["Bestellen: Einstellungen nennen Steuersatz, 250-€-Grenze und Links zu AGB/Widerruf", configNew.vatRate === 19 && configNew.addressRequiredAboveCents === 25000 && configNew.links.terms === "#/agb" && configNew.links.withdraw === "#/widerrufen"],
+    ["Bestellen: bis 250 € ohne Anschrift, darüber nur mit vollständiger Rechnungsadresse", big125.status === 200 && big126.status === 400 && /250/.test(big126.body.error) && big126Address.status === 200],
+    ["Rechnungsadresse: PLZ, Land und Länge geprüft", badZip.status === 400 && badCountry.status === 400 && tooLong.status === 400],
+    ["Rechnungsadresse: zuletzt verwendete wird vorgeschlagen", mineAfterAddress.body.billing?.city === "Beispielstadt" && mineAfterAddress.body.billing?.country === "DE"],
+    ["E-Rechnung: zu jeder Rechnung eine XML-Datei, Kunde lädt eigene, fremde nicht, Admin über eigene Route", xmlFiles.length === invoiceFiles.filter(name => name.endsWith(".pdf")).length + 1 && addrPayment?.eInvoice === true && ppXml.status === 200 && ppXml.disposition?.includes(".xml") && foreignXml.status === 404 && adminXml.status === 200],
+    ["E-Rechnung: mit Anschrift XRechnung 3.0, ohne Anschrift EN 16931", addrXml.xml?.includes(`<cbc:CustomizationID>${EInvoiceXml.XRECHNUNG}</cbc:CustomizationID>`) && ppXml.xml?.includes(`<cbc:CustomizationID>${EInvoiceXml.EN16931}</cbc:CustomizationID>`) && addrEvent.details.invoice.xrechnung === true],
+    ["E-Rechnung: Inhalt (Nummer, Käufer mit PLZ/Ort und USt-IdNr., Verkäufer mit Steuernummer und Telefon, SEPA mit IBAN, Leistungszeitraum)", addrXml.xml.includes(`<cbc:ID>${addrPayment.invoiceNumber}</cbc:ID>`) && addrXml.xml.includes("<cbc:PostalZone>54321</cbc:PostalZone>") && addrXml.xml.includes("Muster &amp; Söhne &lt;GmbH&gt;") && addrXml.xml.includes("<cbc:CompanyID>DE123456789</cbc:CompanyID>") && addrXml.xml.includes("<cbc:ID>FC</cbc:ID>") && addrXml.xml.includes("<cbc:Telephone>+49 123 456789</cbc:Telephone>") && addrXml.xml.includes(">58</cbc:PaymentMeansCode>") && addrXml.xml.includes("<cbc:ID>DE89370400440532013000</cbc:ID>") && addrXml.xml.includes("<cbc:StartDate>2026-12-10</cbc:StartDate>")],
+    ["E-Rechnung: Summen stimmen (netto + Steuer = brutto, bezahlt, offen 0), Steuer 19 %", xmlRules(addrXml.xml) && xmlRules(ppXml.xml) && xmlRules(previewXml) && ppXml.xml.includes(">10.08</cbc:TaxableAmount>") && ppXml.xml.includes(">1.92</cbc:TaxAmount>") && ppXml.xml.includes(">0.00</cbc:PayableAmount>") && ppXml.xml.includes(">68</cbc:PaymentMeansCode>")],
+    [`E-Rechnung: Schema UBL 2.1 (${xsdResult})`, xsdResult === "gültig" || xsdResult === "übersprungen"],
+    ["E-Rechnung: Kleinunternehmer -> Steuerkategorie E mit Befreiungsgrund", (() => { const result = EInvoiceXml.build({ number: "RE-1", issued: new Date(), currency: "EUR", seller: { name: "A", taxId: "1" }, buyer: { email: "b@c.de" }, line: { name: "X" }, sums: { net: 600, tax: 0, gross: 600 }, rate: 0, paymentMeans: "paypal", paymentId: "BM-1" }); return result.xml.includes("<cbc:ID>E</cbc:ID>") && result.xml.includes("§ 19 UStG") && result.xml.includes(">0.00</cbc:TaxAmount>") && xmlRules(result.xml.replace("BM-1", "BM-1")) && result.xrechnung === false; })()],
+    ["E-Rechnung: Prüfung nennt fehlende Angaben (Telefon, PLZ, Steuernummer)", checkAll.errors.length === 0 && checkAll.xrechnung.length === 0 && checkMissing.errors.some(text => text.includes("Steuernummer")) && checkMissing.xrechnung.some(text => text.includes("Telefon")) && checkMissing.xrechnung.some(text => text.includes("PLZ und Ort des Verkäufers"))],
+    ["Rechnung (PDF): mit Rechnungsadresse des Kunden", addrPdf.pdf.toString("latin1").includes("Musterweg 7") && addrPdf.pdf.toString("latin1").includes("54321 Beispielstadt")],
+    ["Bestellen: Zustimmungen mit Zeitpunkt an der Zahlung gespeichert", eventDetails.some(event => event.type === "bank-pending" && event.payment?.consent?.terms === true && event.payment?.consent?.earlyStart === true && Boolean(event.payment?.consent?.at))],
+
+    ["Widerruf: Name, Vertrag und gültige E-Mail Pflicht", wNoName.status === 400 && wNoMail.status === 400],
+    ["Widerruf: ohne Anmeldung, Eingang mit Zeitpunkt, Kennung erkannt und Zahlung zugeordnet, kein Grund gespeichert", wOk.status === 200 && Boolean(wOk.body.receivedAt) && wEvent[0]?.details.withdrawal.reference === ppReference && wEvent[0]?.payment?.id === pp.body.id && wEvent[0].details.withdrawal.emailMatches === true && !("reason" in wEvent[0].details.withdrawal)],
+    ["Widerruf: beim Kunden vermerkt; fremde E-Mail nur zur Prüfung für den Admin", mineWithdrawn?.withdrawn === true && wForeign.status === 200 && wEvent[1]?.details.withdrawal.emailMatches === false],
+    ["Widerruf: Liste nur für den Admin, mit Frist; als erledigt markieren", wListNotAdmin.status === 404 && wList.body.withdrawals.length === 2 && wList.body.withdrawals.every(item => item.inTime === true) && wDone.status === 200 && wListAfter.body.withdrawals.some(item => item.done)],
+    ["Widerruf: höchstens 5 je IP und Stunde, nur von der eigenen Seite", limited.slice(0, 5).every(status => status === 200) && limited[5] === 429 && crossWithdraw.status === 403],
+
+    ["Mail: Zahlung mit Rechnung (PDF + XML), Bestellbestätigung mit Zustimmungen, AGB und Widerrufsbelehrung im Anhang", paidMail?.attachments.map(item => item.filename).join(",") === "RE-2027-00001.pdf,RE-2027-00001.xml,AGB.txt,Widerrufsbelehrung.txt" && paidMail.text.includes("Bestellbestätigung") && paidMail.text.includes("vor Ablauf der Widerrufsfrist") && paidMail.text.includes("https://bewerbung.example.de/#/widerrufen") && paidMail.text.includes("inkl. 19 % Umsatzsteuer")],
+    ["Mail: Kopie der Rechnung (PDF + XML) an den Betreiber mit Hinweis auf fehlende XRechnung-Angaben", copyMail?.attachments.length === 2 && copyMail.text.includes("PLZ und Ort des Kunden")],
+    ["Mail: Überweisung ist zugleich Bestellbestätigung mit AGB im Anhang", bankMail.subject.startsWith("Bestellung und Überweisung") && bankMail.text.includes("Bestellbestätigung") && bankMail.attachments.some(item => item.filename === "AGB.txt")],
+    ["Mail: Eingangsbestätigung des Widerrufs mit Inhalt, Datum und Uhrzeit; Hinweis an den Betreiber", withdrawalMail?.text.includes("3. Februar 2027 um 15:05:09") && withdrawalMail.text.includes("BM-ABC123") && withdrawalMail.text.includes("Max") && !/wirksam/i.test(withdrawalMail.text) && withdrawalOwner?.text.includes("Keine Zahlung automatisch zugeordnet")],
+    ["Rechtstexte: AGB und Widerrufsbelehrung mit Angaben, Preis, Online-Widerruf; als Text ohne HTML", agbText.includes("2,00 € je Monat") && agbText.includes("19 %") && !agbText.includes("<") && !agbText.includes("{{") && widerrufHtml.includes("vierzehn Tagen") && widerrufHtml.includes("Widerruf") && widerrufHtml.includes("https://bewerbung.example.de/#/widerrufen") && widerrufHtml.includes("Muster-Widerrufsformular") && !widerrufHtml.includes("MUSTER - MUSS")]
 ];
 
 let failed = 0;

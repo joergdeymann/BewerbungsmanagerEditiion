@@ -153,8 +153,22 @@ AppModel
 - `data/payments.json` – Bezahlbaustein: `{ <Zahlungs-Id>: { id, reference (BM-XXXXXX), customerId (Konto-Id),
   customerName, customerEmail, months, amountCents, currency, method (paypal|card|bank), provider
   (paypal|stripe|bank), purpose, description, status (created|redirected|pending|paid|cancelled|rejected),
-  createdAt, paidAt, providerRef (PayPal-Order-Id / Stripe-Session-Id), message, details } }`
+  createdAt, paidAt, providerRef (PayPal-Order-Id / Stripe-Session-Id), message, details,
+  invoice: { number, path (Jahr/Nummer.pdf), net, tax, rate } } }`
+- `data/settings.json` – im Adminbereich gepflegte Einstellungen `{ values: { <Umgebungsvariable>: Wert },
+  checklist: { <Schritt-Id>: Zeitpunkt } }` (Rechte 600; Werte haben Vorrang vor /etc/bewerbungsmanager.env)
+- `invoices/counter.json` – letzte Rechnungsnummer je Jahr `{ "2026": 12 }`; `invoices/<Jahr>/RE-<Jahr>-00001.pdf`
 - Dateien des Kontos: `documents/<documentsId>/` (mit Kennzeichen `.account`, wird nicht nach 30 Tagen gelöscht)
 
 Im Browser: Jeder gespeicherte Datensatz bekommt `updatedAt` (AppDB.save, SkillDB.save); gelöschte Ids
 stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
+
+## Bestellung, E-Rechnung und Widerruf (Stand 2026-12-10)
+
+- `data/payments.json`, je Zahlung zusätzlich: `billing` (freiwillige Rechnungsadresse `{name, company, street, zip,
+  city, country, vatId}` oder null; Pflicht über 250 €), `consent` (`{terms: true, earlyStart: true, at}` - Nachweis
+  der Zustimmungen bei der Bestellung), `invoice.xmlPath` (`<Jahr>/<Nummer>.xml`), `invoice.xrechnung` (true, wenn
+  alle XRechnung-Angaben vorhanden waren), `withdrawal` (`{id, at}`, wenn ein Widerruf mit passender E-Mail kam).
+- `data/withdrawals.json`: `{ <id>: { id, name, contract, email, reference, paymentId, emailMatches, createdAt,
+  done, doneAt } }` - Widerrufe über die Widerrufsfunktion (§ 356a BGB), ohne Grund.
+- `invoices/<Jahr>/<Nummer>.xml`: E-Rechnung nach EN 16931 (UBL 2.1), neben der PDF.

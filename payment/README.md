@@ -14,6 +14,8 @@ payment/
 │   ├── PaymentModule.js        einzige Schnittstelle für den Server
 │   ├── PaymentStore.js         Zahlungen in <dataDir>/payments.json
 │   ├── PaymentError.js
+│   ├── InvoiceService.js       Rechnungen (Nummer, Umsatzsteuer, Ablage)
+│   ├── InvoicePdf.js           kleiner PDF-Erzeuger
 │   └── providers/              PayPalProvider, StripeProvider, BankTransferProvider
 └── client/
     ├── PaymentWidget.js        Bezahlblock für Nutzer
@@ -38,8 +40,10 @@ const payments = PaymentModule.fromEnv(process.env, {
         // Laufzeit verlängern, Bestätigung schicken ...
     },
     onEvent: async (type, payment, details) => {
-        // optional: "bank-pending" (details.bank = Bankdaten -> Mail an den Kunden), "paid", "cancelled", "rejected"
-    }
+        // optional: "bank-pending" (details.bank = Bankdaten -> Mail an den Kunden),
+        // "paid" (details.invoice = { number, pdf } -> Rechnung mailen), "cancelled", "rejected"
+    },
+    invoiceDir: "./invoices"                 // optional: Rechnungen (PDF); Angaben aus LEGAL_*, INVOICE_VAT_RATE
 });
 
 // in der Anfrage-Verarbeitung (vor statischen Dateien):
@@ -47,6 +51,35 @@ if (await payments.handle(req, res, pathname)) return;
 ```
 
 `onPaid` wird je Zahlung **genau einmal** aufgerufen, auch wenn Rückkehr und Webhook gleichzeitig kommen.
+Gibt `onPaid` `{ periodStart, periodEnd }` zurück, steht der Leistungszeitraum auf der Rechnung.
+
+## Rechnungen
+
+Mit `invoiceDir` erstellt der Baustein zu jeder bezahlten Zahlung eine Rechnung (PDF, ohne Zusatzpakete):
+fortlaufende Nummer `RE-<Jahr>-00001` (lückenlos, `<invoiceDir>/counter.json`), Endpreis mit herausgerechneter
+Umsatzsteuer oder bei Steuersatz 0 der Hinweis auf § 19 UStG. Ablage `<invoiceDir>/<Jahr>/<Nummer>.pdf` -
+den Ordner **nicht** öffentlich ausliefern. Kunde: `GET /api/payment/invoice?id=...` (nur eigene),
+Admin: `GET /api/payment/admin/invoice?id=...`. Angaben des Verkäufers: `LEGAL_NAME`, `LEGAL_STREET`,
+`LEGAL_CITY`, `LEGAL_EMAIL`, `LEGAL_TAX_ID` oder `LEGAL_VAT_ID`, Steuersatz `INVOICE_VAT_RATE` (Standard 19).
+Bis 250 € brutto ist das eine Kleinbetragsrechnung (§ 33 UStDV); darüber verlangt `POST /start` eine vollständige
+Rechnungsadresse (`billing`). Keine Rechtsberatung.
+
+**E-Rechnung:** Zu jeder Rechnung entsteht `<invoiceDir>/<Jahr>/<Nummer>.xml` (EN 16931, Syntax UBL 2.1,
+`EInvoiceXml.js`), bereits bezahlt (offener Betrag 0). Mit PLZ/Ort des Kunden und Telefon des Verkäufers
+(`LEGAL_PHONE`) als XRechnung 3.0 gekennzeichnet, sonst als EN 16931. Abruf mit `&format=xml`; das Ereignis
+`paid` liefert `details.invoice.xml`. `eInvoiceCheck()` nennt fehlende Angaben.
+
+## Bestellen und Widerruf
+
+- **Bestellen (§ 312j BGB):** `POST /start` verlangt `acceptTerms: true` (AGB) und gesondert `earlyStart: true`
+  (Leistung beginnt vor Ende der Widerrufsfrist, Wertersatz bei Widerruf). Beides wird mit Zeitpunkt an der Zahlung
+  gespeichert (`consent`). Das Widget zeigt Zusammenfassung und den Knopf "Zahlungspflichtig bestellen".
+  Links zu AGB/Widerruf: Option `links` (Standard `#/agb`, `#/widerruf`, `#/widerrufen`).
+- **Widerrufsfunktion (§ 356a BGB):** `client/WithdrawalForm.js` (zweistufig: Angaben, dann "Widerruf bestätigen"),
+  `POST /withdraw {name, contract, email}` ohne Anmeldung (5 je IP und Stunde). Ablage `<dataDir>/withdrawals.json`,
+  Zuordnung über die Kennung (z.B. BM-ABC123). Das Programm muss im Ereignis `withdrawal` sofort eine
+  Eingangsbestätigung mit Inhalt, Datum und Uhrzeit schicken. Admin: `GET /admin/withdrawals`,
+  `POST /admin/withdrawal-done {id}`; die Erstattung erfolgt von Hand.
 
 ## Browser einbinden
 
@@ -78,6 +111,8 @@ Der Ordner `payment/client/` muss öffentlich ausgeliefert werden, `payment/serv
 | `STRIPE_SECRET_KEY` | optional, `sk_test_...`/`sk_live_...` |
 | `STRIPE_WEBHOOK_SECRET` | Webhook `.../api/payment/webhook/stripe` (checkout.session.completed) |
 | `BANK_HOLDER`, `BANK_IBAN`, `BANK_BIC`, `BANK_NAME` | Bankverbindung für Überweisungen |
+| `INVOICE_VAT_RATE` | Umsatzsteuer in Prozent für Rechnungen (Standard 19; 0 = Kleinunternehmer) |
+| `LEGAL_NAME`, `LEGAL_STREET`, `LEGAL_CITY`, `LEGAL_EMAIL`, `LEGAL_TAX_ID`, `LEGAL_VAT_ID` | Verkäufer auf der Rechnung |
 | `PAYPAL_API_BASE`, `STRIPE_API_BASE` | nur für Tests (nachgemachte Anbieter) |
 
 Eine Zahlungsart erscheint nur, wenn ihre Angaben gesetzt sind.
@@ -86,13 +121,15 @@ Eine Zahlungsart erscheint nur, wenn ihre Angaben gesetzt sind.
 
 | Route | Zweck |
 |---|---|
-| `GET /config` | Preis, Laufzeiten, Zahlungsarten |
-| `POST /start {months, method}` | `paypal`/`card`: `redirectUrl`; `bank`: Bankdaten |
-| `GET /mine` | eigene Zahlungen mit Status |
+| `GET /config` | Preis, Laufzeiten, Zahlungsarten, Steuersatz, Links |
+| `POST /start {months, method, acceptTerms, earlyStart, billing?}` | `paypal`/`card`: `redirectUrl`; `bank`: Bankdaten |
+| `GET /mine` | eigene Zahlungen mit Status, zuletzt verwendete Rechnungsadresse |
+| `POST /withdraw {name, contract, email}` | Widerruf erklären (ohne Anmeldung) |
 | `POST /cancel {id}` | eigene offene Überweisung zurückziehen |
 | `GET /return/paypal`, `/return/stripe`, `/return/cancel` | Rückkehr vom Anbieter |
 | `POST /webhook/paypal`, `/webhook/stripe` | Nachrichten der Anbieter (Signatur wird geprüft) |
-| `GET /admin/list`, `POST /admin/confirm {id}`, `POST /admin/reject {id}` | nur Admin |
+| `GET /invoice?id=...&format=pdf\|xml` | Rechnung (PDF) bzw. E-Rechnung (XML) einer eigenen Zahlung |
+| `GET /admin/list`, `POST /admin/confirm {id}`, `POST /admin/reject {id}`, `GET /admin/invoice?id=...&format=...`, `GET /admin/withdrawals`, `POST /admin/withdrawal-done {id}` | nur Admin |
 
 ## Sicherheit
 

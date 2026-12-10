@@ -48,12 +48,21 @@ mit Abgleich von Bewerbungen, Kenntnissen und Dateien, LinkedIn auf dem Server n
 (Server-Chrome nur Admin). Ebenfalls erledigt: QR-Code für die Code-App, Aufräumen (ohne Konto und angefangene Konten nach
 30 Tagen ohne Rückfrage, fertige Konten bleiben; Zahlung abgelaufen: Erinnerungen und Löschung nach 60 Tagen), Impressum und Datenschutzerklärung (`legal/`, Angaben über `LEGAL_*`),
 automatische Wiederherstellung bei verlorenem Zugang (72 Stunden Wartezeit), Bezahlbaustein (`payment/`:
-PayPal, Kreditkarte, Überweisung; 2 € je Monat), fester Footer mit Firmendaten.
+PayPal, Kreditkarte, Überweisung; 2 € je Monat), fester Footer mit Firmendaten, Rechnungen mit
+Umsatzsteuer (PDF, Ablage invoices/ nur Admin), Einrichtungsanleitung mit Pflege der Einstellungen im
+Adminbereich.
 
 Noch offen (klein, nach Bedarf):
 
-- **Bezahlen - Recht und Buchhaltung:** AGB, Widerrufsbelehrung, Knopf-Beschriftung (§ 312j BGB),
-  Belege/Rechnungen mit Nummer (ggf. Hinweis § 19 UStG) - siehe `dok/TODO-Einrichtung.md` Abschnitt 5.
+- **Bezahlen - Recht:** AGB und Widerrufsbelehrung sind als MUSTER angelegt (`legal/agb.html`,
+  `legal/widerruf.html`) - vom Betreiber anpassen und rechtlich prüfen lassen (Hinweis im Adminbereich,
+  Schritt "AGB und Widerruf"). Bestellablauf, Widerrufsfunktion und E-Rechnung sind erledigt.
+- **Widerruf: Erstattung automatisch:** heute von Hand (PayPal/Stripe-Konto bzw. Überweisung) und im
+  Adminbereich als erledigt markieren; Laufzeit des Kontos bei Bedarf von Hand kürzen. Eine Gutschrift bzw.
+  Stornorechnung erzeugt das Programm noch nicht.
+- **E-Rechnung amtlich prüfen:** Die XML ist gegen das UBL-2.1-Schema geprüft und die Summenregeln sind getestet;
+  eine Prüfung mit dem KoSIT-Validator (Schematron EN 16931 + XRechnung) stand hier nicht zur Verfügung -
+  einmal mit einer echten Rechnung nachholen.
 - **Überweisung automatisch erkennen:** heute bestätigt der Admin den Eingang von Hand. Automatisch ginge
   über eine Bank-Schnittstelle (FinTS/HBCI oder ein Kontoauszugs-Import, Kennung BM-XXXXXX im Verwendungszweck).
 - **Mehrere Server-Prozesse:** Konten, Sitzungen und Abgleich liegen in JSON-Dateien und sind für einen

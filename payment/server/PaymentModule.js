@@ -5,6 +5,7 @@ import { PaymentError } from "./PaymentError.js";
 import { PayPalProvider } from "./providers/PayPalProvider.js";
 import { StripeProvider } from "./providers/StripeProvider.js";
 import { BankTransferProvider } from "./providers/BankTransferProvider.js";
+import { InvoiceService } from "./InvoiceService.js";
 
 /**
  * Bezahlbaustein (Blackbox): Laufzeit in Monaten kaufen, bezahlen per PayPal, Kreditkarte (Stripe; ohne Stripe
@@ -14,18 +15,30 @@ import { BankTransferProvider } from "./providers/BankTransferProvider.js";
  * Der Baustein kennt das Programm nicht: Wer zahlt (getCustomer), wer Admin ist (isAdmin) und was nach der
  * Zahlung passiert (onPaid, onEvent), gibt das Programm vor. Siehe payment/README.md.
  *
+ * Bestellen (§ 312j BGB): Der Kunde bestätigt AGB/Widerrufsbelehrung und - gesondert - den Beginn vor Ablauf der
+ * Widerrufsfrist; erst dann wird die Zahlung angelegt ("Zahlungspflichtig bestellen" im Widget).
+ * Widerruf (§ 356a BGB): Widerrufsfunktion ohne Anmeldung (POST /withdraw), Eingangsbestätigung über onEvent.
+ *
  * Routen (Präfix /api/payment):
- *   GET  /config                     Preise, Laufzeiten, verfügbare Zahlungsarten
- *   POST /start {months, method}     Zahlung anlegen; paypal/card -> redirectUrl, bank -> Bankverbindung
- *   GET  /mine                       eigene Zahlungen (Status)
+ *   GET  /config                     Preise, Laufzeiten, Zahlungsarten, Steuersatz, Links zu AGB/Widerruf
+ *   POST /start {months, method, acceptTerms, earlyStart, billing?}   Zahlung anlegen; paypal/card -> redirectUrl, bank -> Bankverbindung
+ *   GET  /mine                       eigene Zahlungen (Status) und zuletzt verwendete Rechnungsadresse
  *   POST /cancel {id}                eigene offene Überweisung zurückziehen
+ *   POST /withdraw {name, contract, email}   Widerruf erklären (ohne Anmeldung, begrenzt je IP)
  *   GET  /return/paypal|stripe ...   Rückkehr vom Anbieter (prüft, schaltet frei, leitet zurück ins Programm)
  *   POST /webhook/paypal|stripe      Benachrichtigungen der Anbieter (geprüft)
+ *   GET  /invoice?id=...&format=pdf|xml   Rechnung (PDF) bzw. E-Rechnung (XML) einer eigenen bezahlten Zahlung
  *   GET  /admin/list, POST /admin/confirm {id}, POST /admin/reject {id}   nur Admin (Überweisungen)
+ *   GET  /admin/invoice?id=...&format=pdf|xml   Rechnung, nur Admin
+ *   GET  /admin/withdrawals, POST /admin/withdrawal-done {id}   Widerrufe, nur Admin
  */
 export class PaymentModule {
     static PREFIX = "/api/payment";
     static METHODS = ["paypal", "card", "bank"];
+    // Über diesem Betrag (brutto, Cent) ist keine Kleinbetragsrechnung mehr möglich - Anschrift Pflicht (§ 33 UStDV)
+    static ADDRESS_REQUIRED_ABOVE_CENTS = 25000;
+    static WITHDRAWAL_DAYS = 14;
+    static BILLING_FIELDS = { name: 80, company: 80, street: 80, zip: 10, city: 60, country: 2, vatId: 20 };
 
     /**
      * @param {object} options
@@ -42,7 +55,12 @@ export class PaymentModule {
      * @param {Function} options.getCustomer async (req) => { id, name, email } | null (nur angemeldete zahlen).
      * @param {Function} options.isAdmin (req) => boolean.
      * @param {Function} options.onPaid async ({ customerId, months, amountCents, currency, method, paymentId, reference }) - freischalten.
-     * @param {Function} [options.onEvent] async (type, payment, details) - "bank-pending", "paid", "cancelled", "rejected".
+     * @param {Function} [options.onEvent] async (type, payment, details) - "bank-pending", "paid" (details.invoice), "cancelled", "rejected",
+     *   "withdrawal" (payment = zugehörige Zahlung oder null, details.withdrawal: Widerruf - Eingangsbestätigung schicken!).
+     * @param {object} [options.invoice] Rechnungen: { invoiceDir, seller: () => ({ name, street, city, email, phone, taxId, vatId }), vatRate: () => Prozent, bank: () => ({ holder, iban }) }.
+     * @param {{terms?: string, withdrawal?: string, withdraw?: string}} [options.links] Links für AGB, Widerrufsbelehrung, Widerrufsfunktion.
+     * @param {Function} [options.clientIp] (req) => IP (Begrenzung der Widerrufe; Standard: Socket-Adresse).
+     *   onPaid darf { periodStart, periodEnd } zurückgeben (Leistungszeitraum auf der Rechnung).
      * @param {Function} [options.baseUrl] (req) => Adresse der App (z.B. https://bewerbung.example.de).
      * @param {string} [options.returnPath] Ziel nach der Rückkehr vom Anbieter (Standard "/").
      * @param {Function} [options.fetch] fetch (für Tests).
@@ -58,11 +76,15 @@ export class PaymentModule {
         this.maxMonths = options.maxMonths ?? 24;
         this.returnPath = options.returnPath ?? "/";
         this.now = options.now ?? Date.now;
-        this.store = new PaymentStore(options.dataDir);
+        this.store = PaymentStore.forDir(options.dataDir);
         const fetchImpl = options.fetch ?? fetch;
         this.paypal = options.paypal?.clientId && options.paypal?.secret ? new PayPalProvider(options.paypal, fetchImpl) : null;
         this.stripe = options.stripe?.secretKey ? new StripeProvider(options.stripe, fetchImpl) : null;
         this.bank = options.bank?.iban && options.bank?.holder ? new BankTransferProvider(options.bank) : null;
+        this.invoices = options.invoice?.invoiceDir ? new InvoiceService({ ...options.invoice, now: this.now }) : null;
+        this.withdrawals = PaymentStore.forDir(options.dataDir, "withdrawals.json");
+        this.links = { terms: "#/agb", withdrawal: "#/widerruf", withdraw: "#/widerrufen", ...(options.links ?? {}) };
+        this.withdrawHits = new Map();
     }
 
     /**
@@ -79,7 +101,14 @@ export class PaymentModule {
             paypal: { clientId: env.PAYPAL_CLIENT_ID, secret: env.PAYPAL_CLIENT_SECRET, mode: env.PAYPAL_MODE || "sandbox", webhookId: env.PAYPAL_WEBHOOK_ID, baseUrl: env.PAYPAL_API_BASE },
             stripe: { secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET, baseUrl: env.STRIPE_API_BASE },
             bank: { holder: env.BANK_HOLDER, iban: env.BANK_IBAN, bic: env.BANK_BIC, bankName: env.BANK_NAME },
-            ...options
+            ...options,
+            // Angaben für die Rechnung werden bei jeder Rechnung frisch gelesen (Einstellungen änderbar)
+            invoice: options.invoiceDir ? {
+                invoiceDir: options.invoiceDir,
+                seller: () => ({ name: env.LEGAL_NAME, street: env.LEGAL_STREET, city: env.LEGAL_CITY, email: env.LEGAL_EMAIL, phone: env.LEGAL_PHONE, taxId: env.LEGAL_TAX_ID, vatId: env.LEGAL_VAT_ID }),
+                vatRate: () => (String(env.INVOICE_VAT_RATE ?? "").trim() === "" ? 19 : Number(env.INVOICE_VAT_RATE)),
+                bank: () => ({ holder: env.BANK_HOLDER, iban: env.BANK_IBAN })
+            } : options.invoice
         });
     }
 
@@ -113,6 +142,11 @@ export class PaymentModule {
                 case "POST /start": return this.json(res, 200, await this.start(req, await this.readJson(req)));
                 case "GET /mine": return this.json(res, 200, await this.mine(req));
                 case "POST /cancel": return this.json(res, 200, await this.cancel(req, await this.readJson(req)));
+                case "GET /invoice": return this.sendInvoice(res, await this.customerInvoice(req, url.searchParams.get("id")), url.searchParams.get("format"));
+                case "GET /admin/invoice": return this.sendInvoice(res, await this.adminInvoice(req, url.searchParams.get("id")), url.searchParams.get("format"));
+                case "POST /withdraw": return this.json(res, 200, await this.withdraw(req, await this.readJson(req)));
+                case "GET /admin/withdrawals": return this.json(res, 200, await this.adminWithdrawals(req));
+                case "POST /admin/withdrawal-done": return this.json(res, 200, await this.adminWithdrawalDone(req, await this.readJson(req)));
                 case "GET /return/paypal": return this.redirect(res, await this.returnPayPal(url, req));
                 case "GET /return/stripe": return this.redirect(res, await this.returnStripe(url, req));
                 case "GET /return/cancel": return this.redirect(res, await this.returnCancel(url, req));
@@ -182,6 +216,12 @@ export class PaymentModule {
 
     // ---------- Nutzer ----------
 
+    vatRate() {
+        if (!this.invoices) return null;
+        const rate = Number(this.invoices.vatRate());
+        return Number.isFinite(rate) ? rate : null;
+    }
+
     config() {
         return {
             productName: this.productName,
@@ -189,8 +229,38 @@ export class PaymentModule {
             priceCentsPerMonth: this.priceCentsPerMonth,
             minMonths: this.minMonths,
             maxMonths: this.maxMonths,
-            methods: this.methods()
+            methods: this.methods(),
+            vatRate: this.vatRate(),
+            addressRequiredAboveCents: PaymentModule.ADDRESS_REQUIRED_ABOVE_CENTS,
+            withdrawalDays: PaymentModule.WITHDRAWAL_DAYS,
+            links: this.links
         };
+    }
+
+    /**
+     * Rechnungsadresse prüfen und kürzen. Leere Angaben -> null.
+     * @returns {object|null}
+     */
+    static normalizeBilling(input) {
+        if (!input || typeof input !== "object") return null;
+        const billing = {};
+        for (const [key, max] of Object.entries(PaymentModule.BILLING_FIELDS)) {
+            const value = String(input[key] ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
+            if (value.length > max) throw new PaymentError(400, "Eine Angabe der Rechnungsadresse ist zu lang.");
+            if (value) billing[key] = value;
+        }
+        if (billing.country) {
+            billing.country = billing.country.toUpperCase();
+            if (!/^[A-Z]{2}$/.test(billing.country)) throw new PaymentError(400, "Land bitte als Kürzel angeben, z.B. DE.");
+        }
+        if (!billing.name && !billing.company && !billing.street && !billing.zip && !billing.city && !billing.vatId) return null;
+        billing.country ??= "DE";
+        if (billing.zip && billing.country === "DE" && !/^\d{5}$/.test(billing.zip)) throw new PaymentError(400, "Bitte eine gültige Postleitzahl (5 Ziffern) angeben.");
+        return billing;
+    }
+
+    static completeAddress(billing) {
+        return Boolean(billing && (billing.name || billing.company) && billing.street && billing.zip && billing.city);
     }
 
     async customer(req) {
@@ -217,6 +287,13 @@ export class PaymentModule {
             throw new PaymentError(400, `Bitte zwischen ${this.minMonths} und ${this.maxMonths} Monaten wählen.`);
         }
         if (!PaymentModule.METHODS.includes(method) || !this.methods()[method]) throw new PaymentError(400, "Diese Zahlungsart ist nicht verfügbar.");
+        // § 312j BGB / § 356 Abs. 4 BGB: AGB und - gesondert - Beginn vor Ablauf der Widerrufsfrist
+        if (body.acceptTerms !== true) throw new PaymentError(400, "Bitte die AGB bestätigen.");
+        if (body.earlyStart !== true) throw new PaymentError(400, "Bitte bestätigen, dass die Leistung sofort beginnen soll.");
+        const billing = PaymentModule.normalizeBilling(body.billing);
+        if (this.amountFor(months) > PaymentModule.ADDRESS_REQUIRED_ABOVE_CENTS && !PaymentModule.completeAddress(billing)) {
+            throw new PaymentError(400, "Bei Beträgen über 250 € braucht die Rechnung deine Anschrift - bitte die Rechnungsadresse ausfüllen.");
+        }
 
         const base = this.baseUrl(req);
         const reference = this.createReference();
@@ -239,7 +316,10 @@ export class PaymentModule {
             status: "created",
             createdAt: new Date(this.now()).toISOString(),
             paidAt: null,
-            providerRef: null
+            providerRef: null,
+            billing,
+            // Nachweis der Zustimmungen (Zeitpunkt der Bestellung)
+            consent: { terms: true, earlyStart: true, at: new Date(this.now()).toISOString() }
         };
 
         if (payment.provider === "bank") {
@@ -284,7 +364,10 @@ export class PaymentModule {
             createdAt: payment.createdAt,
             paidAt: payment.paidAt,
             purpose: payment.purpose,
-            message: payment.message ?? null
+            message: payment.message ?? null,
+            invoiceNumber: payment.invoice?.number ?? null,
+            eInvoice: Boolean(payment.invoice?.xmlPath),
+            withdrawn: Boolean(payment.withdrawal)
         };
         if (payment.provider === "bank" && payment.status === "pending" && this.bank) result.bank = this.bank.instructions(payment);
         return result;
@@ -292,8 +375,96 @@ export class PaymentModule {
 
     async mine(req) {
         const customer = await this.customer(req);
-        const payments = await this.store.list(payment => payment.customerId === customer.id && payment.status !== "created");
-        return { payments: payments.slice(0, 20).map(payment => this.publicPayment(payment)) };
+        const all = await this.store.list(payment => payment.customerId === customer.id);
+        const payments = all.filter(payment => payment.status !== "created");
+        const billing = all.find(payment => payment.billing)?.billing ?? null;
+        return { payments: payments.slice(0, 20).map(payment => this.publicPayment(payment)), billing };
+    }
+
+    // ---------- Widerruf (§ 356a BGB) ----------
+
+    clientIp(req) {
+        return this.options.clientIp?.(req) ?? req.socket?.remoteAddress ?? "unbekannt";
+    }
+
+    /** Höchstens 5 Widerrufe je IP und Stunde, 100 insgesamt je Stunde (Schutz vor Mail-Flut). */
+    allowWithdrawal(ip) {
+        const now = this.now();
+        const hour = 60 * 60 * 1000;
+        for (const [key, times] of this.withdrawHits) {
+            const recent = times.filter(time => now - time < hour);
+            if (recent.length) this.withdrawHits.set(key, recent); else this.withdrawHits.delete(key);
+        }
+        const own = this.withdrawHits.get(ip) ?? [];
+        const total = [...this.withdrawHits.values()].reduce((sum, times) => sum + times.length, 0);
+        if (own.length >= 5 || total >= 100) return false;
+        this.withdrawHits.set(ip, [...own, now]);
+        return true;
+    }
+
+    /**
+     * Widerrufserklärung über die Widerrufsfunktion. Erlaubt nur Name, Vertrag und E-Mail (kein Grund).
+     * Ordnet den Widerruf einer Zahlung zu, wenn die Kennung passt; die Erstattung macht der Admin.
+     */
+    async withdraw(req, body) {
+        const clean = (value, max) => String(value ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+        const name = clean(body.name, 100);
+        const contract = clean(body.contract, 200);
+        const email = clean(body.email, 200).toLowerCase();
+        if (!name) throw new PaymentError(400, "Bitte deinen Namen angeben.");
+        if (!contract) throw new PaymentError(400, "Bitte angeben, welchen Vertrag du widerrufen möchtest (z.B. die Kennung BM-... aus der E-Mail).");
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new PaymentError(400, "Bitte eine gültige E-Mail-Adresse für die Eingangsbestätigung angeben.");
+        if (!this.allowWithdrawal(this.clientIp(req))) throw new PaymentError(429, "Zu viele Anfragen. Bitte später erneut versuchen oder per E-Mail widerrufen.");
+
+        const referenceMatch = new RegExp(`\\b${this.referencePrefix}-[A-Z0-9]{6}\\b`, "i").exec(contract);
+        const reference = referenceMatch ? referenceMatch[0].toUpperCase() : null;
+        const payment = reference ? (await this.store.list(item => item.reference === reference))[0] ?? null : null;
+
+        const withdrawal = {
+            id: crypto.randomBytes(12).toString("hex"),
+            name,
+            contract,
+            email,
+            reference,
+            paymentId: payment?.id ?? null,
+            createdAt: new Date(this.now()).toISOString(),
+            done: false
+        };
+        // Am Konto nur vermerken, wenn die E-Mail passt (sonst prüft der Admin die Zuordnung)
+        withdrawal.emailMatches = Boolean(payment && String(payment.customerEmail ?? "").toLowerCase() === email);
+        await this.withdrawals.update(data => { data[withdrawal.id] = withdrawal; });
+        if (withdrawal.emailMatches) await this.patch(payment.id, { withdrawal: { id: withdrawal.id, at: withdrawal.createdAt } });
+        await this.event("withdrawal", payment, { withdrawal });
+        return { ok: true, receivedAt: withdrawal.createdAt, withdrawal: { name, contract, email } };
+    }
+
+    async adminWithdrawals(req) {
+        this.requireAdmin(req);
+        const list = await this.withdrawals.list();
+        const result = [];
+        for (const item of list.slice(0, 200)) {
+            const payment = item.paymentId ? await this.store.get(item.paymentId) : null;
+            result.push({
+                ...item,
+                payment: payment ? { ...this.publicPayment(payment), customerEmail: payment.customerEmail, paidAt: payment.paidAt } : null,
+                // Frist: 14 Tage ab Vertragsschluss (Bestellung)
+                inTime: payment ? Date.parse(item.createdAt) - Date.parse(payment.createdAt) <= (PaymentModule.WITHDRAWAL_DAYS + 1) * 24 * 60 * 60 * 1000 : null
+            });
+        }
+        return { withdrawals: result };
+    }
+
+    async adminWithdrawalDone(req, body) {
+        this.requireAdmin(req);
+        const id = String(body.id ?? "");
+        const found = await this.withdrawals.update(data => {
+            if (!data[id]) return false;
+            data[id].done = true;
+            data[id].doneAt = new Date(this.now()).toISOString();
+            return true;
+        });
+        if (!found) throw new PaymentError(404, "Widerruf nicht gefunden.");
+        return { ok: true };
     }
 
     async cancel(req, body) {
@@ -417,6 +588,49 @@ export class PaymentModule {
         return { ok: true };
     }
 
+    // ---------- Rechnungen ----------
+
+    /** Musterrechnung mit den aktuellen Angaben (Adminbereich). */
+    invoicePreview(format = "pdf") {
+        if (!this.invoices) throw new PaymentError(404, "Rechnungen sind nicht eingerichtet.");
+        return this.invoices.preview(this.productName, format);
+    }
+
+    /** Was fehlt für E-Rechnungen (Adminbereich)? */
+    eInvoiceCheck() {
+        if (!this.invoices) return { errors: ["Rechnungen sind nicht eingerichtet."], xrechnung: [] };
+        return this.invoices.checkEInvoice();
+    }
+
+    async customerInvoice(req, id) {
+        const customer = await this.customer(req);
+        const payment = await this.store.get(String(id ?? ""));
+        if (!payment || payment.customerId !== customer.id || !payment.invoice) throw new PaymentError(404, "Rechnung nicht gefunden.");
+        return payment;
+    }
+
+    async adminInvoice(req, id) {
+        this.requireAdmin(req);
+        const payment = await this.store.get(String(id ?? ""));
+        if (!payment?.invoice) throw new PaymentError(404, "Rechnung nicht gefunden.");
+        return payment;
+    }
+
+    async sendInvoice(res, payment, format) {
+        const xml = format === "xml";
+        const relativePath = xml ? payment.invoice.xmlPath : payment.invoice.path;
+        const content = relativePath ? await this.invoices?.read(relativePath) : null;
+        if (!content) throw new PaymentError(404, xml ? "E-Rechnung nicht gefunden." : "Rechnung nicht gefunden.");
+        res.writeHead(200, {
+            "Content-Type": xml ? "application/xml; charset=utf-8" : "application/pdf",
+            "Content-Disposition": `${xml ? "attachment" : "inline"}; filename="${payment.invoice.number}.${xml ? "xml" : "pdf"}"`,
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store"
+        });
+        res.end(content);
+        return true;
+    }
+
     // ---------- Speichern, Freischalten ----------
 
     async save(payment) {
@@ -443,7 +657,7 @@ export class PaymentModule {
         });
         if (!payment) return false;
 
-        await this.options.onPaid({
+        const period = await this.options.onPaid({
             customerId: payment.customerId,
             months: payment.months,
             amountCents: payment.amountCents,
@@ -452,7 +666,20 @@ export class PaymentModule {
             paymentId: payment.id,
             reference: payment.reference
         });
-        await this.event("paid", payment);
+
+        // Rechnung: genau eine je Zahlung; ein Fehler dabei verhindert die Freischaltung nicht
+        let invoice = null;
+        if (this.invoices) {
+            try {
+                invoice = await this.invoices.create(payment, { productName: this.productName, periodStart: period?.periodStart, periodEnd: period?.periodEnd });
+                await this.patch(payment.id, { invoice: { number: invoice.number, path: invoice.relativePath, xmlPath: invoice.xmlPath, xrechnung: invoice.xrechnung, net: invoice.net, tax: invoice.tax, rate: invoice.rate } });
+                payment.invoice = { number: invoice.number, path: invoice.relativePath, xmlPath: invoice.xmlPath };
+            } catch (error) {
+                console.error("[Zahlung] Rechnung:", error);
+            }
+        }
+
+        await this.event("paid", payment, { invoice, period });
         return true;
     }
 

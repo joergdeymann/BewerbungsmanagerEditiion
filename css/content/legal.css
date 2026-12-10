@@ -1,4 +1,4 @@
-/* ---------- Impressum, Datenschutzerklärung und Fußzeile mit den Links ---------- */
+/* ---------- Impressum, Datenschutz, AGB, Widerruf und Fußzeile mit den Links ---------- */
 
 .legal-text {
    max-width: 760px;
@@ -46,11 +46,38 @@ body > footer.legal-footer {
 .legal-footer-links {
    display: flex;
    flex: 0 0 auto;
-   gap: 16px;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: center;
+   gap: 6px 16px;
 }
 
 .legal-footer a {
    color: var(--text-muted, #64748b);
+}
+
+/* Widerrufsfunktion (§ 356a BGB): ständig verfügbar und hervorgehoben */
+.legal-footer a.legal-footer-withdraw {
+   padding: 2px 10px;
+   border: 1px solid #b91c1c;
+   border-radius: 4px;
+   color: #b91c1c;
+   font-weight: bold;
+   text-decoration: none;
+}
+
+.legal-footer a.legal-footer-withdraw:hover {
+   background: #b91c1c;
+   color: #fff;
+}
+
+.legal-form {
+   padding: 10px 14px;
+   border: 1px dashed var(--border-color, #ccc);
+}
+
+.legal-form p {
+   margin: 4px 0;
 }
 
 @media (max-width: 640px) {

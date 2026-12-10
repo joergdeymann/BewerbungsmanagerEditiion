@@ -1,0 +1,49 @@
+// server/admin/SettingsDefinitions.js
+/**
+ * Alle Einstellungen, die im Adminbereich gepflegt werden können (Name der Umgebungsvariable, Gruppe,
+ * Beschriftung, Art, Hilfe). Die Gruppen entsprechen den Schritten der Einrichtungsanleitung.
+ * type: text | email | url | number | secret | select | textarea; required: für "Schritt vollständig".
+ */
+export const SETTINGS = [
+    { key: "APP_URL", group: "basis", label: "Adresse der App", type: "url", required: true, placeholder: "https://bewerbung.example.de", help: "Öffentliche Adresse mit https, ohne / am Ende. Wird für Links in Mails, Passkeys und die Rückkehr von PayPal/Stripe gebraucht." },
+
+    { key: "SMTP_HOST", group: "mail", label: "Mailserver", type: "text", required: true, placeholder: "mxf9a1.netcup.net", help: "Steht im netcup-Kundencenter beim Postfach. Leer = Mails werden nur gespeichert (data/mail/)." },
+    { key: "SMTP_PORT", group: "mail", label: "Port", type: "select", options: [["465", "465 (verschlüsselt, empfohlen)"], ["587", "587 (STARTTLS)"]], placeholder: "465" },
+    { key: "SMTP_USER", group: "mail", label: "Benutzer (Postfach)", type: "email", required: true, placeholder: "bewerbung@example.de" },
+    { key: "SMTP_PASS", group: "mail", label: "Kennwort des Postfachs", type: "secret", required: true },
+    { key: "SMTP_FROM", group: "mail", label: "Absender", type: "text", required: true, placeholder: "Bewerbungsmanager <bewerbung@example.de>", help: "Name und Adresse, wie sie beim Empfänger erscheinen." },
+
+    { key: "LEGAL_NAME", group: "legal", label: "Name / Firma", type: "text", required: true, placeholder: "Vorname Nachname", help: "Steht in Impressum, Datenschutz, Footer und auf jeder Rechnung." },
+    { key: "LEGAL_STREET", group: "legal", label: "Straße und Hausnummer", type: "text", required: true },
+    { key: "LEGAL_CITY", group: "legal", label: "PLZ und Ort", type: "text", required: true, placeholder: "12345 Musterstadt" },
+    { key: "LEGAL_EMAIL", group: "legal", label: "Kontakt-E-Mail", type: "email", required: true },
+    { key: "LEGAL_PHONE", group: "legal", label: "Telefon", type: "text", help: "Für E-Rechnungen im Format XRechnung Pflicht; erscheint auch im Impressum und in der Widerrufsbelehrung." },
+    { key: "LEGAL_HOSTER", group: "legal", label: "Hoster (Datenschutz)", type: "text", placeholder: "netcup GmbH, Emmy-Noether-Straße 10, 76131 Karlsruhe, Deutschland" },
+    { key: "LEGAL_LOG_DAYS", group: "legal", label: "Server-Protokolle löschen nach (Tagen)", type: "number", placeholder: "14" },
+    { key: "LEGAL_DATE", group: "legal", label: "Stand der Datenschutzerklärung", type: "text", placeholder: "Dezember 2026" },
+
+    { key: "INVOICE_VAT_RATE", group: "tax", label: "Umsatzsteuer auf Rechnungen", type: "select", required: true, options: [["19", "19 % (Regelsteuersatz)"], ["7", "7 % (ermäßigt)"], ["0", "0 % - Kleinunternehmer (§ 19 UStG), keine Umsatzsteuer"]], placeholder: "19", help: "Kleinunternehmer dürfen keine Umsatzsteuer ausweisen - sonst schulden sie sie trotzdem (§ 14c UStG)." },
+    { key: "LEGAL_TAX_ID", group: "tax", label: "Steuernummer", type: "text", placeholder: "12/345/67890", help: "Vom Finanzamt. Steht auf der Rechnung, wenn keine USt-IdNr. eingetragen ist." },
+    { key: "LEGAL_VAT_ID", group: "tax", label: "USt-IdNr. (optional)", type: "text", placeholder: "DE123456789", help: "Falls vorhanden, steht sie statt der Steuernummer auf der Rechnung." },
+    { key: "INVOICE_COPY_EMAIL", group: "tax", label: "Rechnungskopie an (E-Mail)", type: "email", placeholder: "buchhaltung@example.de", help: "Jede Rechnung (PDF und E-Rechnung XML) geht als Kopie an diese Adresse, ebenso Hinweise auf Widerrufe. Leer = Kontakt-E-Mail (LEGAL_EMAIL)." },
+
+    { key: "PAYMENT_PRICE_CENTS_PER_MONTH", group: "price", label: "Preis je Monat (in Cent, brutto)", type: "number", required: true, placeholder: "200", help: "200 = 2,00 €. Ist der Endpreis inkl. Umsatzsteuer." },
+    { key: "PAYMENT_MIN_MONTHS", group: "price", label: "Mindestlaufzeit (Monate)", type: "number", placeholder: "1", help: "Wegen der festen Gebühren je Zahlung (PayPal 0,39 €, Stripe 0,25 €) lohnen sich z.B. 3 Monate." },
+    { key: "PAYMENT_MAX_MONTHS", group: "price", label: "Höchstlaufzeit (Monate)", type: "number", placeholder: "24" },
+    { key: "PAYMENT_INFO", group: "price", label: "Zusatztext in Erinnerungsmails", type: "textarea", help: "Optional. Sonst Hinweis auf \"Laufzeit kaufen\" auf der Konto-Seite." },
+
+    { key: "PAYPAL_MODE", group: "paypal", label: "Modus", type: "select", required: true, options: [["sandbox", "Sandbox (Test mit Spielgeld)"], ["live", "Live (echtes Geld)"]], placeholder: "sandbox" },
+    { key: "PAYPAL_CLIENT_ID", group: "paypal", label: "Client-ID", type: "text", required: true },
+    { key: "PAYPAL_CLIENT_SECRET", group: "paypal", label: "Secret", type: "secret", required: true },
+    { key: "PAYPAL_WEBHOOK_ID", group: "paypal", label: "Webhook-ID", type: "text", help: "Damit auch freigeschaltet wird, wenn jemand nach dem Zahlen den Tab schließt." },
+
+    { key: "STRIPE_SECRET_KEY", group: "stripe", label: "Geheimer Schlüssel", type: "secret", help: "sk_test_... (Test) oder sk_live_... (echt). Leer = Kreditkarte läuft über PayPal." },
+    { key: "STRIPE_WEBHOOK_SECRET", group: "stripe", label: "Webhook-Signatur", type: "secret", help: "whsec_..." },
+
+    { key: "BANK_HOLDER", group: "bank", label: "Kontoinhaber", type: "text", required: true },
+    { key: "BANK_IBAN", group: "bank", label: "IBAN", type: "text", required: true, placeholder: "DE00 0000 0000 0000 0000 00" },
+    { key: "BANK_BIC", group: "bank", label: "BIC", type: "text" },
+    { key: "BANK_NAME", group: "bank", label: "Bank", type: "text" }
+];
+
+export const SETTINGS_BY_KEY = Object.fromEntries(SETTINGS.map(setting => [setting.key, setting]));

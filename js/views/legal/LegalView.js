@@ -2,11 +2,11 @@ import { LegalController } from "../../controllers/legal/LegalController.js";
 import { LegalTemplate } from "../../templates/legal/LegalTemplate.js";
 
 /**
- * Seiten #/impressum und #/datenschutz.
+ * Seiten #/impressum, #/datenschutz, #/agb und #/widerruf (Texte vom eigenen Server).
  */
 export class LegalView {
 
-    /** @param {"impressum"|"datenschutz"} name Seite. */
+    /** @param {"impressum"|"datenschutz"|"agb"|"widerruf"} name Seite. */
     constructor(name) {
         this.name = name;
         this.controller = new LegalController();

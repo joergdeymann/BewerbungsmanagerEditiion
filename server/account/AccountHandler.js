@@ -164,10 +164,10 @@ export class AccountHandler {
     }
 
     /** Mail außerhalb einer Anfrage (Aufräumen); Fehler beim Versand verhindern den Ablauf nicht. */
-    async mailTo(email, baseUrl, subject, lines) {
+    async mailTo(email, baseUrl, subject, lines, attachments = []) {
         const origin = baseUrl || process.env.APP_URL || "";
         try {
-            await this.mailer.send({ to: email, subject, text: ["Hallo,", "", ...lines, "", origin, "", "Bewerbungsmanager"].filter((line, index, all) => line !== "" || all[index - 1] !== "").join("\n") });
+            await this.mailer.send({ to: email, subject, attachments, text: ["Hallo,", "", ...lines, "", origin, "", "Bewerbungsmanager"].filter((line, index, all) => line !== "" || all[index - 1] !== "").join("\n") });
         } catch (error) {
             Logger.logError("AccountHandler.mailTo", error);
         }
@@ -200,12 +200,13 @@ export class AccountHandler {
 
     /**
      * Bezahlbaustein: Zahlung bestätigt -> Laufzeit verlängern (ab heute bzw. ab Ende der bezahlten Zeit),
-     * Erinnerungen zurücksetzen, Bestätigung per Mail.
+     * Erinnerungen zurücksetzen. Die Bestätigung mit Rechnung schickt paymentEvent("paid").
      * @param {{customerId: string, months: number, amountCents: number, currency: string, reference: string}} info
+     * @returns {Promise<{periodStart: string, periodEnd: string}|null>} Leistungszeitraum (für die Rechnung).
      */
     async extendPaid(info) {
         const account = await this.accounts.get(info.customerId).catch(() => null);
-        if (!account) return;
+        if (!account) return null;
 
         const now = this.now();
         const current = Date.parse(account.paidUntil ?? "");
@@ -218,23 +219,64 @@ export class AccountHandler {
             data.paidUntil = until.toISOString();
             data.paymentNotice = null;
         });
-        const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: info.currency }).format(info.amountCents / 100);
-        await this.mailTo(account.email, null, "Zahlung erhalten - Bewerbungsmanager", [
-            `Danke! Deine Zahlung über ${amount} (${info.reference}) ist eingegangen.`,
-            `Dein Konto ist jetzt bezahlt bis zum ${AccountHandler.formatDay(until)}.`
-        ]);
+        return { periodStart: start.toISOString(), periodEnd: until.toISOString() };
     }
 
     /**
-     * Bezahlbaustein: Ereignisse -> Mails (Bankdaten bei Überweisung, Ablehnung).
+     * Vertragstext für die Bestellbestätigung (§ 312f BGB): Bestellung, Preis, Zustimmungen, Widerruf.
+     */
+    static contractLines(payment, amount) {
+        const rawRate = String(process.env.INVOICE_VAT_RATE ?? "").trim();
+        const rate = rawRate === "" ? 19 : Number(rawRate);
+        const app = String(process.env.APP_URL ?? "").replace(/\/$/, "");
+        const ordered = new Date(payment.consent?.at ?? payment.createdAt);
+        return [
+            "Bestellbestätigung:",
+            `  Leistung:     Bewerbungsmanager - Nutzung mit Konto, Laufzeit ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`} (endet automatisch)`,
+            `  Preis:        ${amount}${rate > 0 ? ` inkl. ${rate} % Umsatzsteuer` : " (keine Umsatzsteuer, § 19 UStG)"}`,
+            `  Zahlungsart:  ${{ paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[payment.method] ?? payment.method}`,
+            `  Bestellt am:  ${ordered.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" })} Uhr, Kennung ${payment.reference}`,
+            "",
+            "Du hast die AGB akzeptiert und ausdrücklich verlangt, dass wir vor Ablauf der Widerrufsfrist mit der",
+            "Leistung beginnen. Dir ist bekannt, dass du bei einem Widerruf einen anteiligen Betrag (Wertersatz) für die",
+            "bis dahin bereitgestellte Zeit zahlst.",
+            `Widerrufen kannst du online: ${app}/#/widerrufen (Schaltfläche "Vertrag widerrufen" unten auf jeder Seite).`,
+            "AGB und Widerrufsbelehrung hängen an dieser E-Mail."
+        ];
+    }
+
+    /** AGB und Widerrufsbelehrung als Textanhänge (dauerhafter Datenträger). */
+    async legalAttachments() {
+        if (!this.legal) return [];
+        const result = [];
+        for (const [name, file] of [["agb", "AGB.txt"], ["widerruf", "Widerrufsbelehrung.txt"]]) {
+            try {
+                const text = await this.legal.text(name);
+                if (text) result.push({ filename: file, content: Buffer.from(text.replace(/\n/g, "\r\n"), "utf-8"), contentType: "text/plain; charset=utf-8" });
+            } catch (error) {
+                Logger.logError("AccountHandler.legalAttachments", error);
+            }
+        }
+        return result;
+    }
+
+    /** Empfänger der Kopien (Rechnungen, Widerrufe) für den Betreiber. */
+    static ownerEmail() {
+        return String(process.env.INVOICE_COPY_EMAIL || process.env.LEGAL_EMAIL || "").trim() || null;
+    }
+
+    /**
+     * Bezahlbaustein: Ereignisse -> Mails (Bankdaten und Bestellbestätigung bei Überweisung, Zahlung mit Rechnung
+     * und E-Rechnung, Ablehnung, Eingangsbestätigung eines Widerrufs).
      */
     async paymentEvent(type, payment, details = {}) {
-        if (!payment.customerEmail) return;
+        if (type === "withdrawal") return this.withdrawalEvent(payment, details.withdrawal);
+        if (!payment?.customerEmail) return;
         const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(payment.amountCents / 100);
         if (type === "bank-pending" && details.bank) {
             const bank = details.bank;
-            await this.mailTo(payment.customerEmail, null, `Überweisung für ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`} - Bewerbungsmanager`, [
-                "Bitte überweise:",
+            await this.mailTo(payment.customerEmail, null, `Bestellung und Überweisung für ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`} - Bewerbungsmanager`, [
+                "Danke für deine Bestellung. Bitte überweise:",
                 "",
                 `Empfänger:        ${bank.holder}`,
                 `IBAN:             ${bank.iban}`,
@@ -242,13 +284,74 @@ export class AccountHandler {
                 `Betrag:           ${amount}`,
                 `Verwendungszweck: ${bank.purpose}`,
                 "",
-                "Sobald das Geld eingegangen ist, schalten wir die Laufzeit frei und schicken dir eine Bestätigung."
-            ].filter(line => line !== null));
+                "Sobald das Geld eingegangen ist, schalten wir die Laufzeit frei und schicken dir die Rechnung.",
+                "",
+                ...AccountHandler.contractLines(payment, amount)
+            ].filter(line => line !== null), await this.legalAttachments());
+        }
+        if (type === "paid") {
+            const invoice = details.invoice;
+            const until = details.period?.periodEnd;
+            const files = invoice ? [
+                { filename: `${invoice.number}.pdf`, content: invoice.pdf, contentType: "application/pdf" },
+                ...(invoice.xml ? [{ filename: `${invoice.number}.xml`, content: invoice.xml, contentType: "application/xml" }] : [])
+            ] : [];
+            // Bei PayPal/Karte ist das die erste Mail zur Bestellung - mit Vertragstext und AGB
+            const confirmation = payment.method !== "bank" && payment.consent;
+            await this.mailTo(payment.customerEmail, null, `Zahlung erhalten${invoice ? ` - Rechnung ${invoice.number}` : ""} - Bewerbungsmanager`, [
+                `Danke! Deine Zahlung über ${amount} (${payment.reference}) ist eingegangen.`,
+                until ? `Dein Konto ist jetzt bezahlt bis zum ${AccountHandler.formatDay(until)}.` : "",
+                invoice ? `Die Rechnung ${invoice.number} hängt an dieser E-Mail - als PDF und als E-Rechnung (XML nach EN 16931${invoice.xrechnung ? ", XRechnung" : ""}).` : "",
+                invoice ? "Beides findest du auch auf der Konto-Seite." : "",
+                ...(confirmation ? ["", ...AccountHandler.contractLines(payment, amount)] : [])
+            ].filter((line, index, all) => line !== "" || (all[index - 1] !== "" && index > 0)), [...files, ...(confirmation ? await this.legalAttachments() : [])]);
+
+            const owner = AccountHandler.ownerEmail();
+            if (owner && invoice) {
+                await this.mailTo(owner, null, `Rechnungskopie ${invoice.number} - Bewerbungsmanager`, [
+                    `Kopie der Rechnung ${invoice.number} an ${payment.customerEmail} (${payment.reference}).`,
+                    `Betrag: ${amount}, Zahlungsart: ${payment.method}, bezahlt am ${AccountHandler.formatDay(payment.paidAt ?? Date.now())}.`,
+                    invoice.missing?.length ? `Für XRechnung fehlt noch: ${invoice.missing.join(", ")}.` : "E-Rechnung im Format XRechnung 3.0.",
+                    "Die Dateien liegen auch auf dem Server unter invoices/."
+                ], files);
+            }
         }
         if (type === "rejected") {
             await this.mailTo(payment.customerEmail, null, "Überweisung nicht zugeordnet - Bewerbungsmanager", [
                 `Wir konnten zu deiner Überweisung ${payment.reference} (${amount}) keinen Geldeingang zuordnen.`,
                 "Bitte melde dich bei uns, falls du bereits überwiesen hast."
+            ]);
+        }
+    }
+
+    /**
+     * Eingangsbestätigung nach § 356a Abs. 4 BGB (Inhalt der Erklärung, Datum und Uhrzeit des Eingangs) an den
+     * Widerrufenden, Hinweis an den Betreiber. Bestätigt nur den Eingang, nicht die Wirksamkeit.
+     */
+    async withdrawalEvent(payment, withdrawal) {
+        if (!withdrawal) return;
+        const received = new Date(withdrawal.createdAt).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "full", timeStyle: "medium" });
+        const content = [
+            `  Name:     ${withdrawal.name}`,
+            `  Vertrag:  ${withdrawal.contract}`,
+            `  E-Mail:   ${withdrawal.email}`
+        ];
+        await this.mailTo(withdrawal.email, null, "Eingangsbestätigung deines Widerrufs - Bewerbungsmanager", [
+            `Deine Widerrufserklärung ist am ${received} Uhr bei uns eingegangen.`,
+            "",
+            "Inhalt deiner Erklärung:",
+            "  Hiermit widerrufe ich den folgenden Vertrag.",
+            ...content,
+            "",
+            "Diese E-Mail bestätigt nur den Eingang. Wir prüfen den Widerruf und melden uns."
+        ]);
+        const owner = AccountHandler.ownerEmail();
+        if (owner) {
+            await this.mailTo(owner, null, `Widerruf eingegangen${withdrawal.reference ? ` (${withdrawal.reference})` : ""} - Bewerbungsmanager`, [
+                `Eingang: ${received} Uhr`,
+                ...content,
+                payment ? `Zugeordnete Zahlung: ${payment.reference}, ${payment.months} Monat(e), Status ${payment.status}, Kunde ${payment.customerEmail}${withdrawal.emailMatches ? "" : " (E-Mail weicht ab - bitte prüfen)"}.` : "Keine Zahlung automatisch zugeordnet - bitte prüfen.",
+                "Erstattung (abzüglich anteiligem Wertersatz) innerhalb von 14 Tagen über dieselbe Zahlungsart; im Adminbereich unter \"Zahlungen & Rechnungen\" als erledigt markieren."
             ]);
         }
     }

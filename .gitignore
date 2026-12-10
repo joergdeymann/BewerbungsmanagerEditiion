@@ -45,6 +45,8 @@ logs/
 documents/
 # Konten, Sitzungen und abgeglichene Daten (Anmeldung), Mails im Entwicklungsmodus
 data/
+# Rechnungen (aufbewahren, aber nicht ins Git)
+invoices/
 error.log
 
 # ==========================================

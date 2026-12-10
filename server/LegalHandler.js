@@ -3,12 +3,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 /**
- * Route /api/legal/<impressum|datenschutz>: liefert den Text aus legal/<name>.html, die Platzhalter {{...}}
- * gefüllt mit den Angaben des Betreibers aus den Einstellungen (LEGAL_* in /etc/bewerbungsmanager.env).
+ * Route /api/legal/<impressum|datenschutz|agb|widerruf>: liefert den Text aus legal/<name>.html, die Platzhalter
+ * {{...}} gefüllt mit den Angaben des Betreibers aus den Einstellungen (LEGAL_*, PAYMENT_*, INVOICE_VAT_RATE).
  * Fehlt eine Pflichtangabe, steht dort ein markierter Hinweis.
+ * AGB und Widerrufsbelehrung sind Muster - der Adminbereich (Schritt "AGB und Widerruf") weist darauf hin.
  */
 export class LegalHandler {
-    static PAGES = ["impressum", "datenschutz"];
+    static PAGES = ["impressum", "datenschutz", "agb", "widerruf"];
     static DEFAULT_HOSTER = "netcup GmbH, Emmy-Noether-Straße 10, 76131 Karlsruhe, Deutschland";
 
     constructor(baseDir, env = process.env) {
@@ -36,7 +37,20 @@ export class LegalHandler {
         const email = String(this.env.LEGAL_EMAIL ?? "").trim();
         const phone = String(this.env.LEGAL_PHONE ?? "").trim();
         const smtp = String(this.env.SMTP_HOST ?? "").trim();
+        const appUrl = String(this.env.APP_URL ?? "").trim().replace(/\/$/, "");
+        const withdrawUrl = `${appUrl}/#/widerrufen`;
+        const cents = Number(String(this.env.PAYMENT_PRICE_CENTS_PER_MONTH ?? "").trim() || 200);
+        const rawRate = String(this.env.INVOICE_VAT_RATE ?? "").trim();
+        const rate = rawRate === "" ? 19 : Number(rawRate);
         return {
+            PHONE_INLINE: phone ? `, Telefon: ${LegalHandler.escape(phone)}` : "",
+            EMAIL_PLAIN: email ? LegalHandler.escape(email) : this.missing("LEGAL_EMAIL"),
+            WITHDRAW_LINK: `<a href="#/widerrufen">${LegalHandler.escape(appUrl ? withdrawUrl : "Vertrag widerrufen")}</a> (Schaltfläche "Vertrag widerrufen" unten auf jeder Seite)`,
+            PRICE_MONTH: LegalHandler.escape(new Intl.NumberFormat("de-DE", { style: "currency", currency: String(this.env.PAYMENT_CURRENCY || "EUR") }).format((Number.isFinite(cents) ? cents : 200) / 100)),
+            VAT_NOTE: rate > 0 ? `Alle Preise sind Endpreise und enthalten die gesetzliche Umsatzsteuer (${LegalHandler.escape(rate)} %).`
+                : "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).",
+            MIN_MONTHS: LegalHandler.escape(String(this.env.PAYMENT_MIN_MONTHS ?? "").trim() || "1"),
+            MAX_MONTHS: LegalHandler.escape(String(this.env.PAYMENT_MAX_MONTHS ?? "").trim() || "24"),
             NAME: this.value("LEGAL_NAME"),
             STREET: this.value("LEGAL_STREET"),
             CITY: this.value("LEGAL_CITY"),
@@ -60,6 +74,29 @@ export class LegalHandler {
         return template
             .replace(/<!--[\s\S]*?-->/g, "")
             .replace(/\{\{([A-Z_]+)\}\}/g, (match, key) => values[key] ?? match)
+            .trim();
+    }
+
+    /**
+     * Text ohne HTML (für Mail-Anhänge, z.B. AGB und Widerrufsbelehrung zur Vertragsbestätigung).
+     * @param {string} name Seite.
+     * @returns {Promise<string|null>}
+     */
+    async text(name) {
+        const html = await this.render(name);
+        if (html === null) return null;
+        return html
+            .replace(/<mark[^>]*>([\s\S]*?)<\/mark>/g, "$1")
+            .replace(/<a [^>]*href="#\/widerrufen"[^>]*>[\s\S]*?<\/a>/g, () => `${String(this.env.APP_URL ?? "").trim().replace(/\/$/, "")}/#/widerrufen`)
+            .replace(/<h2>([\s\S]*?)<\/h2>/g, "$1\n" )
+            .replace(/<h3>([\s\S]*?)<\/h3>/g, "\n$1\n")
+            .replace(/<li>/g, "- ")
+            .replace(/<br\s*\/?>/g, "\n")
+            .replace(/<\/(p|li|div)>/g, "\n")
+            .replace(/<[^>]+>/g, "")
+            .replace(/&quot;/g, "\"").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+            .split("\n").map(line => line.replace(/\s+/g, " ").trim()).join("\n")
+            .replace(/\n{3,}/g, "\n\n")
             .trim();
     }
 

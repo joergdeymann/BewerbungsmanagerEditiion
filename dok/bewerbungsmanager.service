@@ -7,7 +7,7 @@
 #   1. Benutzer ohne Anmelde-Shell anlegen:   useradd --system --home /opt/bewerbungsmanager --shell /usr/sbin/nologin bewerbung
 #   2. Programm nach /opt/bewerbungsmanager:  git clone ... /opt/bewerbungsmanager   (oder Dateien kopieren)
 #      Datenordner anlegen (müssen vorhanden sein, sonst darf der Dienst dort nicht schreiben):
-#                                             cd /opt/bewerbungsmanager && mkdir -p documents data && touch error.log
+#                                             cd /opt/bewerbungsmanager && mkdir -p documents data invoices && touch error.log
 #      Besitzer setzen:                       chown -R bewerbung:bewerbung /opt/bewerbungsmanager
 #   3. Node.js 22 installieren (z.B. über NodeSource) und prüfen:  node -v
 #   4. Einstellungen:  cp dok/bewerbungsmanager.env.example /etc/bewerbungsmanager.env
@@ -50,7 +50,7 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 # "-" vorn: fehlt ein Pfad, startet der Dienst trotzdem (Schreiben dorthin geht dann aber nicht)
-ReadWritePaths=-/opt/bewerbungsmanager/documents -/opt/bewerbungsmanager/data -/opt/bewerbungsmanager/error.log
+ReadWritePaths=-/opt/bewerbungsmanager/documents -/opt/bewerbungsmanager/data -/opt/bewerbungsmanager/invoices -/opt/bewerbungsmanager/error.log
 # Nur nötig, wenn der Server-Chrome (LinkedIn, nur Admin) genutzt wird:
 # ReadWritePaths=-/opt/bewerbungsmanager/.chrome-profile
 

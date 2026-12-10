@@ -31,6 +31,130 @@
    display: flex;
    flex-wrap: wrap;
    gap: 8px;
+   margin: 0;
+   padding: 0;
+   border: 0;
+}
+
+.payment-methods legend {
+   margin-bottom: 6px;
+   padding: 0;
+}
+
+/* Zahlungsart als Kachel mit Logo/Symbol (Auswahl, noch keine Zahlung) */
+.payment-method {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   min-width: 180px;
+   padding: 8px 12px;
+   border: 2px solid var(--border-color, #ccc);
+   border-radius: var(--radius-sm, 6px);
+   background: #fff;
+   cursor: pointer;
+}
+
+.payment-method:hover {
+   border-color: var(--primary, #4f46e5);
+}
+
+.payment-method--active {
+   border-color: var(--primary, #4f46e5);
+   box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.15);
+}
+
+.payment-method input {
+   margin: 0;
+}
+
+.payment-method-icon {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   width: 100px;
+   height: 32px;
+}
+
+.payment-logo {
+   display: block;
+   max-width: 100px;
+   height: auto;
+}
+
+.payment-icon {
+   width: 48px;
+   height: 32px;
+}
+
+.payment-method-text small {
+   color: var(--text-muted, #64748b);
+}
+
+.payment-billing {
+   padding: 8px 12px;
+   border: 1px solid var(--border-color, #ddd);
+   border-radius: var(--radius-sm, 6px);
+}
+
+.payment-billing summary {
+   cursor: pointer;
+}
+
+.payment-hint {
+   margin: 6px 0;
+   color: var(--text-muted, #64748b);
+   font-size: 0.9em;
+}
+
+.payment-billing-grid {
+   display: grid;
+   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+   gap: 8px 12px;
+}
+
+.payment-field {
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+   font-size: 0.9em;
+}
+
+.payment-field input {
+   padding: 6px 8px;
+   font: inherit;
+}
+
+.payment-summary {
+   padding: 8px 12px;
+   border-radius: var(--radius-sm, 6px);
+   background: var(--surface-muted, #f8fafc);
+}
+
+.payment-summary p {
+   margin: 2px 0;
+}
+
+.payment-check {
+   display: flex;
+   align-items: flex-start;
+   gap: 8px;
+   font-size: 0.92em;
+}
+
+.payment-check input {
+   margin-top: 3px;
+}
+
+.payment-button--order {
+   background: var(--primary, #4f46e5);
+   border-color: var(--primary, #4f46e5);
+   color: #fff;
+   font-weight: bold;
+}
+
+.payment-withdrawn {
+   color: #b45309;
+   font-weight: bold;
 }
 
 .payment-button {
@@ -44,13 +168,6 @@
 
 .payment-button:hover:not(:disabled) {
    border-color: var(--primary, #4f46e5);
-}
-
-.payment-button--paypal {
-   background: #ffc439;
-   border-color: #ffc439;
-   color: #111;
-   font-weight: bold;
 }
 
 .payment-button:disabled {
@@ -140,3 +257,120 @@
       font-size: 0.85em;
    }
 }
+
+/* Widerrufsfunktion (§ 356a BGB) */
+.withdrawal-form {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+   max-width: 560px;
+}
+
+.withdrawal-form .payment-field input,
+.withdrawal-form .payment-field textarea {
+   padding: 8px;
+   font: inherit;
+}
+
+.withdrawal-summary {
+   padding: 10px 14px;
+   border: 1px solid var(--border-color, #ddd);
+   border-radius: var(--radius-sm, 6px);
+   background: var(--surface-muted, #f8fafc);
+}
+
+.withdrawal-summary dt {
+   font-weight: bold;
+}
+
+.withdrawal-summary dd {
+   margin: 0 0 6px;
+}
+
+.withdrawal-actions {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+}
+
+.payment-button--withdraw {
+   background: #b91c1c;
+   border-color: #b91c1c;
+   color: #fff;
+   font-weight: bold;
+}
+
+/* Gegen allgemeine Formular-Stile des Programms (z.B. .field input / .field p): Auswahlfelder und Texte im Block */
+.payment-block.payment-block input[type="radio"],
+.payment-block.payment-block input[type="checkbox"] {
+   flex: 0 0 auto;
+   width: auto;
+   margin: 3px 0 0;
+   padding: 0;
+   border: 0;
+   box-shadow: none;
+}
+
+.payment-block.payment-block .payment-method,
+.payment-block.payment-block .payment-check {
+   margin-left: 0;
+   color: var(--text-main, #1e293b);
+   font-size: 0.95em;
+   font-weight: normal;
+}
+
+.payment-block.payment-block .payment-method-text {
+   font-weight: bold;
+}
+
+.payment-block.payment-block .payment-method-text small {
+   font-weight: normal;
+}
+
+.payment-block.payment-block .payment-summary p,
+.payment-block.payment-block .payment-hint {
+   padding: 0;
+   border: 0;
+   background: none;
+}
+
+.payment-block.payment-block .payment-summary p {
+   color: var(--text-main, #1e293b);
+}
+
+.payment-block.payment-block .payment-check a {
+   display: inline;
+   padding: 0;
+   border: 0;
+   background: none;
+   box-shadow: none;
+   color: var(--primary, #4f46e5);
+   font-weight: normal;
+   text-decoration: underline;
+}
+
+.payment-block.payment-block .payment-field {
+   margin-left: 0;
+}
+
+.payment-block.payment-block .payment-button--order {
+   padding: 10px 20px;
+   border: 1px solid var(--primary, #4f46e5);
+   background: var(--primary, #4f46e5);
+   color: #fff;
+   font-weight: bold;
+}
+
+.payment-block.payment-block .payment-button--order:disabled {
+   opacity: 0.6;
+}
+
+.payment-block.payment-block .payment-message {
+   padding: 8px 12px;
+   border: 0;
+   color: var(--text-main, #1e293b);
+}
+
+.payment-block.payment-block .payment-message--info { background: #eef2ff; }
+.payment-block.payment-block .payment-message--ok { background: #e8f5e9; }
+.payment-block.payment-block .payment-message--error { background: #fdecea; color: #991b1b; }

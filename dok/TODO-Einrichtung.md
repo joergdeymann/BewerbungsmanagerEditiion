@@ -1,5 +1,9 @@
 # TODO: Was noch von Hand einzustellen ist
 
+> **Bequemer im Adminbereich:** `/admin/` &rarr; Reiter **Einrichtung** führt Schritt für Schritt durch diese
+> Liste, mit Eingabefeldern (gelten sofort), Testmail, Verbindungsprüfung PayPal/Stripe, Musterrechnung und
+> Haken je Schritt. Diese Datei ist die Fassung zum Ausdrucken.
+
 Stand: 10.12.2026. Alles, was das Programm nicht selbst kann: Konten bei Anbietern, Zugangsdaten,
 Server-Einstellungen, rechtliche Prüfung. Die Einstellungen stehen (außer wo anders angegeben) in
 **`/etc/bewerbungsmanager.env`** auf dem Server - Vorlage: `dok/bewerbungsmanager.env.example`.
@@ -19,7 +23,7 @@ Abhaken: `- [ ]` -> `- [x]`
       Wo: netcup CCP -> Domains -> DNS. Beispiel: `bewerbung.example.de -> <IP des Servers>`.
 - [ ] **Node.js 22** installieren und prüfen: `node -v`.
 - [ ] **Programm einrichten** nach der Anleitung oben in `dok/bewerbungsmanager.service`
-      (Benutzer `bewerbung`, Ordner `/opt/bewerbungsmanager`, `mkdir -p documents data && touch error.log`,
+      (Benutzer `bewerbung`, Ordner `/opt/bewerbungsmanager`, `mkdir -p documents data invoices && touch error.log`,
       Dienst aktivieren).
 - [ ] **Firewall**: nur 22 (SSH), 80 und 443 offen; Port 3000 **nicht** von außen.
       `sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable`
@@ -54,20 +58,30 @@ Abhaken: `- [ ]` -> `- [x]`
 
 ## 5. Impressum, Datenschutz, Footer
 
-- [ ] Eintragen: `LEGAL_NAME`, `LEGAL_STREET`, `LEGAL_CITY`, `LEGAL_EMAIL`, optional `LEGAL_PHONE`.
-      Erscheint im Impressum, in der Datenschutzerklärung und einzeilig im Footer.
+- [ ] Eintragen: `LEGAL_NAME`, `LEGAL_STREET`, `LEGAL_CITY` (Format "12345 Ort"), `LEGAL_EMAIL`, `LEGAL_PHONE`
+      (für E-Rechnungen im Format XRechnung Pflicht). Erscheint im Impressum, in der Datenschutzerklärung,
+      in AGB/Widerrufsbelehrung und einzeilig im Footer.
 - [ ] Danach die Seiten `#/impressum` und `#/datenschutz` ansehen: keine gelb markierten Stellen mehr.
 - [ ] Texte anpassen, falls nötig: `legal/impressum.html`, `legal/datenschutz.html`.
-- [ ] **Rechtlich prüfen lassen** (Anwalt oder z.B. IHK/Händlerbund) - ich bin kein Anwalt. Besonders:
-  - [ ] **AGB** und **Widerrufsbelehrung** für die bezahlte Laufzeit (digitale Dienstleistung für Verbraucher)
-        - fehlen noch und sind für den Verkauf an Verbraucher nötig.
-  - [ ] **Knopf-Beschriftung** ("Button-Lösung", § 312j BGB): Die Zahlknöpfe heißen "Mit PayPal bezahlen" usw.;
-        prüfen lassen, ob das reicht oder z.B. "Zahlungspflichtig bestellen" nötig ist
-        (Text in `payment/client/PaymentWidget.js`).
+- [ ] **AGB und Widerrufsbelehrung - MUSTER, MÜSSEN ANGEPASST WERDEN:** `legal/agb.html`, `legal/widerruf.html`
+      (Seiten `#/agb`, `#/widerruf`). Einfache Muster, keine Rechtsberatung. Vor der ersten echten Zahlung
+      anpassen und rechtlich prüfen lassen. Siehe Adminbereich, Schritt "AGB und Widerruf".
+- [ ] **Rechtlich prüfen lassen** (Anwalt oder z.B. IHK/Händlerbund) - ich bin kein Anwalt. Schon eingebaut, aber
+      mit prüfen lassen:
+  - [ ] **Bestellablauf**: Zahlungsart wählen (Logo/Symbol), Zusammenfassung mit Laufzeit, Gesamtpreis und Steuer,
+        Haken AGB, gesonderter Haken "Leistung sofort beginnen / Wertersatz bei Widerruf", Knopf
+        "Zahlungspflichtig bestellen" (§ 312j BGB). Bestellbestätigung per Mail mit AGB und Widerrufsbelehrung.
+  - [ ] **Widerrufsfunktion** (§ 356a BGB, Pflicht seit 19.06.2026): "Vertrag widerrufen" unten auf jeder Seite,
+        zweistufig ("Widerruf bestätigen"), sofortige Eingangsbestätigung per Mail. Widerrufe im Adminbereich
+        unter "Zahlungen & Rechnungen" bearbeiten (Erstattung von Hand, innerhalb 14 Tagen).
   - [ ] **Preisangabe**: 2,00 € je Monat - mit Hinweis zur Umsatzsteuer (bei Kleinunternehmerregelung:
         "Kein Ausweis der Umsatzsteuer gemäß § 19 UStG").
-  - [ ] **Belege/Rechnungen** für Zahlungen (bisher nur Bestätigungsmail; für die Buchhaltung ggf.
-        Rechnungsnummer und Hinweis § 19 UStG).
+  - [ ] **Rechnungen**: werden automatisch erstellt (PDF und E-Rechnung XML nach EN 16931, bei vollständigen
+        Angaben XRechnung 3.0; fortlaufende Nummer, mit Umsatzsteuer oder Hinweis § 19 UStG) und dem Kunden
+        geschickt, Kopie an `INVOICE_COPY_EMAIL` (sonst `LEGAL_EMAIL`); Ausfertigung in `invoices/`. Einstellen:
+        `INVOICE_VAT_RATE` (19 oder 0 bei Kleinunternehmerregelung), `LEGAL_TAX_ID` bzw. `LEGAL_VAT_ID`.
+        Musterrechnung und "E-Rechnung prüfen" im Adminbereich. `invoices/` in die Datensicherung aufnehmen.
+        Anschrift des Kunden: bis 250 € nicht nötig (Kleinbetragsrechnung), darüber fragt das Programm sie ab.
 
 ## 6. Bezahlen
 

@@ -1,0 +1,136 @@
+// server/admin/SettingsStore.js
+import fs from "node:fs/promises";
+import path from "node:path";
+import { SETTINGS, SETTINGS_BY_KEY } from "./SettingsDefinitions.js";
+
+/**
+ * Im Adminbereich gepflegte Einstellungen: data/settings.json { values: { KEY: Wert }, checklist: { Schritt: true } }.
+ * Die Werte überschreiben die Einstellungsdatei (/etc/bewerbungsmanager.env) und werden in process.env
+ * übernommen - sofort wirksam, ohne Neustart. Ein gelöschter Wert fällt auf die Einstellungsdatei zurück.
+ */
+export class SettingsStore {
+    constructor(dataDir, env = process.env) {
+        this.file = path.join(path.resolve(dataDir), "settings.json");
+        this.env = env;
+        this.base = {};
+        this.data = { values: {}, checklist: {} };
+    }
+
+    /** Beim Start: Werte der Einstellungsdatei merken, gepflegte Werte darüberlegen. */
+    async load() {
+        SETTINGS.forEach(({ key }) => { this.base[key] = this.env[key]; });
+        try {
+            const data = JSON.parse(await fs.readFile(this.file, "utf-8"));
+            this.data = { values: data.values ?? {}, checklist: data.checklist ?? {} };
+        } catch (error) {
+            if (error.code !== "ENOENT") throw error;
+        }
+        this.apply();
+    }
+
+    apply() {
+        SETTINGS.forEach(({ key }) => {
+            const value = this.data.values[key] ?? this.base[key];
+            if (value === undefined || value === null || value === "") delete this.env[key];
+            else this.env[key] = String(value);
+        });
+    }
+
+    async save() {
+        await fs.mkdir(path.dirname(this.file), { recursive: true });
+        const temp = `${this.file}.${process.pid}.tmp`;
+        await fs.writeFile(temp, JSON.stringify(this.data, null, 1), { mode: 0o600 });
+        await fs.rename(temp, this.file);
+    }
+
+    static mask(value) {
+        const text = String(value ?? "");
+        if (!text) return "";
+        return text.length <= 8 ? "••••" : `••••${text.slice(-4)}`;
+    }
+
+    /** Für den Adminbereich: alle Einstellungen mit aktuellem Wert (Geheimnisse maskiert) und Herkunft. */
+    view() {
+        return SETTINGS.map(setting => {
+            const value = this.env[setting.key] ?? "";
+            const source = this.data.values[setting.key] !== undefined ? "admin" : this.base[setting.key] ? "env" : "";
+            return {
+                ...setting,
+                value: setting.type === "secret" ? "" : value,
+                masked: setting.type === "secret" ? SettingsStore.mask(value) : undefined,
+                isSet: value !== "",
+                source
+            };
+        });
+    }
+
+    /**
+     * Werte übernehmen. Geheimnisse: leer = unverändert. null = Wert aus dem Adminbereich entfernen
+     * (dann gilt wieder die Einstellungsdatei).
+     * @param {Object<string, string|null>} values
+     * @returns {Promise<string[]>} Fehlermeldungen (leer = gespeichert).
+     */
+    async update(values) {
+        const errors = [];
+        const next = { ...this.data.values };
+        Object.entries(values ?? {}).forEach(([key, raw]) => {
+            const setting = SETTINGS_BY_KEY[key];
+            if (!setting) return;
+            if (raw === null) {
+                delete next[key];
+                return;
+            }
+            const value = String(raw).trim();
+            if (setting.type === "secret" && value === "") return;
+            const error = SettingsStore.validate(setting, value);
+            if (error) errors.push(`${setting.label}: ${error}`);
+            else if (value === "" && !this.base[key]) delete next[key];
+            else next[key] = value;
+        });
+        if (errors.length) return errors;
+
+        this.data.values = next;
+        this.apply();
+        await this.save();
+        return [];
+    }
+
+    static validate(setting, value) {
+        if (value === "") return null;
+        if (value.length > 2000) return "zu lang";
+        if (setting.type === "number" && !/^\d+$/.test(value)) return "bitte eine ganze Zahl";
+        if (setting.type === "email" && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value)) return "keine gültige E-Mail-Adresse";
+        if (setting.type === "url") {
+            try {
+                const url = new URL(value);
+                if (!/^https?:$/.test(url.protocol) || url.pathname !== "/" || url.search || url.hash) return "nur Adresse wie https://bewerbung.example.de (ohne Pfad)";
+            } catch {
+                return "keine gültige Adresse";
+            }
+        }
+        if (setting.type === "select" && !setting.options.some(([option]) => option === value)) return "ungültige Auswahl";
+        if (setting.key === "BANK_IBAN" && !SettingsStore.validIban(value)) return "IBAN ungültig (Prüfziffer)";
+        if (/[\r\n]/.test(value) && setting.type !== "textarea") return "keine Zeilenumbrüche";
+        return null;
+    }
+
+    static validIban(value) {
+        const iban = value.replace(/\s/g, "").toUpperCase();
+        if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)) return false;
+        const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, char => String(char.charCodeAt(0) - 55));
+        let rest = 0;
+        for (const digit of digits) rest = (rest * 10 + Number(digit)) % 97;
+        return rest === 1;
+    }
+
+    get checklist() {
+        return this.data.checklist;
+    }
+
+    async setChecklist(step, done) {
+        if (!/^[a-z0-9-]{1,40}$/.test(String(step))) return;
+        if (done) this.data.checklist[step] = new Date().toISOString();
+        else delete this.data.checklist[step];
+        await this.save();
+    }
+}

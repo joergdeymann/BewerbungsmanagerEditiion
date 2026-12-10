@@ -1,0 +1,203 @@
+// admin/SetupSteps.js
+/**
+ * Inhalt der Einrichtungsanleitung im Adminbereich (Reiter "Einrichtung"): je Schritt Titel, kurze Einleitung,
+ * Anleitung Schritt für Schritt, dazugehörige Einstellungen (group, siehe server/admin/SettingsDefinitions.js)
+ * und Prüfknöpfe. Texte hier anpassen; {{APP_URL}} wird durch die eingestellte Adresse ersetzt.
+ *
+ * Bausteine in den Texten: <pre data-copy>Befehl</pre> bekommt einen Knopf "Kopieren".
+ */
+export const SETUP_STEPS = [
+    {
+        id: "overview",
+        title: "Überblick",
+        intro: "Diese Anleitung führt dich einmal durch alles, was das Programm nicht selbst einstellen kann. Arbeite die Schritte der Reihe nach ab und hake jeden ab, wenn er erledigt ist. Einstellungen trägst du direkt hier ein - sie gelten sofort, ein Neustart ist nicht nötig.",
+        steps: [
+            "Schritte 1-2 machst du einmal auf dem Server (per SSH), alles danach hier im Adminbereich.",
+            "Grüner Punkt = alle Pflichtangaben eines Schritts sind eingetragen; Haken = von dir als erledigt markiert.",
+            "Hier gespeicherte Werte haben Vorrang vor der Einstellungsdatei <code>/etc/bewerbungsmanager.env</code>. Mit \"Entfernen\" gilt wieder der Wert aus der Datei.",
+            "Kennwörter und Schlüssel werden nie angezeigt (nur die letzten 4 Zeichen). Leeres Feld beim Speichern = unverändert.",
+            "Die gleiche Liste gibt es zum Ausdrucken in <code>dok/TODO-Einrichtung.md</code>."
+        ]
+    },
+    {
+        id: "server",
+        title: "Server bei netcup",
+        intro: "Ein eigener Server (VPS oder Root-Server), auf dem Node.js läuft. Reines Webhosting reicht nicht.",
+        steps: [
+            "<strong>Server buchen:</strong> netcup Kundencenter (CCP) &rarr; Produkte &rarr; VPS oder Root-Server, Betriebssystem Debian 12 oder Ubuntu 24.04.",
+            "<strong>Vertrag zur Auftragsverarbeitung (AVV)</strong> abschließen: CCP &rarr; Stammdaten &rarr; Auftragsverarbeitung. Pflicht nach DSGVO.",
+            "<strong>Domain</strong> auf den Server zeigen lassen: CCP &rarr; Domains &rarr; DNS, A-Eintrag (und AAAA für IPv6) mit der IP des Servers.",
+            "Per SSH anmelden und <strong>Node.js 22</strong> installieren:<pre data-copy>curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -\nsudo apt install -y nodejs git\nnode -v</pre>",
+            "<strong>Programm einrichten:</strong><pre data-copy>sudo useradd --system --home /opt/bewerbungsmanager --shell /usr/sbin/nologin bewerbung\nsudo git clone https://github.com/joergdeymann/BewerbungsmanagerEditiion.git /opt/bewerbungsmanager\ncd /opt/bewerbungsmanager && sudo mkdir -p documents data invoices && sudo touch error.log\nsudo chown -R bewerbung:bewerbung /opt/bewerbungsmanager</pre>",
+            "<strong>Einstellungsdatei</strong> anlegen (mindestens APP_URL; den Rest kannst du hier im Adminbereich pflegen):<pre data-copy>sudo cp dok/bewerbungsmanager.env.example /etc/bewerbungsmanager.env\nsudo chmod 600 /etc/bewerbungsmanager.env\nsudo nano /etc/bewerbungsmanager.env</pre>",
+            "<strong>Dienst</strong> einrichten und starten:<pre data-copy>sudo cp dok/bewerbungsmanager.service /etc/systemd/system/\nsudo systemctl daemon-reload\nsudo systemctl enable --now bewerbungsmanager\nsystemctl status bewerbungsmanager</pre>",
+            "<strong>Firewall:</strong> nur SSH, 80 und 443 offen - Port 3000 nicht:<pre data-copy>sudo ufw allow OpenSSH\nsudo ufw allow 80,443/tcp\nsudo ufw enable</pre>",
+            "<strong>Datensicherung</strong> einrichten: täglich <code>data/</code> (Konten, Zahlungen, Einstellungen), <code>documents/</code> (Dateien) und <code>invoices/</code> (Rechnungen) sichern, z.B. netcup-Snapshots oder <code>restic</code> auf ein anderes Ziel."
+        ]
+    },
+    {
+        id: "webserver",
+        title: "nginx und HTTPS",
+        intro: "nginx nimmt die Anfragen an, sorgt für HTTPS und leitet an das Programm weiter.",
+        steps: [
+            "Installieren:<pre data-copy>sudo apt install -y nginx certbot python3-certbot-nginx</pre>",
+            "Vorlage kopieren und <strong>Variante B</strong> verwenden (Variante A auskommentieren, Domain eintragen):<pre data-copy>sudo cp /opt/bewerbungsmanager/dok/nginx-bewerbungsmanager.conf /etc/nginx/sites-available/bewerbungsmanager\nsudo nano /etc/nginx/sites-available/bewerbungsmanager\nsudo ln -s /etc/nginx/sites-available/bewerbungsmanager /etc/nginx/sites-enabled/\nsudo nginx -t && sudo systemctl reload nginx</pre>",
+            "Prüfen, dass die Zeile <code>proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;</code> drin ist - ohne sie wäre jeder Besucher Admin.",
+            "<strong>Zertifikat</strong> holen (erneuert sich danach von selbst):<pre data-copy>sudo certbot --nginx -d bewerbung.example.de</pre>",
+            "<strong>Protokolle</strong> nach 14 Tagen löschen (so steht es in der Datenschutzerklärung): in <code>/etc/logrotate.d/nginx</code> muss <code>rotate 14</code> bei <code>daily</code> stehen.",
+            "Im Browser <code>https://bewerbung.example.de</code> öffnen - die App erscheint."
+        ]
+    },
+    {
+        id: "basis",
+        group: "basis",
+        title: "Adresse der App",
+        intro: "Die öffentliche Adresse wird für Links in E-Mails, für Passkeys und für die Rückkehr von PayPal und Stripe gebraucht.",
+        steps: [
+            "Adresse genau so eintragen, wie sie im Browser steht, mit <code>https://</code> und ohne / am Ende.",
+            "Passkeys gelten für diese Adresse. Wird sie später geändert, müssen alle Nutzer ihren Passkey neu einrichten - also gleich die endgültige Domain nehmen.",
+            "Port und Adresse, auf denen Node lauscht (HOST/PORT), stehen in der Einstellungsdatei und brauchen einen Neustart: <code>sudo systemctl restart bewerbungsmanager</code>."
+        ],
+        runtime: true
+    },
+    {
+        id: "mail",
+        group: "mail",
+        title: "E-Mail-Versand",
+        intro: "Für Anmeldelinks, Erinnerungen, Bankdaten bei Überweisung und Rechnungen.",
+        steps: [
+            "Postfach anlegen, z.B. <code>bewerbung@example.de</code>: netcup CCP &rarr; Produkte &rarr; dein Webhosting/Mail-Paket &rarr; E-Mail.",
+            "Den <strong>Mailserver</strong> ablesen (steht beim Postfach, z.B. <code>mxf9a1.netcup.net</code>) und unten eintragen, dazu Postfach und Kennwort.",
+            "Speichern, dann <strong>Testmail</strong> an dich selbst schicken.",
+            "Damit Mails nicht im Spam landen: SPF, DKIM und DMARC für die Domain prüfen (netcup CCP &rarr; Domains &rarr; DNS; netcup richtet SPF/DKIM für eigene Postfächer meist selbst ein)."
+        ],
+        actions: ["test-mail"]
+    },
+    {
+        id: "legal",
+        group: "legal",
+        title: "Impressum und Datenschutz",
+        intro: "Diese Angaben erscheinen im Impressum, in der Datenschutzerklärung, einzeilig im Footer und auf jeder Rechnung.",
+        steps: [
+            "Name bzw. Firma, Anschrift und E-Mail eintragen.",
+            "Die Seiten ansehen: keine gelb markierten Stellen mehr. <a href=\"/#/impressum\" target=\"_blank\">Impressum</a> · <a href=\"/#/datenschutz\" target=\"_blank\">Datenschutz</a>",
+            "Texte bei Bedarf anpassen: <code>legal/impressum.html</code>, <code>legal/datenschutz.html</code>.",
+            "Das <strong>Telefon</strong> ist für E-Rechnungen im Format XRechnung Pflicht (siehe Schritt \"Steuer und Rechnungen\").",
+            "<strong>Rechtlich prüfen lassen</strong> (Anwalt, IHK oder Händlerbund), besonders vor dem Verkauf - zusammen mit AGB und Widerrufsbelehrung (nächster Schritt)."
+        ],
+        actions: ["legal-pages"]
+    },
+    {
+        id: "terms",
+        title: "AGB und Widerruf",
+        intro: "Für den Verkauf der Laufzeit gibt es eine einfache AGB, eine Widerrufsbelehrung mit Muster-Widerrufsformular und die vorgeschriebene Schaltfläche \"Vertrag widerrufen\". Die Texte sind ein MUSTER als Ausgangspunkt.",
+        warning: "<strong>Muss angepasst werden:</strong> AGB und Widerrufsbelehrung sind einfache Muster und keine Rechtsberatung. Vor der ersten echten Zahlung an deine Situation anpassen und rechtlich prüfen lassen (Anwalt, IHK, Händlerbund oder ein Rechtstexte-Dienst). Erst danach diesen Schritt abhaken.",
+        steps: [
+            "<strong>AGB lesen und anpassen:</strong> Datei <code>legal/agb.html</code>. Name, Anschrift, Preis, Steuerhinweis und Laufzeiten werden automatisch aus den Einstellungen eingesetzt. Zu prüfen sind z.B. Leistungsbeschreibung, Verfügbarkeit, Löschfristen und Haftung.",
+            "<strong>Widerrufsbelehrung anpassen:</strong> Datei <code>legal/widerruf.html</code> - folgt dem gesetzlichen Muster für Dienstleistungen mit dem seit 19.06.2026 nötigen Hinweis auf die Online-Widerrufsfunktion (§ 356a BGB).",
+            "Nach jeder Änderung das <strong>Stand-Datum</strong> anpassen (Schritt \"Impressum und Datenschutz\", Feld \"Stand\").",
+            "<strong>Bestellablauf</strong> (schon eingebaut): Vor dem Bezahlen bestätigt der Kunde die AGB und - getrennt davon - dass die Leistung sofort beginnen soll und er bei einem Widerruf anteilig zahlt (Wertersatz). Der Knopf heißt \"Zahlungspflichtig bestellen\" (§ 312j BGB). Laufzeit, Gesamtpreis und Steuer stehen direkt darüber.",
+            "<strong>Bestellbestätigung</strong> (schon eingebaut): Der Kunde bekommt per Mail den Vertragstext mit AGB und Widerrufsbelehrung als Anhang - bei Überweisung sofort, bei PayPal/Karte mit der Zahlungsbestätigung.",
+            "<strong>Widerrufsfunktion</strong> (schon eingebaut): Unten auf jeder Seite steht \"Vertrag widerrufen\" - auch ohne Anmeldung. Der Kunde gibt Name, Vertrag und E-Mail an und klickt \"Widerruf bestätigen\"; er bekommt sofort eine Eingangsbestätigung mit Datum und Uhrzeit, du eine Kopie.",
+            "<strong>Widerruf bearbeiten:</strong> Reiter \"Zahlungen &amp; Rechnungen\" &rarr; \"Widerrufe\". Innerhalb von 14 Tagen erstatten (über dieselbe Zahlungsart, z.B. im PayPal-Konto \"Rückzahlung\"), dabei darf der Anteil für die schon genutzte Zeit einbehalten werden. Dann als erledigt markieren. Eine Gutschrift/Stornorechnung erstellst du bei Bedarf selbst.",
+            "Bezahlt wird nur mit Konto, die Kunden sind meist Verbraucher. Geschäftskunden (B2B) haben kein Widerrufsrecht - die Funktion steht trotzdem für alle bereit."
+        ],
+        actions: ["terms-pages"]
+    },
+    {
+        id: "tax",
+        group: "tax",
+        title: "Steuer und Rechnungen",
+        intro: "Zu jeder bezahlten Laufzeit erstellt das Programm automatisch eine Rechnung als PDF und als E-Rechnung (XML), schickt beides dem Kunden, eine Kopie an dich und legt eine Ausfertigung in invoices/ ab (nur für dich erreichbar).",
+        steps: [
+            "<strong>Umsatzsteuer wählen:</strong> Regelbesteuert &rarr; 19 %. Mit Kleinunternehmerregelung (§ 19 UStG) &rarr; 0 % - dann steht auf der Rechnung \"Kein Ausweis der Umsatzsteuer gemäß § 19 UStG\". Wer als Kleinunternehmer trotzdem 19 % ausweist, schuldet die Steuer trotzdem (§ 14c UStG). Im Zweifel Steuerberater oder Finanzamt fragen.",
+            "Der Preis (Schritt \"Preise\") ist der <strong>Endpreis inkl. Umsatzsteuer</strong>; Netto und Steuer werden auf der Rechnung herausgerechnet.",
+            "Steuernummer bzw. USt-IdNr. eintragen.",
+            "Mit <strong>\"Musterrechnung ansehen\"</strong> prüfen, ob alle Angaben stimmen.",
+            "Rechnungen liegen unter <code>invoices/&lt;Jahr&gt;/RE-&lt;Jahr&gt;-00001.pdf</code>, fortlaufend nummeriert. Sie bleiben auch erhalten, wenn ein Konto gelöscht wird - gesetzliche Aufbewahrungspflicht. Den Ordner in die Datensicherung aufnehmen.",
+            "<strong>Anschrift des Kunden:</strong> Bis 250 € brutto genügt eine Kleinbetragsrechnung (§ 33 UStDV) - ohne Anschrift des Kunden. Bei 2 € je Monat und höchstens 24 Monaten ist das immer der Fall. Wer mehr bestellt, muss die Rechnungsadresse angeben (prüft das Programm). Freiwillig kann jeder Kunde eine Rechnungsadresse angeben, z.B. für seine Steuererklärung.",
+            "<strong>E-Rechnung:</strong> Jede Rechnung gibt es zusätzlich als XML nach EN 16931 (UBL). Pflicht ist das nur zwischen Unternehmen und erst ab 2027/2028 - an Privatkunden und als Kleinbetragsrechnung bis 250 € nicht. Kleinunternehmer müssen keine E-Rechnungen ausstellen.",
+            "Sind alle Angaben da, ist die E-Rechnung eine <strong>XRechnung 3.0</strong>. Dafür braucht es zusätzlich dein Telefon, PLZ und Ort im Format \"12345 Musterstadt\" und vom Kunden PLZ und Ort (Rechnungsadresse). Fehlt etwas, bleibt es eine E-Rechnung nach EN 16931 ohne die deutschen Zusatzregeln. Was fehlt, zeigt \"E-Rechnung prüfen\".",
+            "<strong>Kopie an dich:</strong> Jede Rechnung (PDF und XML) geht zusätzlich an die Adresse \"Rechnungskopie an\" - z.B. das Postfach für deine Buchhaltung. Die XML kannst du mit einem E-Rechnungs-Prüfprogramm (z.B. dem KoSIT-Validator) kontrollieren.",
+            "Die E-Rechnungen liegen neben den PDFs: <code>invoices/&lt;Jahr&gt;/RE-&lt;Jahr&gt;-00001.xml</code>."
+        ],
+        actions: ["invoice-preview", "einvoice-check"]
+    },
+    {
+        id: "price",
+        group: "price",
+        title: "Preise und Laufzeit",
+        intro: "Der Kunde wählt die Monate, der Betrag ergibt sich aus Monate × Preis je Monat.",
+        steps: [
+            "Preis in Cent eintragen (200 = 2,00 €, Endpreis inkl. Umsatzsteuer).",
+            "Gebühren je Zahlung bedenken: PayPal 2,99 % + 0,39 €, Stripe 1,5 % + 0,25 € (Standardkarten aus dem EWR). Bei 1 Monat für 2 € bleiben bei PayPal rund 1,55 €. Eine Mindestlaufzeit von z.B. 3 Monaten lohnt sich.",
+            "Erinnerungen bei abgelaufener Zahlung gehen an Tag 20, 40 und 58 raus, an Tag 60 wird das Konto gelöscht. Zusatztext für diese Mails optional."
+        ]
+    },
+    {
+        id: "paypal",
+        group: "paypal",
+        title: "PayPal",
+        intro: "PayPal deckt das PayPal-Konto und - ohne Stripe - auch die Kreditkarte als Gastzahlung ab.",
+        steps: [
+            "<strong>PayPal-Geschäftskonto</strong> anlegen (kostenlos) oder Privatkonto umwandeln: <a href=\"https://www.paypal.com/de/business\" target=\"_blank\" rel=\"noopener\">paypal.com/de/business</a>.",
+            "Im Entwicklerbereich anmelden: <a href=\"https://developer.paypal.com/dashboard/applications\" target=\"_blank\" rel=\"noopener\">developer.paypal.com &rarr; Apps &amp; Credentials</a>. Oben zwischen <strong>Sandbox</strong> (Test) und <strong>Live</strong> umschalten - erst Sandbox.",
+            "<strong>\"Create App\"</strong> klicken, Namen vergeben (z.B. Bewerbungsmanager), Typ \"Merchant\". <strong>Client ID</strong> und <strong>Secret</strong> unten eintragen, Modus \"Sandbox\", speichern, \"Verbindung prüfen\".",
+            "In der App &rarr; <strong>Webhooks &rarr; Add Webhook</strong>: URL <code>{{APP_URL}}/api/payment/webhook/paypal</code>, Ereignisse <code>Checkout order approved</code> und <code>Payment capture completed</code>. Die angezeigte <strong>Webhook ID</strong> unten eintragen.",
+            "<strong>Testkauf:</strong> developer.paypal.com &rarr; Testing Tools &rarr; Sandbox Accounts, mit dem Personal-Konto in der App unter \"Konto\" eine Laufzeit kaufen.",
+            "<strong>Live schalten:</strong> oben auf Live umschalten, dort ebenfalls eine App und einen Webhook anlegen, Live-Daten eintragen, Modus \"Live\"."
+        ],
+        actions: ["check-paypal"]
+    },
+    {
+        id: "stripe",
+        group: "stripe",
+        title: "Stripe (optional)",
+        intro: "Stripe ist ein Zahlungsdienstleister für Kreditkarten (und Apple Pay, Google Pay ...), ohne Kundenkonto. Ohne Stripe läuft \"Mit Kreditkarte bezahlen\" über PayPal.",
+        steps: [
+            "Konto anlegen: <a href=\"https://dashboard.stripe.com/register\" target=\"_blank\" rel=\"noopener\">dashboard.stripe.com</a> - Angaben zur Person/Firma, Bankkonto für Auszahlungen, Identitätsprüfung.",
+            "Entwickler &rarr; <strong>API-Schlüssel</strong>: den geheimen Schlüssel (erst Testmodus <code>sk_test_...</code>) unten eintragen, speichern, \"Verbindung prüfen\".",
+            "Entwickler &rarr; <strong>Webhooks</strong> &rarr; Endpunkt hinzufügen: URL <code>{{APP_URL}}/api/payment/webhook/stripe</code>, Ereignisse <code>checkout.session.completed</code> und <code>checkout.session.async_payment_succeeded</code>. Das <strong>Signatur-Geheimnis</strong> (<code>whsec_...</code>) unten eintragen.",
+            "Einstellungen &rarr; Zahlungsmethoden: gewünschte Arten einschalten (Karte, ggf. Apple/Google Pay).",
+            "Testkauf mit der Testkarte <code>4242 4242 4242 4242</code>, beliebiges Datum in der Zukunft, beliebige Prüfziffer.",
+            "Live schalten: im Dashboard auf Live wechseln, Live-Schlüssel und Live-Webhook eintragen."
+        ],
+        actions: ["check-stripe"]
+    },
+    {
+        id: "bank",
+        group: "bank",
+        title: "Überweisung",
+        intro: "Der Kunde bekommt Bankdaten, Betrag und Verwendungszweck (mit Kennung BM-XXXXXX) angezeigt und per Mail, dazu einen GiroCode für die Banking-App.",
+        steps: [
+            "Kontoinhaber und IBAN eintragen (die IBAN wird geprüft), BIC und Bank optional.",
+            "<strong>Im Alltag:</strong> Kontoauszug ansehen &rarr; Verwendungszweck enthält die Kennung <code>BM-XXXXXX</code> &rarr; Reiter <strong>Zahlungen</strong> &rarr; \"Eingang bestätigen\". Dann wird freigeschaltet, die Rechnung erstellt und der Kunde bekommt eine Mail.",
+            "Kam nichts an: \"Ablehnen\" - der Kunde bekommt eine Mail."
+        ]
+    },
+    {
+        id: "security",
+        title: "Sicherheit und Admin-Zugang",
+        intro: "Der Adminbereich ist nur direkt am Server erreichbar - von außen über nginx gibt es ihn nicht.",
+        steps: [
+            "Von zu Hause über einen SSH-Tunnel:<pre data-copy>ssh -L 3000:127.0.0.1:3000 benutzer@bewerbung.example.de</pre>dann am PC <code>http://127.0.0.1:3000/admin/</code> öffnen.",
+            "SSH nur mit Schlüssel erlauben: in <code>/etc/ssh/sshd_config</code> <code>PasswordAuthentication no</code>, dann <code>sudo systemctl restart ssh</code> (vorher den eigenen Schlüssel hinterlegen!).",
+            "Updates einspielen: <code>sudo apt update && sudo apt upgrade</code>; Programm aktualisieren:<pre data-copy>cd /opt/bewerbungsmanager && sudo -u bewerbung git pull && sudo systemctl restart bewerbungsmanager</pre>",
+            "Ausgabe des Programms ansehen: <code>journalctl -u bewerbungsmanager -f</code>.",
+            "Lesezeichen \"Stelle importieren\" auf der neuen Adresse neu anlegen (Reiter Import in der App) - das alte zeigt auf localhost."
+        ]
+    },
+    {
+        id: "final",
+        title: "Abschluss-Test",
+        intro: "Einmal alles durchspielen, bevor echte Kunden kommen.",
+        steps: [
+            "App über https öffnen: Footer zeigt die Firmendaten.",
+            "Konto anlegen (Mail kommt an), Passkey einrichten, abmelden, wieder anmelden.",
+            "Laufzeit kaufen: PayPal-Sandbox, Stripe-Testkarte, Überweisung + \"Eingang bestätigen\" - \"Bezahlt bis\" stimmt, Rechnung kommt per Mail und liegt in invoices/.",
+            "Zweites Gerät: mit Passkey anmelden, Bewerbungen sind da.",
+            "Von außen gesperrt (müssen 404 liefern): <code>{{APP_URL}}/admin/</code>, <code>{{APP_URL}}/AI/README.md</code>, <code>{{APP_URL}}/invoices/</code>.",
+            "PayPal und Stripe auf Live umstellen."
+        ]
+    }
+];

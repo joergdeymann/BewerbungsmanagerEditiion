@@ -2,79 +2,98 @@
 <html lang="de">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin – Bewerbungsmanager</title>
     <link rel="stylesheet" href="../css/base/default.css">
     <link rel="stylesheet" href="../css/base/style.css">
     <link rel="stylesheet" href="../css/components/buttons.css">
     <link rel="stylesheet" href="../payment/client/payment.css">
-    <style>
-        body {
-            max-width: 860px;
-            margin: 60px auto;
-            padding: 0 20px;
-        }
-        .admin-buttons {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            margin-top: 20px;
-        }
-        .admin-table {
-            width: 100%;
-            margin-top: 16px;
-            border-collapse: collapse;
-            font-size: 0.9em;
-        }
-        .admin-table th,
-        .admin-table td {
-            padding: 6px 8px;
-            border-bottom: 1px solid #ddd;
-            text-align: left;
-        }
-        #adminStatus {
-            margin-top: 20px;
-            padding: 12px;
-            border-radius: var(--radius-md);
-            background-color: rgba(0, 0, 0, 0.03);
-            white-space: pre-wrap;
-        }
-    </style>
+    <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-    <h1>Admin</h1>
-    <p class="muted">Nur per direktem Aufruf erreichbar, nicht Teil der eigentlichen App.</p>
+    <header class="admin-header">
+        <div>
+            <h1>Admin</h1>
+            <p>Bewerbungsmanager · nur direkt am Server erreichbar (localhost / SSH-Tunnel)</p>
+        </div>
+        <a class="admin-back" href="/">Zur App</a>
+    </header>
 
-    <div class="admin-buttons">
-        <button type="button" class="primary" id="seedButton">Seed</button>
-        <button type="button" class="danger" id="clearButton">Clear</button>
-        <button type="button" class="secondary" id="backupButton">Backup</button>
-    </div>
+    <nav class="admin-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="einrichtung">Einrichtung</button>
+        <button type="button" role="tab" data-tab="konten">Konten</button>
+        <button type="button" role="tab" data-tab="zahlungen">Zahlungen &amp; Rechnungen</button>
+        <button type="button" role="tab" data-tab="werkzeuge">Werkzeuge</button>
+    </nav>
 
-    <div id="adminStatus">Bereit.</div>
+    <main>
+        <section class="admin-panel" data-panel="einrichtung" role="tabpanel">
+            <div id="setupGuide"><p>Wird geladen ...</p></div>
+        </section>
 
-    <h2>Konten</h2>
-    <p class="muted">Zahlung erfassen: "bezahlt bis" setzen. Ist das Datum vorbei, bekommt das Konto Erinnerungen
-       (Tag 20, 40, 58) und wird nach 60 Tagen gelöscht. Leer = keine Zahlungspflicht.</p>
-    <form id="paidForm" class="admin-buttons">
-        <input id="paidEmail" type="email" placeholder="E-Mail des Kontos" required>
-        <input id="paidUntil" type="date">
-        <button type="submit" class="primary">Speichern</button>
-        <button type="button" class="secondary" id="accountsButton">Konten anzeigen</button>
-    </form>
-    <div id="accountsTable"></div>
+        <section class="admin-panel" data-panel="konten" role="tabpanel">
+            <h2>Konten</h2>
+            <p class="muted">Bezahlt bis: wird bei Zahlungen automatisch verlängert; hier von Hand setzen (z.B. Gutschrift).
+               Ist das Datum vorbei, bekommt das Konto Erinnerungen (Tag 20, 40, 58) und wird an Tag 60 gelöscht.
+               Leer = keine Zahlungspflicht.</p>
+            <form id="paidForm" class="admin-row">
+                <input id="paidEmail" type="email" placeholder="E-Mail des Kontos" required>
+                <input id="paidUntil" type="date">
+                <button type="submit" class="primary">Speichern</button>
+                <button type="button" class="secondary" id="accountsButton">Aktualisieren</button>
+            </form>
+            <div id="accountsTable"></div>
+        </section>
 
-    <h2>Zahlungen</h2>
-    <p class="muted">Überweisungen: Eingang auf dem Konto prüfen (Verwendungszweck enthält die Kennung BM-...),
-       dann "Eingang bestätigen" - die Laufzeit wird freigeschaltet und der Kunde bekommt eine Mail.</p>
-    <div id="paymentAdmin"></div>
+        <section class="admin-panel" data-panel="zahlungen" role="tabpanel">
+            <h2>Zahlungen &amp; Rechnungen</h2>
+            <p class="muted">Überweisungen: Eingang auf dem Konto prüfen (Verwendungszweck enthält die Kennung BM-...), dann
+               "Eingang bestätigen" - die Laufzeit wird freigeschaltet, die Rechnung erstellt und dem Kunden geschickt.
+               Alle Rechnungen liegen zusätzlich im Ordner <code>invoices/</code> auf dem Server.</p>
+            <div id="paymentAdmin"></div>
+        </section>
+
+        <section class="admin-panel" data-panel="werkzeuge" role="tabpanel">
+            <h2>Werkzeuge</h2>
+            <p class="muted">Seed und Clear betreffen nur die Testdaten im Browser, mit dem diese Seite geöffnet ist.</p>
+            <div class="admin-row">
+                <button type="button" class="primary" id="seedButton">Seed (Testdaten laden)</button>
+                <button type="button" class="danger" id="clearButton">Clear (alles im Browser löschen)</button>
+                <button type="button" class="secondary" id="backupButton">Backup herunterladen</button>
+            </div>
+            <div id="adminStatus">Bereit.</div>
+        </section>
+    </main>
 
     <script type="module">
         import { seed, clear, backup, listAccounts, setPaidUntil } from "./admin.js";
         import { PaymentAdmin } from "../payment/client/PaymentAdmin.js";
-        new PaymentAdmin(document.getElementById("paymentAdmin")).render();
+        import { SetupGuide } from "./SetupGuide.js";
+
+        const guide = new SetupGuide(document.getElementById("setupGuide"));
+        const payments = new PaymentAdmin(document.getElementById("paymentAdmin"));
+        const loaded = new Set();
+
+        const showAccounts = async () => {
+            document.getElementById("accountsTable").innerHTML = await listAccounts();
+            return "Konten geladen.";
+        };
+
+        // Reiter: Stand in der Adresse (#reiter=...), damit Neuladen auf demselben Reiter bleibt
+        function openTab(name) {
+            document.querySelectorAll("[data-tab]").forEach(tab => tab.setAttribute("aria-selected", String(tab.dataset.tab === name)));
+            document.querySelectorAll("[data-panel]").forEach(panel => { panel.hidden = panel.dataset.panel !== name; });
+            if (!location.hash.includes(`reiter=${name}`)) history.replaceState(null, "", `#reiter=${name}`);
+            if (loaded.has(name)) return;
+            loaded.add(name);
+            if (name === "einrichtung") guide.render();
+            if (name === "konten") showAccounts().catch(error => { document.getElementById("accountsTable").textContent = error.message; });
+            if (name === "zahlungen") payments.render();
+        }
+        document.querySelectorAll("[data-tab]").forEach(tab => { tab.onclick = () => openTab(tab.dataset.tab); });
+        openTab(new URLSearchParams(location.hash.slice(1)).get("reiter") || "einrichtung");
 
         const status = document.getElementById("adminStatus");
-
         const run = (label, action) => async () => {
             status.textContent = `${label} läuft...`;
             try {
@@ -83,16 +102,10 @@
                 status.textContent = `Fehler: ${error.message}`;
             }
         };
-
         document.getElementById("seedButton").onclick = run("Seed", seed);
         document.getElementById("clearButton").onclick = run("Clear", clear);
         document.getElementById("backupButton").onclick = run("Backup", backup);
-
-        const showAccounts = async () => {
-            document.getElementById("accountsTable").innerHTML = await listAccounts();
-            return "Konten geladen.";
-        };
-        document.getElementById("accountsButton").onclick = run("Konten", showAccounts);
+        document.getElementById("accountsButton").onclick = () => showAccounts();
         document.getElementById("paidForm").onsubmit = event => {
             event.preventDefault();
             run("Zahlung", async () => {

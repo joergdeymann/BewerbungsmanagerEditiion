@@ -133,7 +133,7 @@ const accessTable = [
     ["testdata/Jobsinput.json", "admin"], ["patch/x.patch", "admin"], ["server.js", "admin"], ["server/Logger.js", "admin"],
     ["package.json", "admin"], ["README.md", "admin"], ["js.zip", "admin"], ["jsx/a.js", "admin"],
     [".git/config", "never"], [".chrome-profile/Default/Cookies", "never"], ["js/.env", "never"],
-    ["node_modules/jsdom/package.json", "never"], ["data/accounts/x/account.json", "never"], ["error.log", "never"]
+    ["node_modules/jsdom/package.json", "never"], ["data/accounts/x/account.json", "never"], ["data/settings.json", "never"], ["error.log", "never"], ["invoices/2026/RE-2026-00001.pdf", "admin"], ["invoices/2026/RE-2026-00001.xml", "admin"], ["payment/client/WithdrawalForm.js", "public"], ["data/withdrawals.json", "never"], ["admin/SetupSteps.js", "admin"]
 ];
 const accessWrong = accessTable.filter(([value, expected]) => access(value) !== expected);
 
@@ -288,6 +288,8 @@ const impressumEmpty = await legalEmpty.render("impressum");
 const impressumFull = await legalFull.render("impressum");
 const privacyFull = await legalFull.render("datenschutz");
 const legalUnknown = await legalFull.render("../server");
+const legalTerms = await legalFull.render("agb");
+const legalWithdrawal = await legalFull.render("widerruf");
 const footerFull = legalFull.footerLine();
 const footerEmpty = legalEmpty.footerLine();
 
@@ -370,7 +372,7 @@ const checks = [
     ["Rechtstexte: fehlende Angaben markiert, keine Platzhalter oder Kommentare übrig", impressumEmpty.includes("[LEGAL_NAME in den Einstellungen eintragen]") && !impressumEmpty.includes("{{") && !impressumEmpty.includes("<!--")],
     ["Rechtstexte: Angaben eingesetzt, HTML darin unschädlich", impressumFull.includes("12345 Ort") && impressumFull.includes('href="mailto:max@example.de"') && impressumFull.includes("Telefon: +49 1") && impressumFull.includes("&lt;script&gt;") && !impressumFull.includes("<script>")],
     ["Rechtstexte: Datenschutz nennt Cookies, 30-Tage-Löschung und netcup", privacyFull.includes("bm_user") && privacyFull.includes("bm_session") && privacyFull.includes("30 Tagen ohne Nutzung") && privacyFull.includes("Emmy-Noether-Straße 10") && !privacyFull.includes("{{")],
-    ["Rechtstexte: nur Impressum und Datenschutz abrufbar", legalUnknown === null],
+    ["Rechtstexte: nur Impressum, Datenschutz, AGB und Widerrufsbelehrung abrufbar", legalUnknown === null && legalTerms?.includes("Allgemeine Geschäftsbedingungen") && legalWithdrawal?.includes("Muster-Widerrufsformular") && !legalTerms.includes("MUSTER - MUSS")],
     ["Footer: Firmendaten einzeilig aus den Einstellungen, leer wenn nichts eingestellt", footerFull === "Max <script>alert(1)</script> Muster · Weg 1 · 12345 Ort · max@example.de" && footerEmpty === ""],
     ["Aufräumen: nach 30 Tagen ohne Nutzung wird der Ordner gelöscht, aktive und alte Dateien bleiben", bRemoved && aKept && legacyKept && removedUsers.includes(userB) && !removedUsers.includes(userA)]
 ];

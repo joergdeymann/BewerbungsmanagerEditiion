@@ -9,6 +9,7 @@ import { SkillsView } from "./views/skills/SkillsView.js";
 import { DataView } from "./views/data/DataView.js";
 import { AccountView } from "./views/account/AccountView.js";
 import { LegalView } from "./views/legal/LegalView.js";
+import { WithdrawView } from "./views/legal/WithdrawView.js";
 import { LegalController } from "./controllers/legal/LegalController.js";
 import { AccountController } from "./controllers/account/AccountController.js";
 import { SyncService } from "./store/SyncService.js";
@@ -68,7 +69,10 @@ const router = new Router(root, {
     "/konto": () => new AccountView(accountController),
     "/konto/link/:token": (params) => new AccountView(accountController, params.token),
     "/impressum": () => new LegalView("impressum"),
-    "/datenschutz": () => new LegalView("datenschutz")
+    "/datenschutz": () => new LegalView("datenschutz"),
+    "/agb": () => new LegalView("agb"),
+    "/widerruf": () => new LegalView("widerruf"),
+    "/widerrufen": () => new WithdrawView()
 });
 
 document.addEventListener("click", event => {

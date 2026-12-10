@@ -8,8 +8,24 @@ import path from "node:path";
  * nacheinander und werden sicher geschrieben (Hilfsdatei, dann umbenennen). Für einen Node-Prozess gedacht.
  */
 export class PaymentStore {
-    constructor(dataDir) {
-        this.file = path.join(path.resolve(dataDir), "payments.json");
+    static instances = new Map();
+
+    /**
+     * Ein Speicher je Datei - auch wenn der Baustein neu aufgebaut wird (geänderte Einstellungen), damit keine
+     * zwei Zwischenspeicher dieselbe Datei schreiben.
+     */
+    static forDir(dataDir, fileName = "payments.json") {
+        const key = path.join(path.resolve(dataDir), fileName);
+        if (!PaymentStore.instances.has(key)) PaymentStore.instances.set(key, new PaymentStore(dataDir, fileName));
+        return PaymentStore.instances.get(key);
+    }
+
+    /**
+     * @param {string} dataDir Ordner.
+     * @param {string} [fileName] payments.json (Zahlungen) oder withdrawals.json (Widerrufe).
+     */
+    constructor(dataDir, fileName = "payments.json") {
+        this.file = path.join(path.resolve(dataDir), fileName);
         this.data = null;
         this.queue = Promise.resolve();
     }

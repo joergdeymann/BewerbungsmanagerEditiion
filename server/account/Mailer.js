@@ -33,7 +33,7 @@ export class Mailer {
     }
 
     /**
-     * @param {{to: string, subject: string, text: string}} mail
+     * @param {{to: string, subject: string, text: string, attachments?: {filename: string, content: Buffer, contentType?: string}[]}} mail
      * @returns {Promise<{sent: boolean, file?: string}>} sent=false: nur in die Datei geschrieben.
      */
     async send(mail) {
@@ -62,21 +62,35 @@ export class Mailer {
         return /^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, "utf-8").toString("base64")}?=`;
     }
 
-    build({ to, subject, text }) {
+    build({ to, subject, text, attachments = [] }) {
         const domain = Mailer.address(this.from || "app@localhost").split("@")[1];
-        const body = Buffer.from(text, "utf-8").toString("base64").replace(/.{1,76}/g, "$&\r\n");
-        return [
+        const base64 = buffer => buffer.toString("base64").replace(/.{1,76}/g, "$&\r\n");
+        const headers = [
             `From: ${this.encodeFrom(this.from || "app@localhost")}`,
             `To: ${Mailer.address(to)}`,
             `Subject: ${Mailer.encodeHeader(subject)}`,
             `Date: ${new Date().toUTCString()}`,
             `Message-ID: <${crypto.randomUUID()}@${domain}>`,
-            "MIME-Version: 1.0",
-            "Content-Type: text/plain; charset=utf-8",
-            "Content-Transfer-Encoding: base64",
-            "",
-            body
-        ].join("\r\n");
+            "MIME-Version: 1.0"
+        ];
+        const textPart = ["Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64", "", base64(Buffer.from(text, "utf-8"))];
+        if (!attachments.length) return [...headers, ...textPart].join("\r\n");
+
+        const boundary = `----=_Teil_${crypto.randomBytes(12).toString("hex")}`;
+        const parts = [`--${boundary}`, ...textPart];
+        attachments.forEach(attachment => {
+            const name = String(attachment.filename).replace(/["\r\n]/g, "");
+            parts.push(
+                `--${boundary}`,
+                `Content-Type: ${attachment.contentType || "application/octet-stream"}; name="${name}"`,
+                "Content-Transfer-Encoding: base64",
+                `Content-Disposition: attachment; filename="${name}"`,
+                "",
+                base64(Buffer.from(attachment.content))
+            );
+        });
+        parts.push(`--${boundary}--`, "");
+        return [...headers, `Content-Type: multipart/mixed; boundary="${boundary}"`, "", ...parts].join("\r\n");
     }
 
     encodeFrom(from) {

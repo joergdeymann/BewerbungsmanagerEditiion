@@ -17,6 +17,9 @@ import { SecurityConstants } from "./server/SecurityConstants.js";
 import { AccountHandler } from "./server/account/AccountHandler.js";
 import { LegalHandler } from "./server/LegalHandler.js";
 import { PaymentModule } from "./payment/server/PaymentModule.js";
+import { SettingsStore } from "./server/admin/SettingsStore.js";
+import { AdminHandler } from "./server/admin/AdminHandler.js";
+import { Mailer } from "./server/account/Mailer.js";
 
 // Port und Adresse über Umgebungsvariablen; Standard nur lokal erreichbar (ein Webserver davor leitet weiter).
 // Im eigenen Netz erreichbar machen: HOST=0.0.0.0
@@ -27,6 +30,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Instanziierung der Klassen
+// Im Adminbereich gepflegte Einstellungen (data/settings.json) überlagern die Einstellungsdatei - vor allem anderen laden
+const settings = new SettingsStore(path.join(__dirname, "data"));
+await settings.load();
+
 const userSession = new UserSession();
 const userStore = new UserStore(__dirname);
 const staticFileHandler = new StaticFileHandler(__dirname, PORT, userStore);
@@ -34,20 +41,39 @@ const proxyHandler = new ProxyHandler();
 const documentHandler = new DocumentHandler(__dirname, userStore);
 const accountHandler = new AccountHandler({ dataDir: path.join(__dirname, "data"), userStore });
 const legalHandler = new LegalHandler(__dirname);
+accountHandler.legal = legalHandler; // AGB und Widerrufsbelehrung als Anhang der Bestellbestätigung
 
 // Bezahlbaustein (payment/, Blackbox): Einstellungen aus PAYMENT_*, PAYPAL_*, STRIPE_*, BANK_*;
 // nach bestätigter Zahlung verlängert das Konto seine Laufzeit (paidUntil)
-const paymentModule = PaymentModule.fromEnv(process.env, {
-    dataDir: path.join(__dirname, "data"),
-    productName: "Bewerbungsmanager",
-    referencePrefix: "BM",
-    returnPath: "/#/konto",
-    getCustomer: async req => req.account ? { id: req.account.id, name: req.account.email, email: req.account.email } : null,
-    isAdmin: req => AccessControl.isAdmin(req),
-    baseUrl: req => AccessControl.appOrigin(req).origin,
-    onPaid: info => accountHandler.extendPaid(info),
-    onEvent: (type, payment, details) => accountHandler.paymentEvent(type, payment, details)
+let paymentModule = buildPaymentModule();
+
+// Adminbereich: Einstellungen pflegen (sofort wirksam: Mailversand und Bezahlbaustein neu aufbauen)
+const adminHandler = new AdminHandler({
+    settings,
+    getMailer: () => accountHandler.mailer,
+    getPayment: () => paymentModule,
+    onChange: async () => {
+        accountHandler.mailer = new Mailer();
+        paymentModule = buildPaymentModule();
+    }
 });
+
+function buildPaymentModule() {
+    return PaymentModule.fromEnv(process.env, {
+        dataDir: path.join(__dirname, "data"),
+        productName: "Bewerbungsmanager",
+        referencePrefix: "BM",
+        returnPath: "/#/konto",
+        // Rechnungen (PDF und E-Rechnung XML) je Zahlung; Ordner nur für den Admin erreichbar (/invoices/<Jahr>/<Nummer>.pdf|.xml)
+        invoiceDir: path.join(__dirname, "invoices"),
+        getCustomer: async req => req.account ? { id: req.account.id, name: req.account.email, email: req.account.email } : null,
+        isAdmin: req => AccessControl.isAdmin(req),
+        clientIp: req => AccessControl.clientIp(req),
+        baseUrl: req => AccessControl.appOrigin(req).origin,
+        onPaid: info => accountHandler.extendPaid(info),
+        onEvent: (type, payment, details) => accountHandler.paymentEvent(type, payment, details)
+    });
+}
 const browserSession = new BrowserSession(__dirname, { log: message => console.log(`[Browser] ${message}`) });
 const browserHandler = new BrowserHandler(browserSession);
 
@@ -71,6 +97,10 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (await paymentModule.handle(req, res, pathname)) {
+            return;
+        }
+
+        if (await adminHandler.handle(req, res, pathname)) {
             return;
         }
 
