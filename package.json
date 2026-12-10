@@ -13,6 +13,7 @@
     "test:contactimages": "node testdata/run-contactimages-test.mjs",
     "test:contacts": "node testdata/run-contacts-test.mjs",
     "test:notes": "node testdata/run-notes-test.mjs",
+    "test:communication": "node testdata/run-communication-test.mjs",
     "browser:check": "node server/BrowserCheck.js"
   },
   "devDependencies": {

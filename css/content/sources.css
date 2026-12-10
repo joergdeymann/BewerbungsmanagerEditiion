@@ -53,3 +53,12 @@
     align-items: center;
     height: 100%;
 }
+/* Lange Adressen brechen um, statt über den Rand zu ragen */
+.sources-body a {
+   overflow-wrap: anywhere;
+   word-break: break-word;
+}
+
+.sources-row span {
+   min-width: 0;
+}

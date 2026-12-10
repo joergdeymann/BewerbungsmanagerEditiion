@@ -19,7 +19,7 @@ export class SourcesTemplate extends DetailBaseTemplate {
                     </div>
                 </section>
                 
-                <section class="section-body">
+                <section class="section-body sources-body">
                     <div class="field">
                         <label>Gesuchte Stelle</label>
                         <p>${HtmlUtils.escape(application.job?.title || "—")}</p>
@@ -28,12 +28,12 @@ export class SourcesTemplate extends DetailBaseTemplate {
                     
                     <div class="field">
                         <label>Stellenanzeige</label>
-                        <p>${this.link(this.postingUrl(application))}</p>
+                        <p>${this.sourceLink(this.postingUrl(application))}</p>
                     </div>
 
                     <div class="field">
                         <label>Unternehmensseite</label>
-                        <p>${this.link(application.company?.website)}</p>
+                        <p>${this.sourceLink(application.company?.website)}</p>
                     </div>
 
                     <div class="field field-ultra-wide">
@@ -50,6 +50,16 @@ export class SourcesTemplate extends DetailBaseTemplate {
             </section>
         `;
 
+    }
+
+    /**
+     * Link, dessen Anzeige ohne den Teil ab "?" auskommt; aufgerufen wird die vollständige Adresse.
+     * @param {string} url Adresse.
+     * @returns {string} HTML des Links oder "—".
+     */
+    sourceLink(url) {
+        if (!url || typeof url !== "string") return this.link(url);
+        return this.link(url, this.urlLabel(url));
     }
 
     /**
@@ -72,7 +82,7 @@ export class SourcesTemplate extends DetailBaseTemplate {
         return references.map(reference => `
             <div class="field-with-button contact-row sources-row" data-url="${HtmlUtils.escape(reference.url)}" data-date="${HtmlUtils.escape(reference.capturedAt || "")}" data-name="${HtmlUtils.escape(reference.name || "")}">
                 <span>${HtmlUtils.escape(reference.capturedAt || "—")}</span>
-                <span>${this.link(reference.url, reference.name)}</span>
+                <span>${reference.name ? this.link(reference.url, reference.name) : this.sourceLink(reference.url)}</span>
             </div>
         `).join("");
     }

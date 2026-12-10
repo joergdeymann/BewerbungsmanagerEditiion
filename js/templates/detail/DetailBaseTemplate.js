@@ -47,6 +47,17 @@ export class DetailBaseTemplate {
         return `<ul>${items}</ul>`;
     }
 
+    /**
+     * Anzeige einer Adresse ohne den Teil ab "?" (Parameter); der Link selbst bleibt vollständig.
+     * @param {string} url Adresse.
+     * @returns {string} Gekürzte Adresse.
+     */
+    urlLabel(url) {
+        const text = String(url ?? "");
+        const index = text.indexOf("?");
+        return index > 0 ? text.slice(0, index) : text;
+    }
+
     link(url, label = null) {
 
         if (!url) {

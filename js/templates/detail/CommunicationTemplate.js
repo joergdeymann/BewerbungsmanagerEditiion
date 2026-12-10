@@ -27,9 +27,10 @@ export class CommunicationTemplate extends DetailBaseTemplate {
                         ></textarea>
 
                         <span><button
+                            type="button"
                             class="primary"
-                            id="addCommunication">
-                            Telefonat speichern
+                            id="newCommunication">
+                            Neues Telefonat
                         </button></span>
 
                     </div>
@@ -40,14 +41,20 @@ export class CommunicationTemplate extends DetailBaseTemplate {
         `;
     }
 
-    communicationList(application) {
+    /**
+     * Liste der Telefonate, neueste zuerst. Das aktivierte Telefonat wird gekennzeichnet.
+     * @param {object} application Bewerbung (AppModel).
+     * @param {string|null} [activeId] Id des aktivierten Telefonats.
+     * @returns {string} HTML der Liste.
+     */
+    communicationList(application, activeId = null) {
         const communication =
             (application.application?.history || [])
                 .filter(entry => entry.channel === "phone");
         return communication.length
             ? communication.sort((a, b) => b.entry.date.localeCompare(a.entry.date))
                 .map(item =>
-                    this.communicationItem(item)
+                    this.communicationItem(item, item.id === activeId)
                 )
                 .join("")
             : `
@@ -57,7 +64,12 @@ export class CommunicationTemplate extends DetailBaseTemplate {
             `;
     }
 
-    communicationItem(item) {
+    /**
+     * @param {object} item History-Eintrag (ApplicationHistoryModel, Kanal phone).
+     * @param {boolean} [active] true für das aktivierte Telefonat.
+     * @returns {string} HTML eines Eintrags.
+     */
+    communicationItem(item, active = false) {
 
         const date = item.entry.date
             ? new Date(item.entry.date).toLocaleString("de-DE", {
@@ -70,7 +82,13 @@ export class CommunicationTemplate extends DetailBaseTemplate {
             : "";
 
         return `
-            <div class="communication-item">
+            <div
+                class="communication-item${active ? " communication-item--active" : ""}"
+                data-communication-id="${HtmlUtils.escape(item.id)}"
+                role="button"
+                tabindex="0"
+                aria-current="${active ? "true" : "false"}"
+                title="Telefonat aktivieren und oben bearbeiten">
 
                 <div>
 
@@ -88,17 +106,19 @@ export class CommunicationTemplate extends DetailBaseTemplate {
 
                 <span>
                     <button
+                        type="button"
                         class="danger"
                         data-delete-communication="${HtmlUtils.escape(item.id)}">
                         Löschen
                     </button>
 
                     <button
+                        type="button"
                         data-edit-communication="${HtmlUtils.escape(item.id)}">
                         Ändern
                     </button> 
                 </span>
             </div>
         `;
-}
+    }
 }

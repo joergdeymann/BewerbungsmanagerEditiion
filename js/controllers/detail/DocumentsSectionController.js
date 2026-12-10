@@ -82,9 +82,13 @@ export class DocumentsSectionController {
         }
     }
 
+    /**
+     * Lädt eine Datei hoch, hängt sie an die Bewerbung und zeichnet den Abschnitt neu.
+     * @returns {Promise<object|null>} Neue Datei (UploadFileModel) oder null bei Fehler.
+     */
     async uploadFile(application, field, file, onUpdate) {
         const uploaded = await this.upload(file);
-        if (!uploaded) return; // Fehler wurde bereits per InfoPrompt gemeldet
+        if (!uploaded) return null; // Fehler wurde bereits per InfoPrompt gemeldet
 
         const model = new UploadFileModel();
         model.originalName = uploaded.originalName;
@@ -94,6 +98,7 @@ export class DocumentsSectionController {
 
         await this.repository.save(application);
         onUpdate();
+        return model;
     }
 
     assign(application, field, model) {
@@ -143,6 +148,36 @@ export class DocumentsSectionController {
             );
             return null;
         }
+    }
+
+    /**
+     * @param {object} application Bewerbung (AppModel).
+     * @param {string} field resume, coverLetter oder emailCoverLetter.
+     * @param {string} id Id der Datei.
+     * @returns {object|null} UploadFileModel oder null.
+     */
+    findFile(application, field, id) {
+        const model = field === "resume"
+            ? application.application.resume.find(file => file.id === id)
+            : application.application[field];
+
+        return model?.id === id ? model : null;
+    }
+
+    /**
+     * Ändert den Namen einer Datei und speichert die Bewerbung. Ein leerer Name setzt auf den Originalnamen zurück.
+     * @param {object} application Bewerbung (AppModel).
+     * @param {string} field resume, coverLetter oder emailCoverLetter.
+     * @param {string} id Id der Datei.
+     * @param {string} value Neuer Name.
+     * @returns {Promise<object|null>} Geänderte Datei oder null, wenn nichts geändert wurde.
+     */
+    async renameFile(application, field, id, value) {
+        const model = this.findFile(application, field, id);
+        if (!model || !model.rename(value)) return null;
+
+        await this.repository.save(application);
+        return model;
     }
 
     async removeFile(application, field, id, onUpdate) {

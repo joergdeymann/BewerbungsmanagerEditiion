@@ -95,6 +95,10 @@ Alle Models stellen ihre Daten über `get data` / `set data` bereit. Die flache 
   Abschnitt Bewerbung), `statusHistory` (Liste
   `ApplicationStatusHistoryModel`), `history` (Liste `ApplicationHistoryModel`).
   `addStatus(status, reason)` hängt einen neuen Statuseintrag an und setzt `status`.
+- `UploadFileModel` – hochgeladene Datei (`coverLetter`, `resume`, `emailCoverLetter`): `id`,
+  `originalName`, `name` (selbst vergebener Name, Detailansicht Abschnitt Bewerbung; leer =
+  Originalname ohne Endung), `link`. Anzeige über `displayName`, Download über `downloadName`
+  (Name plus Endung des Originals), Ändern über `rename(value)`.
 - `ApplicationStatusHistoryModel` – Statusänderung: `date`, `status`, `reason`.
 - `ApplicationHistoryModel` – ein Kontaktereignis: `channel` plus `entry`, das je nach
   `channel` eine Instanz von `ApplicationPortalModel`, `ApplicationEmailModel`,

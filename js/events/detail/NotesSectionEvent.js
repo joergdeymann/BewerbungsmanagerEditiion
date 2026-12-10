@@ -1,4 +1,5 @@
 import { NotesSectionController } from "../../controllers/detail/NotesSectionController.js";
+import { PageLeave } from "../../core/PageLeave.js";
 
 /**
  * Bindet das Notizfeld der Bewerbung (#notes im Abschnitt Bewerbung): Gespeichert wird beim Verlassen des
@@ -27,6 +28,7 @@ export class NotesSectionEvent {
 
         const save = () => {
             clearTimeout(this.timer);
+            this.timer = null;
             return this.controller.save(application, field.value);
         };
 
@@ -36,5 +38,10 @@ export class NotesSectionEvent {
             this.timer = setTimeout(save, this.delayMs);
         };
         field.onchange = save;
+
+        // Tab schließen, neu laden oder wechseln: noch nicht gespeicherte Eingabe sofort speichern
+        PageLeave.set("notes", () => {
+            if (this.timer) save();
+        });
     }
 }

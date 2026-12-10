@@ -1,0 +1,2352 @@
+diff --git a/AI/log/log.md b/AI/log/log.md
+index 315c2fe..e5393a7 100644
+--- a/AI/log/log.md
++++ b/AI/log/log.md
+@@ -232,3 +232,8 @@
+ 2026-10-14 22:20 | [FIX] | Notizen der Bewerbung: Das Textfeld "Notizen" im Abschnitt Bewerbung (ApplicationTemplate, #notes) war nirgends angebunden, getippter Text ging verloren. Jetzt ApplicationModel.notes (neues Feld, ältere Datensätze laden mit leeren Notizen), Anzeige im Textfeld (maskiert, führende Leerzeile bleibt erhalten) und Speichern beim Verlassen des Feldes und 800 ms nach der letzten Eingabe (neu js/controllers/detail/NotesSectionController.js, js/events/detail/NotesSectionEvent.js, eingebunden in DetailView). AppRecord.json und Datenstruktur.md angepasst.
+ 2026-10-14 22:20 | [NEW] | testdata/run-notes-test.mjs (npm run test:notes, 18 Prüfungen; das echte Textfeld braucht jsdom, sonst übersprungen).
+ 2026-10-14 22:20 | [INFO] | Abschnitt Bewerbung & Ausgabe geprüft: Beworben am (appliedAt, gesetzt über die Übersicht), Kennziffer (job.referenceNumber) und Dokumente (resume, coverLetter, emailCoverLetter mit Upload) sind im Model. Offen: Bewerbungsweg (channel) wird nirgends gesetzt, Portal, Benutzer und Kennwort kommen aus dem letzten History-Eintrag mit Kanal portal (kein Editor dafür), die drei Knöpfe E-Mail erstellen, Portal vorbereiten und Felder kopieren haben keine Funktion.
++2026-12-10 00:50 | [UPDATE] | Telefonate (CommunicationTemplate, CommunicationSectionEvent, CommunicationSectionController): Ein Klick auf ein Telefonat oder "Ändern" aktiviert es (Kennzeichnung communication-item--active, aria-current) und lädt es ins Textfeld; jede Eingabe erscheint sofort im aktivierten Telefonat der Liste. Tippen ohne Auswahl legt ein neues Telefonat an und aktiviert es. Gespeichert wird beim Verlassen des Textfeldes und beim Wechsel auf ein anderes Telefonat; leer gemachte Telefonate werden dabei entfernt. Knopf "Telefonat speichern" ersetzt durch "Neues Telefonat" (hebt die Auswahl auf, leert das Textfeld). Das aktivierte Telefonat wird je Bewerbung in der sessionStorage gemerkt (ersetzt den bisherigen Entwurf); das Fenster InputPrompt wird im Abschnitt nicht mehr genutzt.
++2026-12-10 00:50 | [FIX] | Quellen: Lange Adressen ragten über den Rand. Die Anzeige zeigt die Adresse ohne den Teil ab "?" (DetailBaseTemplate.urlLabel, SourcesTemplate.sourceLink), der Link ruft weiter die vollständige Adresse auf; Links brechen um (css/content/sources.css, .sources-body).
++2026-12-10 01:30 | [NEW] | Bewerbung & Ausgabe, Dokumente: Name jeder Datei änderbar. Nach dem Upload öffnet sich einmalig ein Eingabefeld für den Namen (Fokus, Enter oder Verlassen übernimmt, Escape behält den Originalnamen); sonst steht der Name als Text da, ein Knopf ✎ beim Überfahren der Zeile (auf Touch-Geräten immer sichtbar) macht ihn wieder zum Eingabefeld, danach wieder Text (ohne Neuzeichnen). Leerer Name = Originalname. UploadFileModel.name (neu, ältere Datensätze laden mit leerem Namen), displayName, downloadName (Name plus Endung des Originals), rename(); DocumentsSectionController.findFile/renameFile, uploadFile gibt die neue Datei zurück; DocumentsSectionEvent.bindRename/startRename; neu css/content/documents.css. AppRecord.json, Datenstruktur.md und testdata/Jobsinput.json angepasst.
++2026-12-10 00:50 | [NEW] | testdata/run-communication-test.mjs (npm run test:communication, 37 Prüfungen; Telefonate brauchen jsdom, sonst übersprungen).
++2026-12-10 01:30 | [NEW] | js/core/PageLeave.js: Speichern vor dem Verlassen der Seite (Tab schließen, neu laden, wegnavigieren, Tab-/Fensterwechsel über pagehide und visibilitychange "hidden"); je Schlüssel eine Funktion. Genutzt von Telefonaten (ungespeicherte Eingabe) und Notizen (Eingabe in der 800-ms-Wartezeit).
+diff --git a/AI/structure/AppRecord.json b/AI/structure/AppRecord.json
+index 3c84a7e..ff6792f 100644
+--- a/AI/structure/AppRecord.json
++++ b/AI/structure/AppRecord.json
+@@ -109,18 +109,21 @@
+             "coverLetter": {
+                 "id": "",
+                 "originalName": "",
++                "name": "",
+                 "link": ""
+             },
+             "resume": [
+                 {
+                     "id": "",
+                     "originalName": "",
++                    "name": "",
+                     "link": ""
+                 }
+             ],
+             "emailCoverLetter": {
+                 "id": "",
+                 "originalName": "",
++                "name": "",
+                 "link": ""
+             },
+             "signature": "",
+diff --git a/AI/structure/Datenstruktur.md b/AI/structure/Datenstruktur.md
+index 76fa64c..b624523 100644
+--- a/AI/structure/Datenstruktur.md
++++ b/AI/structure/Datenstruktur.md
+@@ -95,6 +95,10 @@ Alle Models stellen ihre Daten über `get data` / `set data` bereit. Die flache
+   Abschnitt Bewerbung), `statusHistory` (Liste
+   `ApplicationStatusHistoryModel`), `history` (Liste `ApplicationHistoryModel`).
+   `addStatus(status, reason)` hängt einen neuen Statuseintrag an und setzt `status`.
++- `UploadFileModel` – hochgeladene Datei (`coverLetter`, `resume`, `emailCoverLetter`): `id`,
++  `originalName`, `name` (selbst vergebener Name, Detailansicht Abschnitt Bewerbung; leer =
++  Originalname ohne Endung), `link`. Anzeige über `displayName`, Download über `downloadName`
++  (Name plus Endung des Originals), Ändern über `rename(value)`.
+ - `ApplicationStatusHistoryModel` – Statusänderung: `date`, `status`, `reason`.
+ - `ApplicationHistoryModel` – ein Kontaktereignis: `channel` plus `entry`, das je nach
+   `channel` eine Instanz von `ApplicationPortalModel`, `ApplicationEmailModel`,
+diff --git a/css/content/communication.css b/css/content/communication.css
+index a2a0f50..18fbfe3 100644
+--- a/css/content/communication.css
++++ b/css/content/communication.css
+@@ -19,6 +19,23 @@
+    color: rgba(0, 0, 0, 0.6);
+ }
+ 
++.communication-item {
++   cursor: pointer;
++}
++
++.communication-item:hover {
++   background-color: var(--primary-light);
++}
++
++/* Aktiviertes Telefonat: wird oben im Textfeld bearbeitet */
++.communication-item--active,
++.communication-item--active:hover {
++   border-color: var(--primary);
++   box-shadow: inset 4px 0 0 var(--primary);
++   background-color: var(--primary-light);
++   color: inherit;
++}
++
+ .communication-item div:first-of-type {
+    display: flex;
+    flex-direction: column;
+diff --git a/css/content/documents.css b/css/content/documents.css
+new file mode 100644
+index 0000000..ca95b54
+--- /dev/null
++++ b/css/content/documents.css
+@@ -0,0 +1,44 @@
++/* ---------- Dokumente (Detail-Tab Bewerbung) ---------- */
++
++/* Name der Datei als Text; der Knopf ✎ zum Ändern erscheint beim Überfahren der Zeile */
++.upload-name {
++   display: flex;
++   flex: 1;
++   align-items: center;
++   gap: 6px;
++   min-width: 0;
++}
++
++.upload-name__text {
++   min-width: 0;
++   overflow-wrap: anywhere;
++}
++
++.upload-name__edit {
++   padding: 2px 6px;
++   line-height: 1;
++   opacity: 0;
++   transition: opacity 0.15s;
++}
++
++.contact-row:hover .upload-name__edit,
++.upload-name__edit:focus-visible {
++   opacity: 1;
++}
++
++/* Geräte ohne Hover (Touch): Knopf immer sichtbar */
++@media (hover: none) {
++   .upload-name__edit {
++      opacity: 1;
++   }
++}
++
++.upload-name__input {
++   flex: 1;
++   min-width: 0;
++   padding: 4px 6px;
++   border: 1px solid var(--primary);
++   border-radius: var(--radius-sm);
++   background-color: #fff;
++   font: inherit;
++}
+diff --git a/css/content/sources.css b/css/content/sources.css
+index 28b70f5..a651280 100644
+--- a/css/content/sources.css
++++ b/css/content/sources.css
+@@ -52,4 +52,13 @@
+     display: flex;
+     align-items: center;
+     height: 100%;
+-}
+\ No newline at end of file
++}
++/* Lange Adressen brechen um, statt über den Rand zu ragen */
++.sources-body a {
++   overflow-wrap: anywhere;
++   word-break: break-word;
++}
++
++.sources-row span {
++   min-width: 0;
++}
+diff --git a/index.html b/index.html
+index 1298eb6..1ae2a64 100644
+--- a/index.html
++++ b/index.html
+@@ -26,6 +26,7 @@
+   <link rel="stylesheet" href="css/content/subsections.css">
+   <link rel="stylesheet" href="css/content/contact-list.css">
+   <link rel="stylesheet" href="css/content/sources.css">
++  <link rel="stylesheet" href="css/content/documents.css">
+   <link rel="stylesheet" href="css/content/dynamic-fields.css">
+   <link rel="stylesheet" href="css/content/important-badges.css">
+   <link rel="stylesheet" href="css/content/benefits.css">
+diff --git a/js/controllers/detail/CommunicationSectionController.js b/js/controllers/detail/CommunicationSectionController.js
+index 25b98bf..9af262a 100644
+--- a/js/controllers/detail/CommunicationSectionController.js
++++ b/js/controllers/detail/CommunicationSectionController.js
+@@ -1,15 +1,35 @@
+-import { InputPrompt } from "../../views/windows/InputPrompt.js";
+ import { VerifyPrompt } from "../../views/windows/VerifyPrompt.js";
+ import { ApplicationHistoryModel } from "../../models/ApplicationHistoryModel.js";
+ import { FormatUtils } from "../../utils/FormatUtils.js";
+ 
++/**
++ * Telefonate der Detailansicht (Abschnitt Telefonate / Kommunikation): Anlegen, Ändern des aktivierten
++ * Telefonats, Speichern und Löschen. Welches Telefonat aktiviert ist, wird je Bewerbung in der
++ * sessionStorage gemerkt, damit es nach einem Wechsel des Abschnitts wieder aktiviert ist.
++ */
+ export class CommunicationSectionController {
+ 
+     constructor(repository) {
+         this.repository = repository;
+     }
+ 
+-    addEntry(application, text, onUpdate) {
++    /**
++     * @param {object} application Bewerbung (AppModel).
++     * @param {string|null} id Id des Telefonats.
++     * @returns {object|null} History-Eintrag (Kanal phone) oder null.
++     */
++    findEntry(application, id) {
++        if (!id) return null;
++        return application.application.history.find(item => item.id === id && item.channel === "phone") ?? null;
++    }
++
++    /**
++     * Legt ein neues Telefonat an (noch nicht gespeichert, das geschieht beim Verlassen des Feldes).
++     * @param {object} application Bewerbung (AppModel).
++     * @param {string} text Inhalt des Telefonats.
++     * @returns {object} Neuer History-Eintrag.
++     */
++    createEntry(application, text) {
+         const entry = new ApplicationHistoryModel();
+         entry.data = {
+             channel: "phone",
+@@ -22,70 +42,96 @@ export class CommunicationSectionController {
+         };
+ 
+         application.application.history.push(entry);
+-        this.repository.save(application);
+-        onUpdate();
++        return entry;
++    }
++
++    /**
++     * Übernimmt den Text in das Telefonat (nur im Model, ohne zu speichern).
++     * @param {object} entry History-Eintrag.
++     * @param {string} text Neuer Inhalt.
++     * @returns {boolean} true, wenn sich der Inhalt geändert hat.
++     */
++    updateContent(entry, text) {
++        const content = String(text ?? "");
++        if (entry.entry.content === content) return false;
++
++        entry.entry.content = content;
++        return true;
+     }
+ 
+-    async deleteEntry(application, id, onUpdate) {
+-        const entry = application.application.history.find(item => item.id === id);
+-        if (!entry) return;
++    /**
++     * Speichert die Bewerbung. Ein Telefonat ohne Inhalt wird dabei entfernt.
++     * @param {object} application Bewerbung (AppModel).
++     * @param {object|null} entry Aktiviertes Telefonat.
++     * @returns {Promise<boolean>} true, wenn das Telefonat entfernt wurde (weil leer).
++     */
++    async saveEntry(application, entry) {
++        const removed = Boolean(entry) && !entry.entry.content.trim();
++        if (removed) {
++            application.application.history = application.application.history.filter(item => item.id !== entry.id);
++        }
++
++        if (application.id) {
++            await this.repository.save(application);
++        }
++        return removed;
++    }
++
++    /**
++     * Löscht ein Telefonat nach Rückfrage.
++     * @param {object} application Bewerbung (AppModel).
++     * @param {string} id Id des Telefonats.
++     * @returns {Promise<boolean>} true, wenn gelöscht wurde.
++     */
++    async deleteEntry(application, id) {
++        const entry = this.findEntry(application, id);
++        if (!entry) return false;
+ 
+         const formattedDate = FormatUtils.toGermanDateTime(entry.entry.date);
+ 
+         const promptTitle = `Löschen von Telefongespräch (${formattedDate})`;
+         const verifyPrompt = new VerifyPrompt();
+         const confirmed = await verifyPrompt.show(entry.entry.content, promptTitle);
+-        if (!confirmed) return;
++        if (!confirmed) return false;
+ 
+         application.application.history = application.application.history.filter(
+             item => item.id !== entry.id
+         );
+ 
+-        this.repository.save(application);
+-        onUpdate();
++        await this.repository.save(application);
++        return true;
+     }
+ 
+-    async editEntry(application, id, onUpdate) {
+-        const entry = application.application.history.find(item => item.id === id);
+-        if (!entry) return;
+-
+-        const inputPrompt = new InputPrompt();
+-        const value = await inputPrompt.show(entry.entry.content);
+-        if (value === null) return;
+-
+-        entry.entry.content = value.trim();
+-
+-        this.repository.save(application);
+-        onUpdate();
+-    }
+-
+-    draftKey(application) {
+-        return `communicationDraft:${application.id}`;
++    activeKey(application) {
++        return `communicationActive:${application.id}`;
+     }
+ 
+-    loadDraft(application) {
++    /**
++     * @param {object} application Bewerbung (AppModel).
++     * @returns {string|null} Id des zuletzt aktivierten Telefonats.
++     */
++    loadActive(application) {
+         try {
+-            const raw = sessionStorage.getItem(this.draftKey(application));
+-            return raw ? JSON.parse(raw) : null;
++            return sessionStorage.getItem(this.activeKey(application));
+         } catch {
+             return null;
+         }
+     }
+ 
+-    saveDraft(application, draft) {
+-        try {
+-            sessionStorage.setItem(this.draftKey(application), JSON.stringify(draft));
+-        } catch {
+-            // sessionStorage evtl. nicht verfügbar (z.B. privater Modus) - Entwurf geht dann verloren
+-        }
+-    }
+-
+-    clearDraft(application) {
++    /**
++     * Merkt sich das aktivierte Telefonat; null hebt die Aktivierung auf.
++     * @param {object} application Bewerbung (AppModel).
++     * @param {string|null} id Id des Telefonats.
++     */
++    saveActive(application, id) {
+         try {
+-            sessionStorage.removeItem(this.draftKey(application));
++            if (id) {
++                sessionStorage.setItem(this.activeKey(application), id);
++            } else {
++                sessionStorage.removeItem(this.activeKey(application));
++            }
+         } catch {
+-            // ignore
++            // sessionStorage evtl. nicht verfügbar (z.B. privater Modus) - die Aktivierung geht dann verloren
+         }
+     }
+-
+-}
+\ No newline at end of file
++}
+diff --git a/js/controllers/detail/DocumentsSectionController.js b/js/controllers/detail/DocumentsSectionController.js
+index 2df8b79..7b7ea7d 100644
+--- a/js/controllers/detail/DocumentsSectionController.js
++++ b/js/controllers/detail/DocumentsSectionController.js
+@@ -82,9 +82,13 @@ export class DocumentsSectionController {
+         }
+     }
+ 
++    /**
++     * Lädt eine Datei hoch, hängt sie an die Bewerbung und zeichnet den Abschnitt neu.
++     * @returns {Promise<object|null>} Neue Datei (UploadFileModel) oder null bei Fehler.
++     */
+     async uploadFile(application, field, file, onUpdate) {
+         const uploaded = await this.upload(file);
+-        if (!uploaded) return; // Fehler wurde bereits per InfoPrompt gemeldet
++        if (!uploaded) return null; // Fehler wurde bereits per InfoPrompt gemeldet
+ 
+         const model = new UploadFileModel();
+         model.originalName = uploaded.originalName;
+@@ -94,6 +98,7 @@ export class DocumentsSectionController {
+ 
+         await this.repository.save(application);
+         onUpdate();
++        return model;
+     }
+ 
+     assign(application, field, model) {
+@@ -145,6 +150,36 @@ export class DocumentsSectionController {
+         }
+     }
+ 
++    /**
++     * @param {object} application Bewerbung (AppModel).
++     * @param {string} field resume, coverLetter oder emailCoverLetter.
++     * @param {string} id Id der Datei.
++     * @returns {object|null} UploadFileModel oder null.
++     */
++    findFile(application, field, id) {
++        const model = field === "resume"
++            ? application.application.resume.find(file => file.id === id)
++            : application.application[field];
++
++        return model?.id === id ? model : null;
++    }
++
++    /**
++     * Ändert den Namen einer Datei und speichert die Bewerbung. Ein leerer Name setzt auf den Originalnamen zurück.
++     * @param {object} application Bewerbung (AppModel).
++     * @param {string} field resume, coverLetter oder emailCoverLetter.
++     * @param {string} id Id der Datei.
++     * @param {string} value Neuer Name.
++     * @returns {Promise<object|null>} Geänderte Datei oder null, wenn nichts geändert wurde.
++     */
++    async renameFile(application, field, id, value) {
++        const model = this.findFile(application, field, id);
++        if (!model || !model.rename(value)) return null;
++
++        await this.repository.save(application);
++        return model;
++    }
++
+     async removeFile(application, field, id, onUpdate) {
+         const model = field === "resume"
+             ? application.application.resume.find(file => file.id === id)
+diff --git a/js/core/PageLeave.js b/js/core/PageLeave.js
+new file mode 100644
+index 0000000..f4534eb
+--- /dev/null
++++ b/js/core/PageLeave.js
+@@ -0,0 +1,48 @@
++/**
++ * Ruft hinterlegte Speicherfunktionen auf, bevor die Seite verlassen wird: Tab schließen, neu laden,
++ * wegnavigieren, Tab oder Fenster wechseln (pagehide, visibilitychange "hidden").
++ * Je Schlüssel gibt es genau eine Funktion; ein erneutes set ersetzt die vorige (kein Anhäufen beim Neuzeichnen).
++ */
++export class PageLeave {
++    static callbacks = new Map();
++    static installed = false;
++
++    /**
++     * @param {string} key Schlüssel, z.B. "communication".
++     * @param {Function} callback Speichert ungespeicherte Änderungen.
++     */
++    static set(key, callback) {
++        PageLeave.callbacks.set(key, callback);
++        PageLeave.install();
++    }
++
++    /**
++     * @param {string} key Schlüssel der zu entfernenden Funktion.
++     */
++    static remove(key) {
++        PageLeave.callbacks.delete(key);
++    }
++
++    static install() {
++        if (PageLeave.installed || typeof window === "undefined") return;
++        PageLeave.installed = true;
++
++        window.addEventListener("pagehide", () => PageLeave.flush());
++        document.addEventListener("visibilitychange", () => {
++            if (document.visibilityState === "hidden") PageLeave.flush();
++        });
++    }
++
++    /**
++     * Startet alle Speicherfunktionen sofort (die IndexedDB-Transaktion beginnt noch vor dem Entladen).
++     */
++    static flush() {
++        PageLeave.callbacks.forEach(callback => {
++            try {
++                callback();
++            } catch {
++                // Ein Fehler darf die übrigen Speicherfunktionen nicht verhindern
++            }
++        });
++    }
++}
+diff --git a/js/events/detail/CommunicationSectionEvent.js b/js/events/detail/CommunicationSectionEvent.js
+index 54eb7af..7d5ef4b 100644
+--- a/js/events/detail/CommunicationSectionEvent.js
++++ b/js/events/detail/CommunicationSectionEvent.js
+@@ -1,82 +1,226 @@
+ import { CommunicationSectionController } from "../../controllers/detail/CommunicationSectionController.js";
++import { CommunicationTemplate } from "../../templates/detail/CommunicationTemplate.js";
++import { PageLeave } from "../../core/PageLeave.js";
+ 
++/**
++ * Bindet den Abschnitt Telefonate / Kommunikation der Detailansicht.
++ * - Ein Klick auf ein Telefonat (oder "Ändern") aktiviert es; es wird in der Liste gekennzeichnet und im
++ *   Textfeld bearbeitet. Jede Eingabe erscheint sofort im aktivierten Telefonat der Liste.
++ * - Tippen ohne aktiviertes Telefonat legt ein neues Telefonat an und aktiviert es.
++ * - Gespeichert wird beim Verlassen des Textfeldes und beim Wechsel auf ein anderes Telefonat.
++ * - "Neues Telefonat" hebt die Aktivierung auf und leert das Textfeld.
++ * - Beim Schließen des Tabs, Neuladen oder Tab-Wechsel wird ebenfalls gespeichert (PageLeave).
++ */
+ export class CommunicationSectionEvent {
+ 
+     constructor(repository) {
+         this.controller = new CommunicationSectionController(repository);
++        this.template = new CommunicationTemplate();
++        this.activeId = null;
++        this.dirty = false;
++        this.pending = null;
+     }
+ 
++    /**
++     * @param {ParentNode} root Bereich der Detailansicht.
++     * @param {object} application Bewerbung (AppModel).
++     * @param {Function} onUpdate Zeichnet den Abschnitt neu.
++     */
+     bind(root, application, onUpdate) {
+-        this.bindAdd(root, application, onUpdate);
+-        this.bindEdit(root, application, onUpdate);
+-        this.bindDelete(root, application, onUpdate);
+-        this.bindDraft(root, application);
+-    }
+-
+-    bindAdd(root, application, onUpdate) {
+-        const addButton = root.querySelector("#addCommunication");
+-        if (!addButton) return;
+-
+-        addButton.onclick = () => {
+-            const textarea = root.querySelector("#communicationText");
+-            const text = textarea.value.trim();
+-            if (!text) return;
+-
+-            this.controller.addEntry(application, text, onUpdate);
+-            this.controller.clearDraft(application);
+-        };
+-    }
+-
+-    bindEdit(root, application, onUpdate) {
+-        root.querySelectorAll("[data-edit-communication]").forEach(button => {
+-            button.onclick = () =>
+-                this.controller.editEntry(
+-                    application,
+-                    button.dataset.editCommunication,
+-                    onUpdate
+-                );
+-        });
++        this.root = root;
++        this.application = application;
++        this.onUpdate = onUpdate;
++        this.dirty = false;
++        this.activeId = this.controller.findEntry(application, this.controller.loadActive(application))?.id ?? null;
++
++        this.bindTextarea();
++        this.bindNew();
++        this.bindList();
++        this.showActive();
++        PageLeave.set("communication", () => this.save());
+     }
+ 
+-    bindDelete(root, application, onUpdate) {
+-        root.querySelectorAll("[data-delete-communication]").forEach(button => {
+-            button.onclick = () =>
+-                this.controller.deleteEntry(
+-                    application,
+-                    button.dataset.deleteCommunication,
+-                    onUpdate
+-                );
+-        });
++    get textarea() {
++        return this.root.querySelector("#communicationText");
+     }
+ 
+-    bindDraft(root, application) {
+-        const textarea = root.querySelector("#communicationText");
++    bindTextarea() {
++        const textarea = this.textarea;
+         if (!textarea) return;
+ 
+-        const draft = this.controller.loadDraft(application);
+-        if (draft) {
+-            textarea.value = draft.text;
+-            textarea.setSelectionRange(draft.selectionStart, draft.selectionEnd);
+-            if (draft.text) {
+-                textarea.focus();
+-            }
++        // Zuweisung statt addEventListener: Wird der Abschnitt neu gebunden, bleibt es bei einem Handler.
++        textarea.oninput = () => this.handleInput(textarea.value);
++        textarea.onblur = () => this.save();
++    }
++
++    bindNew() {
++        const button = this.root.querySelector("#newCommunication");
++        if (!button) return;
++
++        button.onclick = () => this.startNew();
++    }
++
++    bindList() {
++        const list = this.root.querySelector("#communicationList");
++        if (!list) return;
++
++        list.querySelectorAll("[data-communication-id]").forEach(item => {
++            item.onclick = event => {
++                if (event.target.closest("button")) return;
++                this.select(item.dataset.communicationId);
++            };
++            item.onkeydown = event => {
++                if (event.target !== item || (event.key !== "Enter" && event.key !== " ")) return;
++                event.preventDefault();
++                this.select(item.dataset.communicationId);
++            };
++        });
++
++        list.querySelectorAll("[data-edit-communication]").forEach(button => {
++            button.onclick = () => this.select(button.dataset.editCommunication, true);
++        });
++
++        list.querySelectorAll("[data-delete-communication]").forEach(button => {
++            button.onclick = () => this.remove(button.dataset.deleteCommunication);
++        });
++    }
++
++    /**
++     * Eingabe im Textfeld: ändert das aktivierte Telefonat oder legt ein neues an.
++     * @param {string} text Inhalt des Textfeldes.
++     */
++    handleInput(text) {
++        const entry = this.controller.findEntry(this.application, this.activeId);
++
++        if (!entry) {
++            if (!text.trim()) return;
++            const created = this.controller.createEntry(this.application, text);
++            this.setActive(created.id);
++            this.dirty = true;
++            this.refreshList();
++            return;
+         }
+ 
+-        const persistDraft = () => {
+-            if (!textarea.value) {
+-                this.controller.clearDraft(application);
+-                return;
++        if (this.controller.updateContent(entry, text)) {
++            this.dirty = true;
++            this.updateItemText(entry);
++        }
++    }
++
++    /**
++     * Speichert das aktivierte Telefonat, wenn es geändert wurde. Ein leeres Telefonat wird entfernt.
++     * @returns {Promise<void>}
++     */
++    save() {
++        if (!this.dirty) return this.pending ?? Promise.resolve();
++
++        this.dirty = false;
++        const entry = this.controller.findEntry(this.application, this.activeId);
++
++        this.pending = (async () => {
++            const removed = await this.controller.saveEntry(this.application, entry);
++            if (!removed) return;
++
++            if (this.activeId === entry.id) {
++                this.setActive(null);
+             }
++            this.refreshList();
++        })();
++
++        return this.pending;
++    }
+ 
+-            this.controller.saveDraft(application, {
+-                text: textarea.value,
+-                selectionStart: textarea.selectionStart,
+-                selectionEnd: textarea.selectionEnd
+-            });
+-        };
+-
+-        textarea.addEventListener("input", persistDraft);
+-        textarea.addEventListener("keyup", persistDraft);
+-        textarea.addEventListener("click", persistDraft);
+-    }    
+-}
+\ No newline at end of file
++    /**
++     * Aktiviert ein Telefonat; das bisher aktivierte wird vorher gespeichert.
++     * @param {string} id Id des Telefonats.
++     * @param {boolean} [focus] Textfeld danach fokussieren.
++     */
++    async select(id, focus = false) {
++        await this.save();
++        if (!this.controller.findEntry(this.application, id)) return;
++
++        if (this.activeId !== id) {
++            this.setActive(id);
++            this.showActive();
++        }
++
++        if (focus) this.focusTextarea();
++    }
++
++    /**
++     * "Neues Telefonat": speichert, hebt die Aktivierung auf und leert das Textfeld.
++     */
++    async startNew() {
++        await this.save();
++        this.setActive(null);
++        this.showActive();
++        this.focusTextarea();
++    }
++
++    /**
++     * @param {string} id Id des zu löschenden Telefonats.
++     */
++    async remove(id) {
++        await this.save();
++        const deleted = await this.controller.deleteEntry(this.application, id);
++        if (!deleted) return;
++
++        if (this.activeId === id) {
++            this.setActive(null);
++        }
++        this.onUpdate?.();
++    }
++
++    /**
++     * @param {string|null} id Id des aktivierten Telefonats oder null.
++     */
++    setActive(id) {
++        this.activeId = id;
++        this.controller.saveActive(this.application, id);
++    }
++
++    /**
++     * Zeigt das aktivierte Telefonat im Textfeld und kennzeichnet es in der Liste.
++     */
++    showActive() {
++        const textarea = this.textarea;
++        const entry = this.controller.findEntry(this.application, this.activeId);
++        if (textarea) textarea.value = entry?.entry.content ?? "";
++
++        this.root.querySelectorAll("#communicationList [data-communication-id]").forEach(item => {
++            const active = item.dataset.communicationId === this.activeId;
++            item.classList.toggle("communication-item--active", active);
++            item.setAttribute("aria-current", active ? "true" : "false");
++        });
++    }
++
++    /**
++     * Zeichnet nur die Liste neu (das Textfeld behält Fokus und Cursor).
++     */
++    refreshList() {
++        const list = this.root.querySelector("#communicationList");
++        if (!list) return;
++
++        list.innerHTML = this.template.communicationList(this.application, this.activeId);
++        this.bindList();
++    }
++
++    /**
++     * Übernimmt den Inhalt sofort in den Eintrag der Liste.
++     * @param {object} entry History-Eintrag.
++     */
++    updateItemText(entry) {
++        const item = [...this.root.querySelectorAll("#communicationList [data-communication-id]")]
++            .find(element => element.dataset.communicationId === entry.id);
++        const text = item?.querySelector(".text-content");
++        if (text) text.textContent = entry.entry.content;
++    }
++
++    focusTextarea() {
++        const textarea = this.textarea;
++        if (!textarea) return;
++
++        textarea.focus();
++        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
++    }
++}
+diff --git a/js/events/detail/DocumentsSectionEvent.js b/js/events/detail/DocumentsSectionEvent.js
+index e39030d..cf85be5 100644
+--- a/js/events/detail/DocumentsSectionEvent.js
++++ b/js/events/detail/DocumentsSectionEvent.js
+@@ -12,6 +12,7 @@ export class DocumentsSectionEvent {
+         this.bindView(root);
+         this.bindDownload(root);
+         this.bindRemove(root, application, onUpdate);
++        this.bindRename(root, application);
+         this.controller.refreshAvailability(root);
+     }
+ 
+@@ -42,20 +43,92 @@ export class DocumentsSectionEvent {
+         root.querySelectorAll("[data-upload-field]").forEach(input => {
+             if (input.tagName !== "INPUT") return;
+ 
+-            input.onchange = () => {
++            input.onchange = async () => {
+                 const file = input.files?.[0];
+                 if (!file) return;
+ 
+-                this.controller.uploadFile(
++                const model = await this.controller.uploadFile(
+                     application,
+                     input.dataset.uploadField,
+                     file,
+                     onUpdate
+                 );
++
++                // Einmalig nach dem Upload: Namen direkt vergeben (Enter übernimmt, Escape behält den Originalnamen)
++                if (model) this.startRename(root, application, input.dataset.uploadField, model.id);
+             };
+         });
+     }
+ 
++    /**
++     * Knopf ✎ (erscheint beim Überfahren der Zeile): macht den Namen der Datei zum Eingabefeld.
++     * @param {ParentNode} root Bereich der Detailansicht.
++     * @param {object} application Bewerbung (AppModel).
++     */
++    bindRename(root, application) {
++        root.querySelectorAll("[data-rename-upload]").forEach(button => {
++            button.onclick = () =>
++                this.startRename(root, application, button.dataset.renameField, button.dataset.renameUpload);
++        });
++    }
++
++    /**
++     * Ersetzt den Namen durch ein Eingabefeld. Gespeichert wird beim Verlassen des Feldes oder mit Enter,
++     * Escape verwirft; danach steht der Name wieder als Text da (ohne den Abschnitt neu zu zeichnen).
++     * @param {ParentNode} root Bereich der Detailansicht.
++     * @param {object} application Bewerbung (AppModel).
++     * @param {string} field resume, coverLetter oder emailCoverLetter.
++     * @param {string} id Id der Datei.
++     */
++    startRename(root, application, field, id) {
++        const text = [...root.querySelectorAll("[data-upload-name]")]
++            .find(element => element.dataset.uploadName === id);
++        const file = this.controller.findFile(application, field, id);
++        if (!text || !file || text.hidden) return;
++
++        const input = document.createElement("input");
++        input.type = "text";
++        input.className = "upload-name__input";
++        input.value = file.displayName;
++        input.setAttribute("aria-label", `Name der Datei (${file.originalName})`);
++        input.placeholder = file.originalDisplayName;
++
++        let done = false;
++        const finish = async save => {
++            if (done) return;
++            done = true;
++
++            const changed = save
++                ? await this.controller.renameFile(application, field, id, input.value)
++                : null;
++            const current = changed ?? file;
++
++            text.textContent = current.displayName;
++            text.hidden = false;
++            input.remove();
++
++            const download = text.closest(".contact-row")?.querySelector("[data-download-upload]");
++            if (download) download.dataset.downloadName = current.downloadName;
++        };
++
++        input.onkeydown = event => {
++            if (event.key === "Enter") {
++                event.preventDefault();
++                finish(true);
++            }
++            if (event.key === "Escape") {
++                event.preventDefault();
++                finish(false);
++            }
++        };
++        input.onblur = () => finish(true);
++
++        text.hidden = true;
++        text.after(input);
++        input.focus();
++        input.select();
++    }
++
+     bindRemove(root, application, onUpdate) {
+         root.querySelectorAll("[data-remove-upload]").forEach(button => {
+             button.onclick = () =>
+diff --git a/js/events/detail/NotesSectionEvent.js b/js/events/detail/NotesSectionEvent.js
+index ddae1ec..90cafe4 100644
+--- a/js/events/detail/NotesSectionEvent.js
++++ b/js/events/detail/NotesSectionEvent.js
+@@ -1,4 +1,5 @@
+ import { NotesSectionController } from "../../controllers/detail/NotesSectionController.js";
++import { PageLeave } from "../../core/PageLeave.js";
+ 
+ /**
+  * Bindet das Notizfeld der Bewerbung (#notes im Abschnitt Bewerbung): Gespeichert wird beim Verlassen des
+@@ -27,6 +28,7 @@ export class NotesSectionEvent {
+ 
+         const save = () => {
+             clearTimeout(this.timer);
++            this.timer = null;
+             return this.controller.save(application, field.value);
+         };
+ 
+@@ -36,5 +38,10 @@ export class NotesSectionEvent {
+             this.timer = setTimeout(save, this.delayMs);
+         };
+         field.onchange = save;
++
++        // Tab schließen, neu laden oder wechseln: noch nicht gespeicherte Eingabe sofort speichern
++        PageLeave.set("notes", () => {
++            if (this.timer) save();
++        });
+     }
+ }
+diff --git a/js/models/UploadFileModel.js b/js/models/UploadFileModel.js
+index 1c8892e..5d460bc 100644
+--- a/js/models/UploadFileModel.js
++++ b/js/models/UploadFileModel.js
+@@ -2,6 +2,8 @@ export class UploadFileModel {
+     constructor() {
+         this.id = crypto.randomUUID();
+         this.originalName = "";
++        // Selbst vergebener Name (Detailansicht, Abschnitt Bewerbung); leer = Name aus originalName
++        this.name = "";
+         this.link = "";
+     }
+ 
+@@ -9,6 +11,7 @@ export class UploadFileModel {
+         return {
+             id: this.id,
+             originalName: this.originalName,
++            name: this.name,
+             link: this.link
+         };
+     }
+@@ -17,13 +20,53 @@ export class UploadFileModel {
+         if (!raw) return;
+         this.id = raw.id || this.id;
+         this.originalName = raw.originalName ?? this.originalName;
++        this.name = raw.name ?? this.name;
+         this.link = raw.link ?? this.link;
+     }
+ 
+-    // Anzeige: Originalname ohne Verzeichnisse und ohne Endung.
+-    get displayName() {
+-        const base = this.originalName.split(/[\\/]/).pop() || "";
++    // Originalname ohne Verzeichnisse.
++    get baseName() {
++        return this.originalName.split(/[\\/]/).pop() || "";
++    }
++
++    // Name aus dem Originalnamen: ohne Verzeichnisse und ohne Endung.
++    get originalDisplayName() {
++        const base = this.baseName;
+         const dot = base.lastIndexOf(".");
+         return dot > 0 ? base.slice(0, dot) : base;
+     }
++
++    // Endung des Originalnamens mit Punkt (z.B. ".pdf") oder "".
++    get extension() {
++        const base = this.baseName;
++        const dot = base.lastIndexOf(".");
++        return dot > 0 ? base.slice(dot) : "";
++    }
++
++    // Anzeige: selbst vergebener Name, sonst der Originalname ohne Endung.
++    get displayName() {
++        return this.name || this.originalDisplayName;
++    }
++
++    // Dateiname beim Download: Anzeigename plus Endung des Originals.
++    get downloadName() {
++        return this.name ? this.name + this.extension : this.baseName;
++    }
++
++    /**
++     * Setzt den Namen; leer oder gleich dem Originalnamen setzt auf den Originalnamen zurück.
++     * @param {string} value Neuer Name.
++     * @returns {boolean} true, wenn sich der Name geändert hat.
++     */
++    rename(value) {
++        let name = String(value ?? "").trim();
++        if (this.extension && name.toLowerCase().endsWith(this.extension.toLowerCase())) {
++            name = name.slice(0, -this.extension.length).trim();
++        }
++        if (name === this.originalDisplayName) name = "";
++        if (name === this.name) return false;
++
++        this.name = name;
++        return true;
++    }
+ }
+\ No newline at end of file
+diff --git a/js/templates/detail/ApplicationTemplate.js b/js/templates/detail/ApplicationTemplate.js
+index 0c21fbf..a6b74e1 100644
+--- a/js/templates/detail/ApplicationTemplate.js
++++ b/js/templates/detail/ApplicationTemplate.js
+@@ -293,10 +293,19 @@ ${HtmlUtils.escape(application.application?.notes ?? "")}</textarea>
+ 
+         return files.map(file => `
+             <div class="field-with-button contact-row" data-url="${HtmlUtils.escape(file.link)}">
+-                <span>${HtmlUtils.escape(file.displayName)}</span>
++                <span class="upload-name">
++                    <span class="upload-name__text" data-upload-name="${HtmlUtils.escape(file.id)}" title="Original: ${HtmlUtils.escape(file.originalName)}">${HtmlUtils.escape(file.displayName)}</span>
++                    <button
++                        type="button"
++                        class="upload-name__edit"
++                        data-rename-upload="${HtmlUtils.escape(file.id)}"
++                        data-rename-field="${field}"
++                        title="Name ändern"
++                        aria-label="Name ändern">✎</button>
++                </span>
+                 <span>
+                     <button type="button" class="secondary" data-view-upload="${HtmlUtils.escape(file.link)}">Anzeigen</button>
+-                    <button type="button" class="secondary" data-download-upload="${HtmlUtils.escape(file.link)}" data-download-name="${HtmlUtils.escape(file.originalName)}">Download</button>
++                    <button type="button" class="secondary" data-download-upload="${HtmlUtils.escape(file.link)}" data-download-name="${HtmlUtils.escape(file.downloadName)}">Download</button>
+                     <button type="button" class="danger" data-remove-upload="${HtmlUtils.escape(file.id)}" data-upload-field="${field}">-</button>
+                 </span>
+             </div>
+diff --git a/js/templates/detail/CommunicationTemplate.js b/js/templates/detail/CommunicationTemplate.js
+index 71ccfaa..ac504cf 100644
+--- a/js/templates/detail/CommunicationTemplate.js
++++ b/js/templates/detail/CommunicationTemplate.js
+@@ -27,9 +27,10 @@ export class CommunicationTemplate extends DetailBaseTemplate {
+                         ></textarea>
+ 
+                         <span><button
++                            type="button"
+                             class="primary"
+-                            id="addCommunication">
+-                            Telefonat speichern
++                            id="newCommunication">
++                            Neues Telefonat
+                         </button></span>
+ 
+                     </div>
+@@ -40,14 +41,20 @@ export class CommunicationTemplate extends DetailBaseTemplate {
+         `;
+     }
+ 
+-    communicationList(application) {
++    /**
++     * Liste der Telefonate, neueste zuerst. Das aktivierte Telefonat wird gekennzeichnet.
++     * @param {object} application Bewerbung (AppModel).
++     * @param {string|null} [activeId] Id des aktivierten Telefonats.
++     * @returns {string} HTML der Liste.
++     */
++    communicationList(application, activeId = null) {
+         const communication =
+             (application.application?.history || [])
+                 .filter(entry => entry.channel === "phone");
+         return communication.length
+             ? communication.sort((a, b) => b.entry.date.localeCompare(a.entry.date))
+                 .map(item =>
+-                    this.communicationItem(item)
++                    this.communicationItem(item, item.id === activeId)
+                 )
+                 .join("")
+             : `
+@@ -57,7 +64,12 @@ export class CommunicationTemplate extends DetailBaseTemplate {
+             `;
+     }
+ 
+-    communicationItem(item) {
++    /**
++     * @param {object} item History-Eintrag (ApplicationHistoryModel, Kanal phone).
++     * @param {boolean} [active] true für das aktivierte Telefonat.
++     * @returns {string} HTML eines Eintrags.
++     */
++    communicationItem(item, active = false) {
+ 
+         const date = item.entry.date
+             ? new Date(item.entry.date).toLocaleString("de-DE", {
+@@ -70,7 +82,13 @@ export class CommunicationTemplate extends DetailBaseTemplate {
+             : "";
+ 
+         return `
+-            <div class="communication-item">
++            <div
++                class="communication-item${active ? " communication-item--active" : ""}"
++                data-communication-id="${HtmlUtils.escape(item.id)}"
++                role="button"
++                tabindex="0"
++                aria-current="${active ? "true" : "false"}"
++                title="Telefonat aktivieren und oben bearbeiten">
+ 
+                 <div>
+ 
+@@ -88,17 +106,19 @@ export class CommunicationTemplate extends DetailBaseTemplate {
+ 
+                 <span>
+                     <button
++                        type="button"
+                         class="danger"
+                         data-delete-communication="${HtmlUtils.escape(item.id)}">
+                         Löschen
+                     </button>
+ 
+                     <button
++                        type="button"
+                         data-edit-communication="${HtmlUtils.escape(item.id)}">
+                         Ändern
+                     </button> 
+                 </span>
+             </div>
+         `;
++    }
+ }
+-}
+\ No newline at end of file
+diff --git a/js/templates/detail/DetailBaseTemplate.js b/js/templates/detail/DetailBaseTemplate.js
+index 412a8b0..0e2644d 100644
+--- a/js/templates/detail/DetailBaseTemplate.js
++++ b/js/templates/detail/DetailBaseTemplate.js
+@@ -47,6 +47,17 @@ export class DetailBaseTemplate {
+         return `<ul>${items}</ul>`;
+     }
+ 
++    /**
++     * Anzeige einer Adresse ohne den Teil ab "?" (Parameter); der Link selbst bleibt vollständig.
++     * @param {string} url Adresse.
++     * @returns {string} Gekürzte Adresse.
++     */
++    urlLabel(url) {
++        const text = String(url ?? "");
++        const index = text.indexOf("?");
++        return index > 0 ? text.slice(0, index) : text;
++    }
++
+     link(url, label = null) {
+ 
+         if (!url) {
+diff --git a/js/templates/detail/SourcesTemplate.js b/js/templates/detail/SourcesTemplate.js
+index fe98cc7..16c86e3 100644
+--- a/js/templates/detail/SourcesTemplate.js
++++ b/js/templates/detail/SourcesTemplate.js
+@@ -19,7 +19,7 @@ export class SourcesTemplate extends DetailBaseTemplate {
+                     </div>
+                 </section>
+                 
+-                <section class="section-body">
++                <section class="section-body sources-body">
+                     <div class="field">
+                         <label>Gesuchte Stelle</label>
+                         <p>${HtmlUtils.escape(application.job?.title || "—")}</p>
+@@ -28,12 +28,12 @@ export class SourcesTemplate extends DetailBaseTemplate {
+                     
+                     <div class="field">
+                         <label>Stellenanzeige</label>
+-                        <p>${this.link(this.postingUrl(application))}</p>
++                        <p>${this.sourceLink(this.postingUrl(application))}</p>
+                     </div>
+ 
+                     <div class="field">
+                         <label>Unternehmensseite</label>
+-                        <p>${this.link(application.company?.website)}</p>
++                        <p>${this.sourceLink(application.company?.website)}</p>
+                     </div>
+ 
+                     <div class="field field-ultra-wide">
+@@ -52,6 +52,16 @@ export class SourcesTemplate extends DetailBaseTemplate {
+ 
+     }
+ 
++    /**
++     * Link, dessen Anzeige ohne den Teil ab "?" auskommt; aufgerufen wird die vollständige Adresse.
++     * @param {string} url Adresse.
++     * @returns {string} HTML des Links oder "—".
++     */
++    sourceLink(url) {
++        if (!url || typeof url !== "string") return this.link(url);
++        return this.link(url, this.urlLabel(url));
++    }
++
+     /**
+      * Link zur Stellenanzeige: das Feld job.url, bei älteren Datensätzen ohne Eintrag die Adresse des
+      * ersten importierten Textes der Anzeige (Seiten der Firmen-Website zählen nicht).
+@@ -72,7 +82,7 @@ export class SourcesTemplate extends DetailBaseTemplate {
+         return references.map(reference => `
+             <div class="field-with-button contact-row sources-row" data-url="${HtmlUtils.escape(reference.url)}" data-date="${HtmlUtils.escape(reference.capturedAt || "")}" data-name="${HtmlUtils.escape(reference.name || "")}">
+                 <span>${HtmlUtils.escape(reference.capturedAt || "—")}</span>
+-                <span>${this.link(reference.url, reference.name)}</span>
++                <span>${reference.name ? this.link(reference.url, reference.name) : this.sourceLink(reference.url)}</span>
+             </div>
+         `).join("");
+     }
+diff --git a/package.json b/package.json
+index 00ac78f..c86d38b 100644
+--- a/package.json
++++ b/package.json
+@@ -13,6 +13,7 @@
+     "test:contactimages": "node testdata/run-contactimages-test.mjs",
+     "test:contacts": "node testdata/run-contacts-test.mjs",
+     "test:notes": "node testdata/run-notes-test.mjs",
++    "test:communication": "node testdata/run-communication-test.mjs",
+     "browser:check": "node server/BrowserCheck.js"
+   },
+   "devDependencies": {
+diff --git a/testdata/Jobsinput.json b/testdata/Jobsinput.json
+index 848b943..ee0dab7 100644
+--- a/testdata/Jobsinput.json
++++ b/testdata/Jobsinput.json
+@@ -1,14 +1,15 @@
+ {
+     "app": [
+         {
+-            "id": "e57e2b50-d7dd-4056-9d7d-438a2ff7202f",
+-            "createDate": "2026-10-16T20:39:39.454Z",
++            "id": "222bae38-b4e1-47da-88c5-66b0ff378b6a",
++            "createDate": "2026-12-10T00:13:15.397Z",
+             "status": "BEWORBEN",
+-            "updatedAt": "2026-10-16T20:39:39.455Z",
++            "updatedAt": "2026-12-10T00:13:15.397Z",
+             "job": {
+                 "companyId": 1,
+                 "contactId": 1,
+                 "title": "Testjob 1",
++                "url": "",
+                 "workLocation": {
+                     "street": "Arbeitsweg 1",
+                     "houseNumber": "1",
+@@ -112,7 +113,7 @@
+             },
+             "contacts": [
+                 {
+-                    "id": "7b9e5bdf-c5ce-41a5-be0f-0cad43614093",
++                    "id": "e098423b-2fb5-4ed2-9c1f-bae39528a332",
+                     "role": "HR",
+                     "name": {
+                         "salutation": "Herr",
+@@ -125,7 +126,7 @@
+                     "phone": "+49 30 11111"
+                 },
+                 {
+-                    "id": "8a878090-66f9-4e2e-9882-725db8be0c28",
++                    "id": "169d1141-6bdc-42ab-be59-64dbb9ffdab0",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Frau",
+@@ -138,7 +139,7 @@
+                     "phone": "+49 30 11112"
+                 },
+                 {
+-                    "id": "2789d9e6-b759-4fb3-9a10-fa44ec6f7396",
++                    "id": "298897c9-2017-4a02-9d27-464564c9ac9f",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Herr",
+@@ -206,28 +207,33 @@
+                 "appliedAt": "2026-09-01",
+                 "channel": "portal",
+                 "coverLetter": {
+-                    "id": "9be4fbe4-2c29-45b7-97d6-0fdc8502429c",
++                    "id": "8c012450-6f7b-486f-b24c-95cf3fa42aaf",
+                     "originalName": "Anschreiben_Firma1.pdf",
++                    "name": "",
+                     "link": "/documents/anschreiben-1.pdf"
+                 },
+                 "resume": [
+                     {
+-                        "id": "e2df200f-ddfe-4160-839d-8e6276aec20c",
++                        "id": "8b099776-cbab-475f-b357-dc86605dcd36",
+                         "originalName": "Lebenslauf_v1.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-1-1.pdf"
+                     },
+                     {
+-                        "id": "17d914dd-69e5-4b23-9380-0373bb341f3a",
++                        "id": "21376483-a6c5-4344-a0bd-d35f5044d017",
+                         "originalName": "Lebenslauf_v2.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-1-2.pdf"
+                     }
+                 ],
+                 "emailCoverLetter": {
+-                    "id": "0edf7b0c-342c-425b-9671-fc07ac67b1b7",
++                    "id": "5ace3801-16a3-46bb-b925-d6107e2ad3cf",
+                     "originalName": "Mailanschreiben_Firma1.pdf",
++                    "name": "",
+                     "link": "/documents/mailanschreiben-1.pdf"
+                 },
+                 "signature": "Unterschrift 1",
++                "notes": "",
+                 "statusHistory": [
+                     {
+                         "date": "2026-09-01",
+@@ -247,7 +253,7 @@
+                 ],
+                 "history": [
+                     {
+-                        "id": "36bb1b2f-e85f-498a-8ea5-d5cf58f19129",
++                        "id": "d376b9e9-ae88-47a4-991a-ade66da8bc03",
+                         "channel": "portal",
+                         "entry": {
+                             "date": "2026-09-01",
+@@ -259,7 +265,7 @@
+                         }
+                     },
+                     {
+-                        "id": "eaa7f0b8-f04a-4f6a-a523-d0ee6b7b131f",
++                        "id": "be28327a-c727-4db4-b058-8ef322526d70",
+                         "channel": "email",
+                         "entry": {
+                             "date": "2026-09-02",
+@@ -275,7 +281,7 @@
+                         }
+                     },
+                     {
+-                        "id": "b1cad830-3d9b-43ca-b0f2-dabfbb757aa2",
++                        "id": "008a65c7-5f55-4a53-8912-2b2866e83e8b",
+                         "channel": "phone",
+                         "entry": {
+                             "date": "2026-09-03",
+@@ -286,7 +292,7 @@
+                         }
+                     },
+                     {
+-                        "id": "501614ae-6be3-41b1-b16b-693cd338b8e1",
++                        "id": "134af3cb-3b27-4d3a-a4cd-b5f5dc1d8e6b",
+                         "channel": "personal",
+                         "entry": {
+                             "date": "2026-09-04",
+@@ -298,21 +304,21 @@
+             },
+             "references": [
+                 {
+-                    "id": "ae41e194-c66b-496a-88c9-09fd048ffa78",
++                    "id": "1bf3b30f-d2c2-4588-855c-75fadeb34914",
+                     "url": "https://quelle1-1.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 1 (1)",
+                     "name": "Quelle 1 (1)"
+                 },
+                 {
+-                    "id": "8cc13587-9eea-45bb-8324-b283de17d96b",
++                    "id": "56cce724-f391-47fc-97b6-ec370e72ef43",
+                     "url": "https://quelle2-1.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 2 (1)",
+                     "name": "Quelle 2 (1)"
+                 },
+                 {
+-                    "id": "faf7cf22-5667-421e-b368-aa39719df571",
++                    "id": "62fb334e-412d-4069-a7b0-ba917549a59b",
+                     "url": "https://quelle3-1.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 3 (1)",
+@@ -326,21 +332,21 @@
+             ],
+             "importedRawData": [
+                 {
+-                    "id": "1f751129-6c39-416a-993b-33a8669e43ec",
++                    "id": "03dc6e46-7270-4276-8e1c-f03aeaa8d91c",
+                     "url": "https://quelle1-1.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-01",
+                     "content": "Rohdatenzeile 1 (1)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "48ef6697-14bc-4d9f-b4b7-9b8242962438",
++                    "id": "8d23112b-880d-4db1-a442-e71f1e94d0b8",
+                     "url": "https://quelle2-1.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-02",
+                     "content": "Rohdatenzeile 2 (1)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "8334bcbc-9fd1-4228-bae5-4792513bede9",
++                    "id": "c6b3afed-f622-46b8-b46f-fe233bc9a692",
+                     "url": "https://quelle3-1.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-03",
+                     "content": "Rohdatenzeile 3 (1)",
+@@ -349,14 +355,15 @@
+             ]
+         },
+         {
+-            "id": "8679e0f3-02b1-4f57-8fa7-4ee53d0437c5",
+-            "createDate": "2026-10-16T20:39:39.459Z",
++            "id": "e1ed7328-963f-4a83-99ff-3dc8a4cc8471",
++            "createDate": "2026-12-10T00:13:15.400Z",
+             "status": "BEWORBEN",
+-            "updatedAt": "2026-10-16T20:39:39.459Z",
++            "updatedAt": "2026-12-10T00:13:15.400Z",
+             "job": {
+                 "companyId": 2,
+                 "contactId": 2,
+                 "title": "Testjob 2",
++                "url": "",
+                 "workLocation": {
+                     "street": "Arbeitsweg 2",
+                     "houseNumber": "2",
+@@ -460,7 +467,7 @@
+             },
+             "contacts": [
+                 {
+-                    "id": "1ac6ecee-c84d-437f-a5ec-c7ff5553f21c",
++                    "id": "ea99fda5-ea90-4387-ae3f-bab0ae733a36",
+                     "role": "HR",
+                     "name": {
+                         "salutation": "Herr",
+@@ -473,7 +480,7 @@
+                     "phone": "+49 30 11121"
+                 },
+                 {
+-                    "id": "28bf7767-218d-4e7b-9e2a-d197df7a249c",
++                    "id": "89c9c405-6b7b-4837-a5d7-00bf25972ac5",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Frau",
+@@ -486,7 +493,7 @@
+                     "phone": "+49 30 11122"
+                 },
+                 {
+-                    "id": "1c12d967-e15d-4dbd-8148-aa1e24f9f2a7",
++                    "id": "6c99f5da-0b4e-40d2-8514-e3b7b0abedfb",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Herr",
+@@ -554,28 +561,33 @@
+                 "appliedAt": "2026-09-01",
+                 "channel": "portal",
+                 "coverLetter": {
+-                    "id": "6350e6c2-92df-468e-88db-612fdeb82381",
++                    "id": "931d8a7b-1578-4477-bebe-0eedfeff9066",
+                     "originalName": "Anschreiben_Firma2.pdf",
++                    "name": "",
+                     "link": "/documents/anschreiben-2.pdf"
+                 },
+                 "resume": [
+                     {
+-                        "id": "1395ccb6-5466-4eda-a47e-14f616768567",
++                        "id": "7b899c91-f0c1-4523-832c-ab1896f52012",
+                         "originalName": "Lebenslauf_v1.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-2-1.pdf"
+                     },
+                     {
+-                        "id": "ba7f87cc-33f1-4014-95fa-465e2da85c4f",
++                        "id": "b8f205b1-d823-46bd-b37b-d9a7b4c0ce87",
+                         "originalName": "Lebenslauf_v2.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-2-2.pdf"
+                     }
+                 ],
+                 "emailCoverLetter": {
+-                    "id": "e6fabeae-efe8-40f9-9bd9-27e6a16c2a26",
++                    "id": "cd75149f-04a5-4c1d-b377-1fc566b0a71b",
+                     "originalName": "Mailanschreiben_Firma2.pdf",
++                    "name": "",
+                     "link": "/documents/mailanschreiben-2.pdf"
+                 },
+                 "signature": "Unterschrift 2",
++                "notes": "",
+                 "statusHistory": [
+                     {
+                         "date": "2026-09-01",
+@@ -595,7 +607,7 @@
+                 ],
+                 "history": [
+                     {
+-                        "id": "40687bed-40f5-452b-a672-ce541ccd1f6c",
++                        "id": "ae2027be-5aa5-471c-8c71-0aed229045f6",
+                         "channel": "portal",
+                         "entry": {
+                             "date": "2026-09-01",
+@@ -607,7 +619,7 @@
+                         }
+                     },
+                     {
+-                        "id": "ebc65002-0d8f-4c6c-8cfa-519d5ddeeaa8",
++                        "id": "4fd84fc1-ce47-480e-ae14-1bf3a060f5d0",
+                         "channel": "email",
+                         "entry": {
+                             "date": "2026-09-02",
+@@ -623,7 +635,7 @@
+                         }
+                     },
+                     {
+-                        "id": "8bcc244e-c882-42f4-8de5-577d92794199",
++                        "id": "f5d38bb2-7fd7-4ffe-b031-af9b55ec834f",
+                         "channel": "phone",
+                         "entry": {
+                             "date": "2026-09-03",
+@@ -634,7 +646,7 @@
+                         }
+                     },
+                     {
+-                        "id": "02fc9155-9453-4a10-aa27-dce6ae0a17de",
++                        "id": "b23f3648-b9d6-460f-b812-87d21db2a676",
+                         "channel": "personal",
+                         "entry": {
+                             "date": "2026-09-04",
+@@ -646,21 +658,21 @@
+             },
+             "references": [
+                 {
+-                    "id": "d1551084-7767-4fd2-ae32-f731421393b8",
++                    "id": "c7d1dd0d-51f4-4368-81bf-f15c03bdbd81",
+                     "url": "https://quelle1-2.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 1 (2)",
+                     "name": "Quelle 1 (2)"
+                 },
+                 {
+-                    "id": "35d9e9d4-ad19-43d0-b915-6c061c89a140",
++                    "id": "6a55767a-40a9-4673-8436-58c45692ea4f",
+                     "url": "https://quelle2-2.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 2 (2)",
+                     "name": "Quelle 2 (2)"
+                 },
+                 {
+-                    "id": "75a729aa-cbff-43e4-9954-25891e93815b",
++                    "id": "22bd0ebe-cee6-40d5-8fea-1dbbd48569b9",
+                     "url": "https://quelle3-2.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 3 (2)",
+@@ -674,21 +686,21 @@
+             ],
+             "importedRawData": [
+                 {
+-                    "id": "52315ee1-ac8e-4814-8603-9a1e250abd06",
++                    "id": "0400b48d-8a07-4bf6-ae72-7296d2299eb4",
+                     "url": "https://quelle1-2.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-01",
+                     "content": "Rohdatenzeile 1 (2)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "05b5173e-fcc2-4656-90d7-fc9d812c8bef",
++                    "id": "5218f834-9efd-42c2-9696-61cfe2468c5c",
+                     "url": "https://quelle2-2.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-02",
+                     "content": "Rohdatenzeile 2 (2)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "454f8b57-288a-4176-b4f3-f92ac6f6a179",
++                    "id": "492e3e04-bb92-4f06-beaf-336f0fd65c5f",
+                     "url": "https://quelle3-2.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-03",
+                     "content": "Rohdatenzeile 3 (2)",
+@@ -697,14 +709,15 @@
+             ]
+         },
+         {
+-            "id": "66278fba-777c-4e14-803c-768333195960",
+-            "createDate": "2026-10-16T20:39:39.459Z",
++            "id": "8e165bc3-9707-4596-9bb8-bf6cce36a066",
++            "createDate": "2026-12-10T00:13:15.401Z",
+             "status": "BEWORBEN",
+-            "updatedAt": "2026-10-16T20:39:39.459Z",
++            "updatedAt": "2026-12-10T00:13:15.401Z",
+             "job": {
+                 "companyId": 3,
+                 "contactId": 3,
+                 "title": "Testjob 3",
++                "url": "",
+                 "workLocation": {
+                     "street": "Arbeitsweg 3",
+                     "houseNumber": "3",
+@@ -808,7 +821,7 @@
+             },
+             "contacts": [
+                 {
+-                    "id": "3acaf7bd-b3c8-42cf-b9f4-32e0213c5581",
++                    "id": "b559b47b-4053-4a42-9380-3fa029d58cc0",
+                     "role": "HR",
+                     "name": {
+                         "salutation": "Herr",
+@@ -821,7 +834,7 @@
+                     "phone": "+49 30 11131"
+                 },
+                 {
+-                    "id": "c05a8008-5f7f-4268-9ac2-0883cf577625",
++                    "id": "92d475e8-2cf2-4a68-bd1d-d13b63e4db31",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Frau",
+@@ -834,7 +847,7 @@
+                     "phone": "+49 30 11132"
+                 },
+                 {
+-                    "id": "083b3537-c223-49ca-b6c2-e8fcd861905d",
++                    "id": "ee41d44e-ced5-4f8e-97fa-a9615ca61cfb",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Herr",
+@@ -902,28 +915,33 @@
+                 "appliedAt": "2026-09-01",
+                 "channel": "portal",
+                 "coverLetter": {
+-                    "id": "059f2aee-f93f-432d-9493-77e0ddd2c41c",
++                    "id": "7f5d8115-f023-47c3-ba07-e5510e7a2ab0",
+                     "originalName": "Anschreiben_Firma3.pdf",
++                    "name": "",
+                     "link": "/documents/anschreiben-3.pdf"
+                 },
+                 "resume": [
+                     {
+-                        "id": "be988944-bc4c-4661-a956-1a9b68b60764",
++                        "id": "964bd306-d629-430a-970f-6d0979652550",
+                         "originalName": "Lebenslauf_v1.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-3-1.pdf"
+                     },
+                     {
+-                        "id": "115ccbdb-548f-4edc-a077-1b0088b104fb",
++                        "id": "744506a7-83ae-4562-a559-771eb765d4fb",
+                         "originalName": "Lebenslauf_v2.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-3-2.pdf"
+                     }
+                 ],
+                 "emailCoverLetter": {
+-                    "id": "1980471b-e062-4e2f-9dc9-681f502df2f0",
++                    "id": "9c69847f-94d5-4466-b50b-8309b850bffd",
+                     "originalName": "Mailanschreiben_Firma3.pdf",
++                    "name": "",
+                     "link": "/documents/mailanschreiben-3.pdf"
+                 },
+                 "signature": "Unterschrift 3",
++                "notes": "",
+                 "statusHistory": [
+                     {
+                         "date": "2026-09-01",
+@@ -943,7 +961,7 @@
+                 ],
+                 "history": [
+                     {
+-                        "id": "a37a2ed7-4f42-4b79-bf6e-63502b52497b",
++                        "id": "07733d10-550d-4ead-9019-ce9053788939",
+                         "channel": "portal",
+                         "entry": {
+                             "date": "2026-09-01",
+@@ -955,7 +973,7 @@
+                         }
+                     },
+                     {
+-                        "id": "ee7786a9-2dfc-4f1f-a9ae-421a6d238868",
++                        "id": "ceb4d6f7-fbc3-40f0-9fdb-7f80e7dfe993",
+                         "channel": "email",
+                         "entry": {
+                             "date": "2026-09-02",
+@@ -971,7 +989,7 @@
+                         }
+                     },
+                     {
+-                        "id": "c9ffe9c7-e78f-4c26-a9c9-df3721aff31d",
++                        "id": "c110324e-7faa-4853-ae96-10f62bfba9e3",
+                         "channel": "phone",
+                         "entry": {
+                             "date": "2026-09-03",
+@@ -982,7 +1000,7 @@
+                         }
+                     },
+                     {
+-                        "id": "f101bcf1-17fa-4d39-a551-797532872a87",
++                        "id": "c9afca58-e01f-4400-97c2-5eaa49141655",
+                         "channel": "personal",
+                         "entry": {
+                             "date": "2026-09-04",
+@@ -994,21 +1012,21 @@
+             },
+             "references": [
+                 {
+-                    "id": "c4b2be45-b400-4177-8516-796c18cf32cc",
++                    "id": "23f87dbf-ea05-4d59-8a92-fc5473a04c14",
+                     "url": "https://quelle1-3.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 1 (3)",
+                     "name": "Quelle 1 (3)"
+                 },
+                 {
+-                    "id": "33921118-34c1-4411-b6f7-c800a2b7bad3",
++                    "id": "679c7fe5-ee74-49f3-a069-30a14f65550c",
+                     "url": "https://quelle2-3.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 2 (3)",
+                     "name": "Quelle 2 (3)"
+                 },
+                 {
+-                    "id": "ae1a848e-f4a9-4bdf-8dd1-1e072f326536",
++                    "id": "c9af6802-3353-47c8-b6ed-8a9b8c03fc75",
+                     "url": "https://quelle3-3.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 3 (3)",
+@@ -1022,21 +1040,21 @@
+             ],
+             "importedRawData": [
+                 {
+-                    "id": "28aa39bb-f7d2-4f95-aca4-5dd1f8be7172",
++                    "id": "71be6572-d741-46aa-a9e6-c40b9727bde7",
+                     "url": "https://quelle1-3.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-01",
+                     "content": "Rohdatenzeile 1 (3)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "f0200e1f-67b5-4387-9f68-a62183169172",
++                    "id": "a64d8112-7510-4580-bbd0-46057b812de8",
+                     "url": "https://quelle2-3.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-02",
+                     "content": "Rohdatenzeile 2 (3)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "017d8a39-1b24-429c-bef4-fed67cf5da38",
++                    "id": "8ca12096-6753-4cc4-816a-ebde0291ef61",
+                     "url": "https://quelle3-3.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-03",
+                     "content": "Rohdatenzeile 3 (3)",
+@@ -1045,14 +1063,15 @@
+             ]
+         },
+         {
+-            "id": "0002092f-4e19-482c-ad21-5e376e1c6b58",
+-            "createDate": "2026-10-16T20:39:39.459Z",
++            "id": "2c6879a1-fd18-4393-8d2c-a2af4ae02c29",
++            "createDate": "2026-12-10T00:13:15.401Z",
+             "status": "BEWORBEN",
+-            "updatedAt": "2026-10-16T20:39:39.459Z",
++            "updatedAt": "2026-12-10T00:13:15.401Z",
+             "job": {
+                 "companyId": 4,
+                 "contactId": 4,
+                 "title": "Testjob 4",
++                "url": "",
+                 "workLocation": {
+                     "street": "Arbeitsweg 4",
+                     "houseNumber": "4",
+@@ -1156,7 +1175,7 @@
+             },
+             "contacts": [
+                 {
+-                    "id": "d89a6af1-73cc-4ae1-8471-0991f23796d0",
++                    "id": "6bdbe0b4-1210-42dc-b927-c7bf70fbb222",
+                     "role": "HR",
+                     "name": {
+                         "salutation": "Herr",
+@@ -1169,7 +1188,7 @@
+                     "phone": "+49 30 11141"
+                 },
+                 {
+-                    "id": "0484e69e-1d49-447f-9c2f-1c6bb609fcf1",
++                    "id": "e33c14a9-f89e-4f89-87c5-befe0e8fd3c7",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Frau",
+@@ -1182,7 +1201,7 @@
+                     "phone": "+49 30 11142"
+                 },
+                 {
+-                    "id": "9c0d20b2-bd31-4fba-9366-6e8f8ec23ea9",
++                    "id": "bf0a7c7f-906f-48df-9ff6-ccfa758d426c",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Herr",
+@@ -1250,28 +1269,33 @@
+                 "appliedAt": "2026-09-01",
+                 "channel": "portal",
+                 "coverLetter": {
+-                    "id": "54593792-4c80-4d3c-abf2-4fc44c9e4c28",
++                    "id": "b8e96868-9864-47dd-8358-c052fb221420",
+                     "originalName": "Anschreiben_Firma4.pdf",
++                    "name": "",
+                     "link": "/documents/anschreiben-4.pdf"
+                 },
+                 "resume": [
+                     {
+-                        "id": "b1f5ee54-e595-43d2-ae9d-8dd2fb83c649",
++                        "id": "02f8c4ba-c696-44b3-b9ed-74198a273db7",
+                         "originalName": "Lebenslauf_v1.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-4-1.pdf"
+                     },
+                     {
+-                        "id": "b7094b64-1d8e-4373-b92a-f32f55ce88bd",
++                        "id": "87300b4d-616f-47e1-a96f-698160740d0b",
+                         "originalName": "Lebenslauf_v2.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-4-2.pdf"
+                     }
+                 ],
+                 "emailCoverLetter": {
+-                    "id": "4735d040-bdb8-4c08-a5b6-65fe5242a97e",
++                    "id": "f1c7ebfb-065c-4281-9672-c3ba2cff9e5d",
+                     "originalName": "Mailanschreiben_Firma4.pdf",
++                    "name": "",
+                     "link": "/documents/mailanschreiben-4.pdf"
+                 },
+                 "signature": "Unterschrift 4",
++                "notes": "",
+                 "statusHistory": [
+                     {
+                         "date": "2026-09-01",
+@@ -1291,7 +1315,7 @@
+                 ],
+                 "history": [
+                     {
+-                        "id": "18afb22f-1070-4ef8-b5a2-9925d39fd50d",
++                        "id": "713ffd1d-d1e8-4da4-bd07-fe690182e6de",
+                         "channel": "portal",
+                         "entry": {
+                             "date": "2026-09-01",
+@@ -1303,7 +1327,7 @@
+                         }
+                     },
+                     {
+-                        "id": "fb6295f1-195b-4df9-8842-1981458263d7",
++                        "id": "a7c5615f-08e3-43e4-ad01-22692b95e84d",
+                         "channel": "email",
+                         "entry": {
+                             "date": "2026-09-02",
+@@ -1319,7 +1343,7 @@
+                         }
+                     },
+                     {
+-                        "id": "67a79d3b-ac87-4a2e-b1a1-8dac709397c7",
++                        "id": "82fb3477-a3a2-4cb7-ad62-e2f1a3a4005c",
+                         "channel": "phone",
+                         "entry": {
+                             "date": "2026-09-03",
+@@ -1330,7 +1354,7 @@
+                         }
+                     },
+                     {
+-                        "id": "c4a8b98a-6e96-4734-9ad9-72d3ea38e926",
++                        "id": "43825907-643a-478e-8700-03d20a390041",
+                         "channel": "personal",
+                         "entry": {
+                             "date": "2026-09-04",
+@@ -1342,21 +1366,21 @@
+             },
+             "references": [
+                 {
+-                    "id": "5ba4b043-e082-4832-84da-04b6b823e195",
++                    "id": "6e3a7b0a-c646-40b6-8140-cabe559dfcdc",
+                     "url": "https://quelle1-4.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 1 (4)",
+                     "name": "Quelle 1 (4)"
+                 },
+                 {
+-                    "id": "e32e5178-c3e6-4782-87ff-08ad6481a519",
++                    "id": "ed4852e9-d295-460a-ba46-f3f326b67b19",
+                     "url": "https://quelle2-4.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 2 (4)",
+                     "name": "Quelle 2 (4)"
+                 },
+                 {
+-                    "id": "6c5fcf8a-f216-4971-8e43-e7f51962c52e",
++                    "id": "8eaa8a7f-8f5f-4f0b-98ef-688216a42619",
+                     "url": "https://quelle3-4.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 3 (4)",
+@@ -1370,21 +1394,21 @@
+             ],
+             "importedRawData": [
+                 {
+-                    "id": "612f6adf-de7c-41ce-863a-4cc7ee855122",
++                    "id": "9908da20-2a9b-4eea-8248-b01e03fc2fc5",
+                     "url": "https://quelle1-4.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-01",
+                     "content": "Rohdatenzeile 1 (4)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "bdb1c5ec-fe7b-480f-90c4-31893ee6c08e",
++                    "id": "6938c947-c8f6-427b-b655-1727d8e18616",
+                     "url": "https://quelle2-4.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-02",
+                     "content": "Rohdatenzeile 2 (4)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "61e23ef5-10e3-47ed-891f-00764bd74498",
++                    "id": "83b2ee6b-bf0f-4aa9-9d87-8eba40e0d1ae",
+                     "url": "https://quelle3-4.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-03",
+                     "content": "Rohdatenzeile 3 (4)",
+@@ -1393,14 +1417,15 @@
+             ]
+         },
+         {
+-            "id": "fc1973f8-67c8-49de-b415-515625351d7c",
+-            "createDate": "2026-10-16T20:39:39.460Z",
++            "id": "09e7a9fd-2dec-4796-a250-68b00b029444",
++            "createDate": "2026-12-10T00:13:15.401Z",
+             "status": "BEWORBEN",
+-            "updatedAt": "2026-10-16T20:39:39.460Z",
++            "updatedAt": "2026-12-10T00:13:15.401Z",
+             "job": {
+                 "companyId": 5,
+                 "contactId": 5,
+                 "title": "Testjob 5",
++                "url": "",
+                 "workLocation": {
+                     "street": "Arbeitsweg 5",
+                     "houseNumber": "5",
+@@ -1504,7 +1529,7 @@
+             },
+             "contacts": [
+                 {
+-                    "id": "57556500-0a5f-4249-b061-26dc14e70410",
++                    "id": "8b1d2279-0c9c-4cf9-9d33-928c6ec20418",
+                     "role": "HR",
+                     "name": {
+                         "salutation": "Herr",
+@@ -1517,7 +1542,7 @@
+                     "phone": "+49 30 11151"
+                 },
+                 {
+-                    "id": "3e12499b-2fce-4336-be5b-4a170fd2fc7e",
++                    "id": "71efedb3-c836-41d7-abb6-6eec75b3a673",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Frau",
+@@ -1530,7 +1555,7 @@
+                     "phone": "+49 30 11152"
+                 },
+                 {
+-                    "id": "fdd6216a-c1b3-48b3-9338-12e31ed0395b",
++                    "id": "5e8961fd-8fdf-4887-a6b1-338251df2011",
+                     "role": "Fachbereich",
+                     "name": {
+                         "salutation": "Herr",
+@@ -1598,28 +1623,33 @@
+                 "appliedAt": "2026-09-01",
+                 "channel": "portal",
+                 "coverLetter": {
+-                    "id": "e7ec6edc-2615-4a3f-85b7-8fc0f5752327",
++                    "id": "6d180c73-da21-437d-8834-d4eb406ba08d",
+                     "originalName": "Anschreiben_Firma5.pdf",
++                    "name": "",
+                     "link": "/documents/anschreiben-5.pdf"
+                 },
+                 "resume": [
+                     {
+-                        "id": "b6fc32c1-b8ae-4ddf-bf28-c297a4e2b7a2",
++                        "id": "9cac7f20-f91d-4b5a-ba31-623c1ad43755",
+                         "originalName": "Lebenslauf_v1.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-5-1.pdf"
+                     },
+                     {
+-                        "id": "d6dd776d-080c-4a98-959e-78352910e12a",
++                        "id": "19b24725-e9d0-4cc4-99cb-5a2f88d932e9",
+                         "originalName": "Lebenslauf_v2.pdf",
++                        "name": "",
+                         "link": "/documents/lebenslauf-5-2.pdf"
+                     }
+                 ],
+                 "emailCoverLetter": {
+-                    "id": "b5d9de82-e734-49fe-b95c-1bd211ca4bfc",
++                    "id": "b7229e50-66f3-43e3-8618-c3a8a192f8dc",
+                     "originalName": "Mailanschreiben_Firma5.pdf",
++                    "name": "",
+                     "link": "/documents/mailanschreiben-5.pdf"
+                 },
+                 "signature": "Unterschrift 5",
++                "notes": "",
+                 "statusHistory": [
+                     {
+                         "date": "2026-09-01",
+@@ -1639,7 +1669,7 @@
+                 ],
+                 "history": [
+                     {
+-                        "id": "f977eadb-440b-4e9b-9736-15f41f3e3ea8",
++                        "id": "c5bd6a94-959f-40cc-993b-15011df19ecd",
+                         "channel": "portal",
+                         "entry": {
+                             "date": "2026-09-01",
+@@ -1651,7 +1681,7 @@
+                         }
+                     },
+                     {
+-                        "id": "012fb593-7e2d-4c62-9a21-bca06238d78d",
++                        "id": "a805ed07-16a3-4ef0-8e7d-66b3d143929b",
+                         "channel": "email",
+                         "entry": {
+                             "date": "2026-09-02",
+@@ -1667,7 +1697,7 @@
+                         }
+                     },
+                     {
+-                        "id": "90690fa7-abaa-4624-9e2e-538e19786bd0",
++                        "id": "fdef106b-032d-47e3-82fc-703567b4bb84",
+                         "channel": "phone",
+                         "entry": {
+                             "date": "2026-09-03",
+@@ -1678,7 +1708,7 @@
+                         }
+                     },
+                     {
+-                        "id": "53f09ec9-3da9-426e-b129-484da90d942b",
++                        "id": "3dc06048-2783-4959-93ec-ee6e133e0ad9",
+                         "channel": "personal",
+                         "entry": {
+                             "date": "2026-09-04",
+@@ -1690,21 +1720,21 @@
+             },
+             "references": [
+                 {
+-                    "id": "8c404342-654c-4aab-aa9d-3e9f4cc33549",
++                    "id": "cf7d7f52-cb62-4e08-906f-5f6ab0353872",
+                     "url": "https://quelle1-5.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 1 (5)",
+                     "name": "Quelle 1 (5)"
+                 },
+                 {
+-                    "id": "d7134143-5b66-400d-a554-616cb5d92280",
++                    "id": "2f0743e6-f114-4551-99e0-6c85909cfa39",
+                     "url": "https://quelle2-5.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 2 (5)",
+                     "name": "Quelle 2 (5)"
+                 },
+                 {
+-                    "id": "e6f5a6db-a394-431b-a375-ecbdda8cd0d8",
++                    "id": "a94636d7-6162-4e22-a58c-0da28f9df746",
+                     "url": "https://quelle3-5.example.com",
+                     "capturedAt": "2026-09-01",
+                     "content": "Inhalt der Quelle 3 (5)",
+@@ -1718,21 +1748,21 @@
+             ],
+             "importedRawData": [
+                 {
+-                    "id": "5f230a95-1646-4169-998a-e2bf32594a7c",
++                    "id": "3c7cabb5-873f-439f-bd5c-60a7c89ba057",
+                     "url": "https://quelle1-5.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-01",
+                     "content": "Rohdatenzeile 1 (5)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "f28c2b3b-700a-47d1-8a7a-13a2b2df8a45",
++                    "id": "f796bc93-c8d9-4a7a-b3bd-956d61cbd60b",
+                     "url": "https://quelle2-5.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-02",
+                     "content": "Rohdatenzeile 2 (5)",
+                     "supplement": false
+                 },
+                 {
+-                    "id": "9239aa82-2403-4a40-ae4b-286510a7e4a4",
++                    "id": "515db8ce-9540-4d87-b741-16c78be3ecb6",
+                     "url": "https://quelle3-5.example.com/stellenanzeige",
+                     "capturedAt": "2026-09-03",
+                     "content": "Rohdatenzeile 3 (5)",
+diff --git a/testdata/run-communication-test.mjs b/testdata/run-communication-test.mjs
+new file mode 100644
+index 0000000..b01e80c
+--- /dev/null
++++ b/testdata/run-communication-test.mjs
+@@ -0,0 +1,315 @@
++import { AppModel } from "../js/models/AppModel.js";
++import { ApplicationHistoryModel } from "../js/models/ApplicationHistoryModel.js";
++import { UploadFileModel } from "../js/models/UploadFileModel.js";
++import { CommunicationTemplate } from "../js/templates/detail/CommunicationTemplate.js";
++import { SourcesTemplate } from "../js/templates/detail/SourcesTemplate.js";
++import { ApplicationTemplate } from "../js/templates/detail/ApplicationTemplate.js";
++import { CommunicationSectionEvent } from "../js/events/detail/CommunicationSectionEvent.js";
++import { DocumentsSectionController } from "../js/controllers/detail/DocumentsSectionController.js";
++import { DocumentsSectionEvent } from "../js/events/detail/DocumentsSectionEvent.js";
++import { NotesSectionEvent } from "../js/events/detail/NotesSectionEvent.js";
++import { PageLeave } from "../js/core/PageLeave.js";
++
++// Prüft Telefonate (Aktivieren, sofortige Anzeige, Anlegen beim Tippen, Speichern beim Verlassen, "Neues Telefonat"),
++// Speichern beim Schließen des Tabs, die gekürzte Anzeige der Quellen-Adressen und das Umbenennen der Dokumente.
++// Der Teil mit den Telefonaten braucht jsdom (npm install --no-save jsdom), sonst wird er übersprungen.
++const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
++
++function phoneEntry(content, date) {
++    const entry = new ApplicationHistoryModel();
++    entry.data = { channel: "phone", entry: { date, phoneTo: "", phoneFrom: "", content } };
++    return entry;
++}
++
++// ---------- Quellen ----------
++const sourcesApp = new AppModel();
++sourcesApp.job.url = "https://www.stepstone.de/stellenangebote--Entwickler-12345-inline.html?rltr=2_2_25_seorl_m_0_0_0_0_1_0&cid=abc";
++sourcesApp.company.website = "https://firma.de/";
++const sourcesHtml = new SourcesTemplate().render(sourcesApp);
++
++// ---------- Dokumente ----------
++const file = new UploadFileModel();
++file.data = { id: "f1", originalName: "C:\\Daten\\Lebenslauf_v2.pdf", link: "/documents/l.pdf" };
++const legacyName = file.displayName;
++const legacyDownload = file.downloadName;
++const renamed = file.rename("Lebenslauf Entwickler");
++const renamedDisplay = file.displayName;
++const renamedDownload = file.downloadName;
++const roundTrip = new UploadFileModel();
++roundTrip.data = JSON.parse(JSON.stringify(file.data));
++const sameAgain = file.rename("Lebenslauf Entwickler.pdf");
++const reset = file.rename("");
++const resetName = file.name;
++
++const docApp = new AppModel();
++const resume = new UploadFileModel();
++resume.data = { id: "r1", originalName: "Lebenslauf.pdf", link: "/documents/r.pdf" };
++docApp.id = "app-1";
++docApp.application.resume.push(resume);
++const docSaved = [];
++const docController = new DocumentsSectionController({ save: async app => { docSaved.push(app.application.resume[0].name); } });
++const docResult = await docController.renameFile(docApp, "resume", "r1", "CV 2026");
++const docUnchanged = await docController.renameFile(docApp, "resume", "r1", "CV 2026");
++const docHtml = new ApplicationTemplate().render(docApp);
++
++// ---------- Telefonate (jsdom) ----------
++let jsdomChecks = [];
++try {
++    const { JSDOM } = await import("jsdom");
++    const dom = new JSDOM("<body><main id=\"root\"></main></body>", { url: "http://localhost/" });
++    globalThis.window = dom.window;
++    globalThis.document = dom.window.document;
++    globalThis.sessionStorage = dom.window.sessionStorage;
++
++    const app = new AppModel();
++    app.id = "app-tel";
++    const older = phoneEntry("Erstes Gespräch", "2026-12-01T10:00:00.000Z");
++    const newer = phoneEntry("Zweites Gespräch", "2026-12-05T10:00:00.000Z");
++    app.application.history.push(older, newer);
++
++    const saves = [];
++    const repository = { save: async application => { saves.push(application.application.history.map(item => item.entry.content)); } };
++    const root = document.querySelector("#root");
++    const template = new CommunicationTemplate();
++    const event = new CommunicationSectionEvent(repository);
++    const render = () => {
++        root.innerHTML = template.render(app);
++        event.bind(root, app, render);
++    };
++    render();
++
++    const textarea = root.querySelector("#communicationText");
++    const item = id => root.querySelector(`[data-communication-id="${id}"]`);
++    const type = value => { textarea.value = value; textarea.dispatchEvent(new window.Event("input")); };
++
++    const buttonText = root.querySelector("#newCommunication")?.textContent.trim();
++    const noSaveButton = !root.querySelector("#addCommunication");
++    const noneActive = !root.querySelector(".communication-item--active") && textarea.value === "";
++
++    // Aktivieren per Klick
++    item(older.id).click();
++    await sleep(0);
++    const activated = item(older.id).classList.contains("communication-item--active")
++        && item(older.id).getAttribute("aria-current") === "true"
++        && !item(newer.id).classList.contains("communication-item--active")
++        && textarea.value === "Erstes Gespräch";
++
++    // Sofortige Anzeige unten
++    textarea.focus();
++    type("Erstes Gespräch geändert");
++    const liveText = item(older.id).querySelector(".text-content").textContent;
++    const notSavedYet = saves.length;
++
++    // Speichern beim Verlassen
++    textarea.blur();
++    await sleep(0);
++    const savedOnBlur = saves.length === 1 && saves[0].includes("Erstes Gespräch geändert");
++    textarea.dispatchEvent(new window.FocusEvent("blur"));
++    await sleep(0);
++    const noDoubleSave = saves.length === 1;
++
++    // Andere Auswahl speichert das vorherige
++    textarea.focus();
++    type("Erstes Gespräch noch einmal");
++    item(newer.id).click();
++    await sleep(0);
++    const savedOnSelect = saves.length === 2 && saves[1].includes("Erstes Gespräch noch einmal")
++        && textarea.value === "Zweites Gespräch"
++        && item(newer.id).classList.contains("communication-item--active");
++
++    // Aktivierung bleibt beim Neuzeichnen erhalten
++    render();
++    const keptAfterRender = root.querySelector(".communication-item--active")?.dataset.communicationId === newer.id
++        && root.querySelector("#communicationText").value === "Zweites Gespräch";
++
++    // Neues Telefonat: deselektiert
++    root.querySelector("#newCommunication").click();
++    await sleep(0);
++    const ta = root.querySelector("#communicationText");
++    const deselected = !root.querySelector(".communication-item--active") && ta.value === "";
++
++    // Tippen ohne Auswahl legt ein Telefonat an und aktiviert es
++    const countBefore = app.application.history.length;
++    ta.focus();
++    ta.value = "Rückruf von Frau Muster";
++    ta.dispatchEvent(new window.Event("input"));
++    const created = app.application.history.at(-1);
++    const createdActive = app.application.history.length === countBefore + 1
++        && created.channel === "phone"
++        && root.querySelector(".communication-item--active")?.dataset.communicationId === created.id
++        && root.querySelector(".communication-item--active .text-content").textContent === "Rückruf von Frau Muster"
++        && document.activeElement === ta;
++    ta.value = "Rückruf von Frau Muster, Termin Montag";
++    ta.dispatchEvent(new window.Event("input"));
++    const createdOnce = app.application.history.length === countBefore + 1
++        && created.entry.content === "Rückruf von Frau Muster, Termin Montag";
++    const savesBeforeBlur = saves.length;
++    ta.blur();
++    await sleep(0);
++    const createdSaved = saves.length === savesBeforeBlur + 1 && saves.at(-1).includes("Rückruf von Frau Muster, Termin Montag");
++
++    // Leeres Telefonat wird beim Verlassen entfernt
++    root.querySelector("#newCommunication").click();
++    await sleep(0);
++    ta.focus();
++    ta.value = "x";
++    ta.dispatchEvent(new window.Event("input"));
++    ta.value = "";
++    ta.dispatchEvent(new window.Event("input"));
++    ta.blur();
++    await sleep(0);
++    const emptyRemoved = app.application.history.length === countBefore + 1
++        && !root.querySelector(".communication-item--active");
++
++    // Nur Leerzeichen ohne Auswahl legt nichts an
++    ta.value = "   ";
++    ta.dispatchEvent(new window.Event("input"));
++    const blankIgnored = app.application.history.length === countBefore + 1;
++
++    // Tab schließen: ungespeicherte Eingabe wird gespeichert
++    root.querySelector("#newCommunication").click();
++    await sleep(0);
++    ta.focus();
++    ta.value = "Kurz vor dem Schließen";
++    ta.dispatchEvent(new window.Event("input"));
++    const savesBeforeClose = saves.length;
++    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
++    document.dispatchEvent(new window.Event("visibilitychange"));
++    await sleep(0);
++    const savedOnHide = saves.length === savesBeforeClose + 1 && saves.at(-1).includes("Kurz vor dem Schließen");
++    window.dispatchEvent(new window.Event("pagehide"));
++    await sleep(0);
++    const noDoubleOnPagehide = saves.length === savesBeforeClose + 1;
++
++    // Notizen: Eingabe in der Wartezeit wird beim Schließen sofort gespeichert
++    const notesApp = new AppModel();
++    const notesSaved = [];
++    const notesRoot = document.createElement("div");
++    notesRoot.innerHTML = "<textarea id=\"notes\"></textarea>";
++    new NotesSectionEvent({ save: async application => { notesSaved.push(application.application.notes); } }, 10000)
++        .bind(notesRoot, notesApp);
++    const notesField = notesRoot.querySelector("#notes");
++    notesField.value = "Notiz vor dem Schließen";
++    notesField.dispatchEvent(new window.Event("input"));
++    window.dispatchEvent(new window.Event("pagehide"));
++    await sleep(0);
++    const notesOnClose = notesSaved.length === 1 && notesSaved[0] === "Notiz vor dem Schließen";
++    window.dispatchEvent(new window.Event("pagehide"));
++    await sleep(0);
++    const notesNoDouble = notesSaved.length === 1;
++    PageLeave.remove("notes");
++
++    // Dokumente: Name nur über den Knopf ändern
++    const docRoot = document.createElement("div");
++    document.body.appendChild(docRoot);
++    const docApp2 = new AppModel();
++    docApp2.id = "app-doc";
++    const cv = new UploadFileModel();
++    cv.data = { id: "cv1", originalName: "Lebenslauf.pdf", link: "/documents/cv.pdf" };
++    docApp2.application.resume.push(cv);
++    const docSaves = [];
++    globalThis.fetch = async () => ({ ok: true, json: async () => ({ exists: true }) });
++    docRoot.innerHTML = new ApplicationTemplate().render(docApp2);
++    const docEvent = new DocumentsSectionEvent({ save: async app => { docSaves.push(app.application.resume[0].name); } });
++    docEvent.bind(docRoot, docApp2, () => {});
++    const nameText = () => docRoot.querySelector('[data-upload-name="cv1"]');
++    const nameInput = () => docRoot.querySelector(".upload-name__input");
++    const noInputAtStart = !nameInput() && nameText().textContent === "Lebenslauf";
++
++    docRoot.querySelector('[data-rename-upload="cv1"]').click();
++    const inputOpen = nameInput() && document.activeElement === nameInput() && nameText().hidden && nameInput().value === "Lebenslauf";
++    nameInput().value = "CV Entwickler";
++    nameInput().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
++    await sleep(0);
++    const enterSaved = !nameInput() && !nameText().hidden && nameText().textContent === "CV Entwickler"
++        && docSaves.length === 1 && docRoot.querySelector("[data-download-upload]").dataset.downloadName === "CV Entwickler.pdf";
++
++    docRoot.querySelector('[data-rename-upload="cv1"]').click();
++    nameInput().value = "Verworfen";
++    nameInput().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
++    await sleep(0);
++    const escapeKept = !nameInput() && nameText().textContent === "CV Entwickler" && docSaves.length === 1;
++
++    docRoot.querySelector('[data-rename-upload="cv1"]').click();
++    docRoot.querySelector('[data-rename-upload="cv1"]').click();
++    const onlyOneInput = docRoot.querySelectorAll(".upload-name__input").length === 1;
++    nameInput().value = "CV per Blur";
++    nameInput().blur();
++    await sleep(0);
++    const blurSaved = !nameInput() && nameText().textContent === "CV per Blur" && docSaves.length === 2;
++
++    // Nach dem Upload öffnet sich das Namensfeld einmal
++    docEvent.controller.upload = async () => ({ originalName: "Anschreiben_Firma.pdf", link: "/documents/a.pdf" });
++    const rerender = () => {
++        docRoot.innerHTML = new ApplicationTemplate().render(docApp2);
++        docEvent.bind(docRoot, docApp2, rerender);
++    };
++    rerender();
++    const uploadInput = docRoot.querySelector("#coverLetterUpload");
++    Object.defineProperty(uploadInput, "files", { value: [{ name: "Anschreiben_Firma.pdf", size: 10 }], configurable: true });
++    await uploadInput.onchange();
++    const letter = docApp2.application.coverLetter;
++    const openedAfterUpload = letter && nameInput() && document.activeElement === nameInput() && nameInput().value === "Anschreiben_Firma";
++    nameInput().value = "Anschreiben Entwickler";
++    nameInput().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
++    await sleep(0);
++    const uploadNamed = letter?.name === "Anschreiben Entwickler" && !nameInput()
++        && docRoot.querySelector(`[data-upload-name="${letter.id}"]`).textContent === "Anschreiben Entwickler";
++
++    jsdomChecks = [
++        ["Telefonate: Knopf heißt \"Neues Telefonat\", kein Speichern-Knopf mehr", buttonText === "Neues Telefonat" && noSaveButton],
++        ["Telefonate: anfangs nichts aktiviert, Textfeld leer", noneActive],
++        ["Telefonate: Klick aktiviert, Kennzeichnung (Klasse, aria-current) und Text im Textfeld", activated],
++        ["Telefonate: Eingabe erscheint sofort im aktivierten Telefonat der Liste", liveText === "Erstes Gespräch geändert"],
++        ["Telefonate: Eingabe allein speichert nicht", notSavedYet === 0],
++        ["Telefonate: Verlassen des Feldes speichert", savedOnBlur],
++        ["Telefonate: ohne Änderung kein erneutes Speichern", noDoubleSave],
++        ["Telefonate: Auswahl eines anderen Telefonats speichert das vorherige und aktiviert das neue", savedOnSelect],
++        ["Telefonate: Aktivierung bleibt beim Neuzeichnen des Abschnitts erhalten", keptAfterRender],
++        ["Telefonate: \"Neues Telefonat\" hebt die Auswahl auf und leert das Textfeld", deselected],
++        ["Telefonate: Tippen ohne Auswahl legt ein Telefonat an, aktiviert es, Fokus bleibt im Textfeld", createdActive],
++        ["Telefonate: weiteres Tippen ändert dasselbe Telefonat (kein zweites)", createdOnce],
++        ["Telefonate: neues Telefonat wird beim Verlassen gespeichert", createdSaved],
++        ["Telefonate: leer gemachtes Telefonat wird beim Verlassen entfernt", emptyRemoved],
++        ["Telefonate: nur Leerzeichen ohne Auswahl legen nichts an", blankIgnored],
++        ["Tab schließen/wechseln: ungespeichertes Telefonat wird gespeichert", savedOnHide],
++        ["Tab schließen: pagehide danach speichert nicht doppelt", noDoubleOnPagehide],
++        ["Tab schließen: Notizen in der Wartezeit werden sofort gespeichert, nur einmal", notesOnClose && notesNoDouble],
++        ["Dokumente: anfangs kein Eingabefeld, Name als Text", noInputAtStart],
++        ["Dokumente: Knopf öffnet Eingabefeld mit Fokus und Namen", inputOpen],
++        ["Dokumente: Enter speichert, Text und Download-Name aktualisiert", enterSaved],
++        ["Dokumente: Escape verwirft, nichts gespeichert", escapeKept],
++        ["Dokumente: doppelter Klick öffnet nur ein Eingabefeld", onlyOneInput],
++        ["Dokumente: Verlassen des Feldes speichert", blurSaved],
++        ["Dokumente: nach dem Upload öffnet sich das Namensfeld einmal mit Fokus", openedAfterUpload],
++        ["Dokumente: Name beim Upload vergeben, danach wieder Text", uploadNamed]
++    ];
++} catch (error) {
++    if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
++}
++
++const checks = [
++    ["Quellen: Anzeige der Stellenanzeige ohne den Teil ab \"?\"", sourcesHtml.includes(">\n                https://www.stepstone.de/stellenangebote--Entwickler-12345-inline.html\n")],
++    ["Quellen: Link ruft die vollständige Adresse auf", sourcesHtml.includes('href="https://www.stepstone.de/stellenangebote--Entwickler-12345-inline.html?rltr=2_2_25_seorl_m_0_0_0_0_1_0&amp;cid=abc"')],
++    ["Quellen: Adresse ohne \"?\" bleibt unverändert", sourcesHtml.includes(">\n                https://firma.de/\n")],
++    ["Quellen: Abschnitt hat die Klasse für Umbruch langer Adressen", sourcesHtml.includes("sources-body")],
++
++    ["Dokumente: ohne eigenen Namen Originalname ohne Endung, Download mit Originalnamen", legacyName === "Lebenslauf_v2" && legacyDownload === "Lebenslauf_v2.pdf"],
++    ["Dokumente: Umbenennen ändert Anzeige, Download behält die Endung", renamed && renamedDisplay === "Lebenslauf Entwickler" && renamedDownload === "Lebenslauf Entwickler.pdf"],
++    ["Dokumente: Name wird gespeichert und geladen (Rundlauf)", roundTrip.name === "Lebenslauf Entwickler" && roundTrip.originalName === file.originalName],
++    ["Dokumente: mitgetippte Endung zählt nicht als Änderung", sameAgain === false],
++    ["Dokumente: leerer Name setzt auf den Originalnamen zurück", reset === true && resetName === "" && file.displayName === "Lebenslauf_v2"],
++    ["Dokumente: Controller speichert nur bei Änderung", docResult?.name === "CV 2026" && docUnchanged === null && docSaved.length === 1],
++    ["Dokumente: Name als Text (kein Eingabefeld), Knopf zum Ändern, Download-Name mit Endung", />CV 2026<\/span>/.test(docHtml) && !docHtml.includes("<input\n                    type=\"text\"") && docHtml.includes('data-rename-upload="r1"') && docHtml.includes('data-download-name="CV 2026.pdf"')],
++    ...jsdomChecks
++];
++
++let failed = 0;
++for (const [name, ok] of checks) {
++    if (ok) console.log(`OK     | ${name}`);
++    else { failed++; console.log(`FEHLER | ${name}`); }
++}
++
++if (!jsdomChecks.length) console.log("HINWEIS: jsdom fehlt - Prüfungen zu den Telefonaten übersprungen.");
++console.log(failed ? `\n=== ${failed} VON ${checks.length} FEHLGESCHLAGEN ===` : `\n=== ALLE ${checks.length} TESTS OK ===`);
++process.exit(failed ? 1 : 0);

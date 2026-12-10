@@ -293,10 +293,19 @@ ${HtmlUtils.escape(application.application?.notes ?? "")}</textarea>
 
         return files.map(file => `
             <div class="field-with-button contact-row" data-url="${HtmlUtils.escape(file.link)}">
-                <span>${HtmlUtils.escape(file.displayName)}</span>
+                <span class="upload-name">
+                    <span class="upload-name__text" data-upload-name="${HtmlUtils.escape(file.id)}" title="Original: ${HtmlUtils.escape(file.originalName)}">${HtmlUtils.escape(file.displayName)}</span>
+                    <button
+                        type="button"
+                        class="upload-name__edit"
+                        data-rename-upload="${HtmlUtils.escape(file.id)}"
+                        data-rename-field="${field}"
+                        title="Name ändern"
+                        aria-label="Name ändern">✎</button>
+                </span>
                 <span>
                     <button type="button" class="secondary" data-view-upload="${HtmlUtils.escape(file.link)}">Anzeigen</button>
-                    <button type="button" class="secondary" data-download-upload="${HtmlUtils.escape(file.link)}" data-download-name="${HtmlUtils.escape(file.originalName)}">Download</button>
+                    <button type="button" class="secondary" data-download-upload="${HtmlUtils.escape(file.link)}" data-download-name="${HtmlUtils.escape(file.downloadName)}">Download</button>
                     <button type="button" class="danger" data-remove-upload="${HtmlUtils.escape(file.id)}" data-upload-field="${field}">-</button>
                 </span>
             </div>

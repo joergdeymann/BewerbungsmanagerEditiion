@@ -1,14 +1,15 @@
 {
     "app": [
         {
-            "id": "e57e2b50-d7dd-4056-9d7d-438a2ff7202f",
-            "createDate": "2026-10-16T20:39:39.454Z",
+            "id": "222bae38-b4e1-47da-88c5-66b0ff378b6a",
+            "createDate": "2026-12-10T00:13:15.397Z",
             "status": "BEWORBEN",
-            "updatedAt": "2026-10-16T20:39:39.455Z",
+            "updatedAt": "2026-12-10T00:13:15.397Z",
             "job": {
                 "companyId": 1,
                 "contactId": 1,
                 "title": "Testjob 1",
+                "url": "",
                 "workLocation": {
                     "street": "Arbeitsweg 1",
                     "houseNumber": "1",
@@ -112,7 +113,7 @@
             },
             "contacts": [
                 {
-                    "id": "7b9e5bdf-c5ce-41a5-be0f-0cad43614093",
+                    "id": "e098423b-2fb5-4ed2-9c1f-bae39528a332",
                     "role": "HR",
                     "name": {
                         "salutation": "Herr",
@@ -125,7 +126,7 @@
                     "phone": "+49 30 11111"
                 },
                 {
-                    "id": "8a878090-66f9-4e2e-9882-725db8be0c28",
+                    "id": "169d1141-6bdc-42ab-be59-64dbb9ffdab0",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Frau",
@@ -138,7 +139,7 @@
                     "phone": "+49 30 11112"
                 },
                 {
-                    "id": "2789d9e6-b759-4fb3-9a10-fa44ec6f7396",
+                    "id": "298897c9-2017-4a02-9d27-464564c9ac9f",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Herr",
@@ -206,28 +207,33 @@
                 "appliedAt": "2026-09-01",
                 "channel": "portal",
                 "coverLetter": {
-                    "id": "9be4fbe4-2c29-45b7-97d6-0fdc8502429c",
+                    "id": "8c012450-6f7b-486f-b24c-95cf3fa42aaf",
                     "originalName": "Anschreiben_Firma1.pdf",
+                    "name": "",
                     "link": "/documents/anschreiben-1.pdf"
                 },
                 "resume": [
                     {
-                        "id": "e2df200f-ddfe-4160-839d-8e6276aec20c",
+                        "id": "8b099776-cbab-475f-b357-dc86605dcd36",
                         "originalName": "Lebenslauf_v1.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-1-1.pdf"
                     },
                     {
-                        "id": "17d914dd-69e5-4b23-9380-0373bb341f3a",
+                        "id": "21376483-a6c5-4344-a0bd-d35f5044d017",
                         "originalName": "Lebenslauf_v2.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-1-2.pdf"
                     }
                 ],
                 "emailCoverLetter": {
-                    "id": "0edf7b0c-342c-425b-9671-fc07ac67b1b7",
+                    "id": "5ace3801-16a3-46bb-b925-d6107e2ad3cf",
                     "originalName": "Mailanschreiben_Firma1.pdf",
+                    "name": "",
                     "link": "/documents/mailanschreiben-1.pdf"
                 },
                 "signature": "Unterschrift 1",
+                "notes": "",
                 "statusHistory": [
                     {
                         "date": "2026-09-01",
@@ -247,7 +253,7 @@
                 ],
                 "history": [
                     {
-                        "id": "36bb1b2f-e85f-498a-8ea5-d5cf58f19129",
+                        "id": "d376b9e9-ae88-47a4-991a-ade66da8bc03",
                         "channel": "portal",
                         "entry": {
                             "date": "2026-09-01",
@@ -259,7 +265,7 @@
                         }
                     },
                     {
-                        "id": "eaa7f0b8-f04a-4f6a-a523-d0ee6b7b131f",
+                        "id": "be28327a-c727-4db4-b058-8ef322526d70",
                         "channel": "email",
                         "entry": {
                             "date": "2026-09-02",
@@ -275,7 +281,7 @@
                         }
                     },
                     {
-                        "id": "b1cad830-3d9b-43ca-b0f2-dabfbb757aa2",
+                        "id": "008a65c7-5f55-4a53-8912-2b2866e83e8b",
                         "channel": "phone",
                         "entry": {
                             "date": "2026-09-03",
@@ -286,7 +292,7 @@
                         }
                     },
                     {
-                        "id": "501614ae-6be3-41b1-b16b-693cd338b8e1",
+                        "id": "134af3cb-3b27-4d3a-a4cd-b5f5dc1d8e6b",
                         "channel": "personal",
                         "entry": {
                             "date": "2026-09-04",
@@ -298,21 +304,21 @@
             },
             "references": [
                 {
-                    "id": "ae41e194-c66b-496a-88c9-09fd048ffa78",
+                    "id": "1bf3b30f-d2c2-4588-855c-75fadeb34914",
                     "url": "https://quelle1-1.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 1 (1)",
                     "name": "Quelle 1 (1)"
                 },
                 {
-                    "id": "8cc13587-9eea-45bb-8324-b283de17d96b",
+                    "id": "56cce724-f391-47fc-97b6-ec370e72ef43",
                     "url": "https://quelle2-1.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 2 (1)",
                     "name": "Quelle 2 (1)"
                 },
                 {
-                    "id": "faf7cf22-5667-421e-b368-aa39719df571",
+                    "id": "62fb334e-412d-4069-a7b0-ba917549a59b",
                     "url": "https://quelle3-1.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 3 (1)",
@@ -326,21 +332,21 @@
             ],
             "importedRawData": [
                 {
-                    "id": "1f751129-6c39-416a-993b-33a8669e43ec",
+                    "id": "03dc6e46-7270-4276-8e1c-f03aeaa8d91c",
                     "url": "https://quelle1-1.example.com/stellenanzeige",
                     "capturedAt": "2026-09-01",
                     "content": "Rohdatenzeile 1 (1)",
                     "supplement": false
                 },
                 {
-                    "id": "48ef6697-14bc-4d9f-b4b7-9b8242962438",
+                    "id": "8d23112b-880d-4db1-a442-e71f1e94d0b8",
                     "url": "https://quelle2-1.example.com/stellenanzeige",
                     "capturedAt": "2026-09-02",
                     "content": "Rohdatenzeile 2 (1)",
                     "supplement": false
                 },
                 {
-                    "id": "8334bcbc-9fd1-4228-bae5-4792513bede9",
+                    "id": "c6b3afed-f622-46b8-b46f-fe233bc9a692",
                     "url": "https://quelle3-1.example.com/stellenanzeige",
                     "capturedAt": "2026-09-03",
                     "content": "Rohdatenzeile 3 (1)",
@@ -349,14 +355,15 @@
             ]
         },
         {
-            "id": "8679e0f3-02b1-4f57-8fa7-4ee53d0437c5",
-            "createDate": "2026-10-16T20:39:39.459Z",
+            "id": "e1ed7328-963f-4a83-99ff-3dc8a4cc8471",
+            "createDate": "2026-12-10T00:13:15.400Z",
             "status": "BEWORBEN",
-            "updatedAt": "2026-10-16T20:39:39.459Z",
+            "updatedAt": "2026-12-10T00:13:15.400Z",
             "job": {
                 "companyId": 2,
                 "contactId": 2,
                 "title": "Testjob 2",
+                "url": "",
                 "workLocation": {
                     "street": "Arbeitsweg 2",
                     "houseNumber": "2",
@@ -460,7 +467,7 @@
             },
             "contacts": [
                 {
-                    "id": "1ac6ecee-c84d-437f-a5ec-c7ff5553f21c",
+                    "id": "ea99fda5-ea90-4387-ae3f-bab0ae733a36",
                     "role": "HR",
                     "name": {
                         "salutation": "Herr",
@@ -473,7 +480,7 @@
                     "phone": "+49 30 11121"
                 },
                 {
-                    "id": "28bf7767-218d-4e7b-9e2a-d197df7a249c",
+                    "id": "89c9c405-6b7b-4837-a5d7-00bf25972ac5",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Frau",
@@ -486,7 +493,7 @@
                     "phone": "+49 30 11122"
                 },
                 {
-                    "id": "1c12d967-e15d-4dbd-8148-aa1e24f9f2a7",
+                    "id": "6c99f5da-0b4e-40d2-8514-e3b7b0abedfb",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Herr",
@@ -554,28 +561,33 @@
                 "appliedAt": "2026-09-01",
                 "channel": "portal",
                 "coverLetter": {
-                    "id": "6350e6c2-92df-468e-88db-612fdeb82381",
+                    "id": "931d8a7b-1578-4477-bebe-0eedfeff9066",
                     "originalName": "Anschreiben_Firma2.pdf",
+                    "name": "",
                     "link": "/documents/anschreiben-2.pdf"
                 },
                 "resume": [
                     {
-                        "id": "1395ccb6-5466-4eda-a47e-14f616768567",
+                        "id": "7b899c91-f0c1-4523-832c-ab1896f52012",
                         "originalName": "Lebenslauf_v1.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-2-1.pdf"
                     },
                     {
-                        "id": "ba7f87cc-33f1-4014-95fa-465e2da85c4f",
+                        "id": "b8f205b1-d823-46bd-b37b-d9a7b4c0ce87",
                         "originalName": "Lebenslauf_v2.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-2-2.pdf"
                     }
                 ],
                 "emailCoverLetter": {
-                    "id": "e6fabeae-efe8-40f9-9bd9-27e6a16c2a26",
+                    "id": "cd75149f-04a5-4c1d-b377-1fc566b0a71b",
                     "originalName": "Mailanschreiben_Firma2.pdf",
+                    "name": "",
                     "link": "/documents/mailanschreiben-2.pdf"
                 },
                 "signature": "Unterschrift 2",
+                "notes": "",
                 "statusHistory": [
                     {
                         "date": "2026-09-01",
@@ -595,7 +607,7 @@
                 ],
                 "history": [
                     {
-                        "id": "40687bed-40f5-452b-a672-ce541ccd1f6c",
+                        "id": "ae2027be-5aa5-471c-8c71-0aed229045f6",
                         "channel": "portal",
                         "entry": {
                             "date": "2026-09-01",
@@ -607,7 +619,7 @@
                         }
                     },
                     {
-                        "id": "ebc65002-0d8f-4c6c-8cfa-519d5ddeeaa8",
+                        "id": "4fd84fc1-ce47-480e-ae14-1bf3a060f5d0",
                         "channel": "email",
                         "entry": {
                             "date": "2026-09-02",
@@ -623,7 +635,7 @@
                         }
                     },
                     {
-                        "id": "8bcc244e-c882-42f4-8de5-577d92794199",
+                        "id": "f5d38bb2-7fd7-4ffe-b031-af9b55ec834f",
                         "channel": "phone",
                         "entry": {
                             "date": "2026-09-03",
@@ -634,7 +646,7 @@
                         }
                     },
                     {
-                        "id": "02fc9155-9453-4a10-aa27-dce6ae0a17de",
+                        "id": "b23f3648-b9d6-460f-b812-87d21db2a676",
                         "channel": "personal",
                         "entry": {
                             "date": "2026-09-04",
@@ -646,21 +658,21 @@
             },
             "references": [
                 {
-                    "id": "d1551084-7767-4fd2-ae32-f731421393b8",
+                    "id": "c7d1dd0d-51f4-4368-81bf-f15c03bdbd81",
                     "url": "https://quelle1-2.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 1 (2)",
                     "name": "Quelle 1 (2)"
                 },
                 {
-                    "id": "35d9e9d4-ad19-43d0-b915-6c061c89a140",
+                    "id": "6a55767a-40a9-4673-8436-58c45692ea4f",
                     "url": "https://quelle2-2.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 2 (2)",
                     "name": "Quelle 2 (2)"
                 },
                 {
-                    "id": "75a729aa-cbff-43e4-9954-25891e93815b",
+                    "id": "22bd0ebe-cee6-40d5-8fea-1dbbd48569b9",
                     "url": "https://quelle3-2.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 3 (2)",
@@ -674,21 +686,21 @@
             ],
             "importedRawData": [
                 {
-                    "id": "52315ee1-ac8e-4814-8603-9a1e250abd06",
+                    "id": "0400b48d-8a07-4bf6-ae72-7296d2299eb4",
                     "url": "https://quelle1-2.example.com/stellenanzeige",
                     "capturedAt": "2026-09-01",
                     "content": "Rohdatenzeile 1 (2)",
                     "supplement": false
                 },
                 {
-                    "id": "05b5173e-fcc2-4656-90d7-fc9d812c8bef",
+                    "id": "5218f834-9efd-42c2-9696-61cfe2468c5c",
                     "url": "https://quelle2-2.example.com/stellenanzeige",
                     "capturedAt": "2026-09-02",
                     "content": "Rohdatenzeile 2 (2)",
                     "supplement": false
                 },
                 {
-                    "id": "454f8b57-288a-4176-b4f3-f92ac6f6a179",
+                    "id": "492e3e04-bb92-4f06-beaf-336f0fd65c5f",
                     "url": "https://quelle3-2.example.com/stellenanzeige",
                     "capturedAt": "2026-09-03",
                     "content": "Rohdatenzeile 3 (2)",
@@ -697,14 +709,15 @@
             ]
         },
         {
-            "id": "66278fba-777c-4e14-803c-768333195960",
-            "createDate": "2026-10-16T20:39:39.459Z",
+            "id": "8e165bc3-9707-4596-9bb8-bf6cce36a066",
+            "createDate": "2026-12-10T00:13:15.401Z",
             "status": "BEWORBEN",
-            "updatedAt": "2026-10-16T20:39:39.459Z",
+            "updatedAt": "2026-12-10T00:13:15.401Z",
             "job": {
                 "companyId": 3,
                 "contactId": 3,
                 "title": "Testjob 3",
+                "url": "",
                 "workLocation": {
                     "street": "Arbeitsweg 3",
                     "houseNumber": "3",
@@ -808,7 +821,7 @@
             },
             "contacts": [
                 {
-                    "id": "3acaf7bd-b3c8-42cf-b9f4-32e0213c5581",
+                    "id": "b559b47b-4053-4a42-9380-3fa029d58cc0",
                     "role": "HR",
                     "name": {
                         "salutation": "Herr",
@@ -821,7 +834,7 @@
                     "phone": "+49 30 11131"
                 },
                 {
-                    "id": "c05a8008-5f7f-4268-9ac2-0883cf577625",
+                    "id": "92d475e8-2cf2-4a68-bd1d-d13b63e4db31",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Frau",
@@ -834,7 +847,7 @@
                     "phone": "+49 30 11132"
                 },
                 {
-                    "id": "083b3537-c223-49ca-b6c2-e8fcd861905d",
+                    "id": "ee41d44e-ced5-4f8e-97fa-a9615ca61cfb",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Herr",
@@ -902,28 +915,33 @@
                 "appliedAt": "2026-09-01",
                 "channel": "portal",
                 "coverLetter": {
-                    "id": "059f2aee-f93f-432d-9493-77e0ddd2c41c",
+                    "id": "7f5d8115-f023-47c3-ba07-e5510e7a2ab0",
                     "originalName": "Anschreiben_Firma3.pdf",
+                    "name": "",
                     "link": "/documents/anschreiben-3.pdf"
                 },
                 "resume": [
                     {
-                        "id": "be988944-bc4c-4661-a956-1a9b68b60764",
+                        "id": "964bd306-d629-430a-970f-6d0979652550",
                         "originalName": "Lebenslauf_v1.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-3-1.pdf"
                     },
                     {
-                        "id": "115ccbdb-548f-4edc-a077-1b0088b104fb",
+                        "id": "744506a7-83ae-4562-a559-771eb765d4fb",
                         "originalName": "Lebenslauf_v2.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-3-2.pdf"
                     }
                 ],
                 "emailCoverLetter": {
-                    "id": "1980471b-e062-4e2f-9dc9-681f502df2f0",
+                    "id": "9c69847f-94d5-4466-b50b-8309b850bffd",
                     "originalName": "Mailanschreiben_Firma3.pdf",
+                    "name": "",
                     "link": "/documents/mailanschreiben-3.pdf"
                 },
                 "signature": "Unterschrift 3",
+                "notes": "",
                 "statusHistory": [
                     {
                         "date": "2026-09-01",
@@ -943,7 +961,7 @@
                 ],
                 "history": [
                     {
-                        "id": "a37a2ed7-4f42-4b79-bf6e-63502b52497b",
+                        "id": "07733d10-550d-4ead-9019-ce9053788939",
                         "channel": "portal",
                         "entry": {
                             "date": "2026-09-01",
@@ -955,7 +973,7 @@
                         }
                     },
                     {
-                        "id": "ee7786a9-2dfc-4f1f-a9ae-421a6d238868",
+                        "id": "ceb4d6f7-fbc3-40f0-9fdb-7f80e7dfe993",
                         "channel": "email",
                         "entry": {
                             "date": "2026-09-02",
@@ -971,7 +989,7 @@
                         }
                     },
                     {
-                        "id": "c9ffe9c7-e78f-4c26-a9c9-df3721aff31d",
+                        "id": "c110324e-7faa-4853-ae96-10f62bfba9e3",
                         "channel": "phone",
                         "entry": {
                             "date": "2026-09-03",
@@ -982,7 +1000,7 @@
                         }
                     },
                     {
-                        "id": "f101bcf1-17fa-4d39-a551-797532872a87",
+                        "id": "c9afca58-e01f-4400-97c2-5eaa49141655",
                         "channel": "personal",
                         "entry": {
                             "date": "2026-09-04",
@@ -994,21 +1012,21 @@
             },
             "references": [
                 {
-                    "id": "c4b2be45-b400-4177-8516-796c18cf32cc",
+                    "id": "23f87dbf-ea05-4d59-8a92-fc5473a04c14",
                     "url": "https://quelle1-3.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 1 (3)",
                     "name": "Quelle 1 (3)"
                 },
                 {
-                    "id": "33921118-34c1-4411-b6f7-c800a2b7bad3",
+                    "id": "679c7fe5-ee74-49f3-a069-30a14f65550c",
                     "url": "https://quelle2-3.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 2 (3)",
                     "name": "Quelle 2 (3)"
                 },
                 {
-                    "id": "ae1a848e-f4a9-4bdf-8dd1-1e072f326536",
+                    "id": "c9af6802-3353-47c8-b6ed-8a9b8c03fc75",
                     "url": "https://quelle3-3.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 3 (3)",
@@ -1022,21 +1040,21 @@
             ],
             "importedRawData": [
                 {
-                    "id": "28aa39bb-f7d2-4f95-aca4-5dd1f8be7172",
+                    "id": "71be6572-d741-46aa-a9e6-c40b9727bde7",
                     "url": "https://quelle1-3.example.com/stellenanzeige",
                     "capturedAt": "2026-09-01",
                     "content": "Rohdatenzeile 1 (3)",
                     "supplement": false
                 },
                 {
-                    "id": "f0200e1f-67b5-4387-9f68-a62183169172",
+                    "id": "a64d8112-7510-4580-bbd0-46057b812de8",
                     "url": "https://quelle2-3.example.com/stellenanzeige",
                     "capturedAt": "2026-09-02",
                     "content": "Rohdatenzeile 2 (3)",
                     "supplement": false
                 },
                 {
-                    "id": "017d8a39-1b24-429c-bef4-fed67cf5da38",
+                    "id": "8ca12096-6753-4cc4-816a-ebde0291ef61",
                     "url": "https://quelle3-3.example.com/stellenanzeige",
                     "capturedAt": "2026-09-03",
                     "content": "Rohdatenzeile 3 (3)",
@@ -1045,14 +1063,15 @@
             ]
         },
         {
-            "id": "0002092f-4e19-482c-ad21-5e376e1c6b58",
-            "createDate": "2026-10-16T20:39:39.459Z",
+            "id": "2c6879a1-fd18-4393-8d2c-a2af4ae02c29",
+            "createDate": "2026-12-10T00:13:15.401Z",
             "status": "BEWORBEN",
-            "updatedAt": "2026-10-16T20:39:39.459Z",
+            "updatedAt": "2026-12-10T00:13:15.401Z",
             "job": {
                 "companyId": 4,
                 "contactId": 4,
                 "title": "Testjob 4",
+                "url": "",
                 "workLocation": {
                     "street": "Arbeitsweg 4",
                     "houseNumber": "4",
@@ -1156,7 +1175,7 @@
             },
             "contacts": [
                 {
-                    "id": "d89a6af1-73cc-4ae1-8471-0991f23796d0",
+                    "id": "6bdbe0b4-1210-42dc-b927-c7bf70fbb222",
                     "role": "HR",
                     "name": {
                         "salutation": "Herr",
@@ -1169,7 +1188,7 @@
                     "phone": "+49 30 11141"
                 },
                 {
-                    "id": "0484e69e-1d49-447f-9c2f-1c6bb609fcf1",
+                    "id": "e33c14a9-f89e-4f89-87c5-befe0e8fd3c7",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Frau",
@@ -1182,7 +1201,7 @@
                     "phone": "+49 30 11142"
                 },
                 {
-                    "id": "9c0d20b2-bd31-4fba-9366-6e8f8ec23ea9",
+                    "id": "bf0a7c7f-906f-48df-9ff6-ccfa758d426c",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Herr",
@@ -1250,28 +1269,33 @@
                 "appliedAt": "2026-09-01",
                 "channel": "portal",
                 "coverLetter": {
-                    "id": "54593792-4c80-4d3c-abf2-4fc44c9e4c28",
+                    "id": "b8e96868-9864-47dd-8358-c052fb221420",
                     "originalName": "Anschreiben_Firma4.pdf",
+                    "name": "",
                     "link": "/documents/anschreiben-4.pdf"
                 },
                 "resume": [
                     {
-                        "id": "b1f5ee54-e595-43d2-ae9d-8dd2fb83c649",
+                        "id": "02f8c4ba-c696-44b3-b9ed-74198a273db7",
                         "originalName": "Lebenslauf_v1.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-4-1.pdf"
                     },
                     {
-                        "id": "b7094b64-1d8e-4373-b92a-f32f55ce88bd",
+                        "id": "87300b4d-616f-47e1-a96f-698160740d0b",
                         "originalName": "Lebenslauf_v2.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-4-2.pdf"
                     }
                 ],
                 "emailCoverLetter": {
-                    "id": "4735d040-bdb8-4c08-a5b6-65fe5242a97e",
+                    "id": "f1c7ebfb-065c-4281-9672-c3ba2cff9e5d",
                     "originalName": "Mailanschreiben_Firma4.pdf",
+                    "name": "",
                     "link": "/documents/mailanschreiben-4.pdf"
                 },
                 "signature": "Unterschrift 4",
+                "notes": "",
                 "statusHistory": [
                     {
                         "date": "2026-09-01",
@@ -1291,7 +1315,7 @@
                 ],
                 "history": [
                     {
-                        "id": "18afb22f-1070-4ef8-b5a2-9925d39fd50d",
+                        "id": "713ffd1d-d1e8-4da4-bd07-fe690182e6de",
                         "channel": "portal",
                         "entry": {
                             "date": "2026-09-01",
@@ -1303,7 +1327,7 @@
                         }
                     },
                     {
-                        "id": "fb6295f1-195b-4df9-8842-1981458263d7",
+                        "id": "a7c5615f-08e3-43e4-ad01-22692b95e84d",
                         "channel": "email",
                         "entry": {
                             "date": "2026-09-02",
@@ -1319,7 +1343,7 @@
                         }
                     },
                     {
-                        "id": "67a79d3b-ac87-4a2e-b1a1-8dac709397c7",
+                        "id": "82fb3477-a3a2-4cb7-ad62-e2f1a3a4005c",
                         "channel": "phone",
                         "entry": {
                             "date": "2026-09-03",
@@ -1330,7 +1354,7 @@
                         }
                     },
                     {
-                        "id": "c4a8b98a-6e96-4734-9ad9-72d3ea38e926",
+                        "id": "43825907-643a-478e-8700-03d20a390041",
                         "channel": "personal",
                         "entry": {
                             "date": "2026-09-04",
@@ -1342,21 +1366,21 @@
             },
             "references": [
                 {
-                    "id": "5ba4b043-e082-4832-84da-04b6b823e195",
+                    "id": "6e3a7b0a-c646-40b6-8140-cabe559dfcdc",
                     "url": "https://quelle1-4.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 1 (4)",
                     "name": "Quelle 1 (4)"
                 },
                 {
-                    "id": "e32e5178-c3e6-4782-87ff-08ad6481a519",
+                    "id": "ed4852e9-d295-460a-ba46-f3f326b67b19",
                     "url": "https://quelle2-4.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 2 (4)",
                     "name": "Quelle 2 (4)"
                 },
                 {
-                    "id": "6c5fcf8a-f216-4971-8e43-e7f51962c52e",
+                    "id": "8eaa8a7f-8f5f-4f0b-98ef-688216a42619",
                     "url": "https://quelle3-4.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 3 (4)",
@@ -1370,21 +1394,21 @@
             ],
             "importedRawData": [
                 {
-                    "id": "612f6adf-de7c-41ce-863a-4cc7ee855122",
+                    "id": "9908da20-2a9b-4eea-8248-b01e03fc2fc5",
                     "url": "https://quelle1-4.example.com/stellenanzeige",
                     "capturedAt": "2026-09-01",
                     "content": "Rohdatenzeile 1 (4)",
                     "supplement": false
                 },
                 {
-                    "id": "bdb1c5ec-fe7b-480f-90c4-31893ee6c08e",
+                    "id": "6938c947-c8f6-427b-b655-1727d8e18616",
                     "url": "https://quelle2-4.example.com/stellenanzeige",
                     "capturedAt": "2026-09-02",
                     "content": "Rohdatenzeile 2 (4)",
                     "supplement": false
                 },
                 {
-                    "id": "61e23ef5-10e3-47ed-891f-00764bd74498",
+                    "id": "83b2ee6b-bf0f-4aa9-9d87-8eba40e0d1ae",
                     "url": "https://quelle3-4.example.com/stellenanzeige",
                     "capturedAt": "2026-09-03",
                     "content": "Rohdatenzeile 3 (4)",
@@ -1393,14 +1417,15 @@
             ]
         },
         {
-            "id": "fc1973f8-67c8-49de-b415-515625351d7c",
-            "createDate": "2026-10-16T20:39:39.460Z",
+            "id": "09e7a9fd-2dec-4796-a250-68b00b029444",
+            "createDate": "2026-12-10T00:13:15.401Z",
             "status": "BEWORBEN",
-            "updatedAt": "2026-10-16T20:39:39.460Z",
+            "updatedAt": "2026-12-10T00:13:15.401Z",
             "job": {
                 "companyId": 5,
                 "contactId": 5,
                 "title": "Testjob 5",
+                "url": "",
                 "workLocation": {
                     "street": "Arbeitsweg 5",
                     "houseNumber": "5",
@@ -1504,7 +1529,7 @@
             },
             "contacts": [
                 {
-                    "id": "57556500-0a5f-4249-b061-26dc14e70410",
+                    "id": "8b1d2279-0c9c-4cf9-9d33-928c6ec20418",
                     "role": "HR",
                     "name": {
                         "salutation": "Herr",
@@ -1517,7 +1542,7 @@
                     "phone": "+49 30 11151"
                 },
                 {
-                    "id": "3e12499b-2fce-4336-be5b-4a170fd2fc7e",
+                    "id": "71efedb3-c836-41d7-abb6-6eec75b3a673",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Frau",
@@ -1530,7 +1555,7 @@
                     "phone": "+49 30 11152"
                 },
                 {
-                    "id": "fdd6216a-c1b3-48b3-9338-12e31ed0395b",
+                    "id": "5e8961fd-8fdf-4887-a6b1-338251df2011",
                     "role": "Fachbereich",
                     "name": {
                         "salutation": "Herr",
@@ -1598,28 +1623,33 @@
                 "appliedAt": "2026-09-01",
                 "channel": "portal",
                 "coverLetter": {
-                    "id": "e7ec6edc-2615-4a3f-85b7-8fc0f5752327",
+                    "id": "6d180c73-da21-437d-8834-d4eb406ba08d",
                     "originalName": "Anschreiben_Firma5.pdf",
+                    "name": "",
                     "link": "/documents/anschreiben-5.pdf"
                 },
                 "resume": [
                     {
-                        "id": "b6fc32c1-b8ae-4ddf-bf28-c297a4e2b7a2",
+                        "id": "9cac7f20-f91d-4b5a-ba31-623c1ad43755",
                         "originalName": "Lebenslauf_v1.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-5-1.pdf"
                     },
                     {
-                        "id": "d6dd776d-080c-4a98-959e-78352910e12a",
+                        "id": "19b24725-e9d0-4cc4-99cb-5a2f88d932e9",
                         "originalName": "Lebenslauf_v2.pdf",
+                        "name": "",
                         "link": "/documents/lebenslauf-5-2.pdf"
                     }
                 ],
                 "emailCoverLetter": {
-                    "id": "b5d9de82-e734-49fe-b95c-1bd211ca4bfc",
+                    "id": "b7229e50-66f3-43e3-8618-c3a8a192f8dc",
                     "originalName": "Mailanschreiben_Firma5.pdf",
+                    "name": "",
                     "link": "/documents/mailanschreiben-5.pdf"
                 },
                 "signature": "Unterschrift 5",
+                "notes": "",
                 "statusHistory": [
                     {
                         "date": "2026-09-01",
@@ -1639,7 +1669,7 @@
                 ],
                 "history": [
                     {
-                        "id": "f977eadb-440b-4e9b-9736-15f41f3e3ea8",
+                        "id": "c5bd6a94-959f-40cc-993b-15011df19ecd",
                         "channel": "portal",
                         "entry": {
                             "date": "2026-09-01",
@@ -1651,7 +1681,7 @@
                         }
                     },
                     {
-                        "id": "012fb593-7e2d-4c62-9a21-bca06238d78d",
+                        "id": "a805ed07-16a3-4ef0-8e7d-66b3d143929b",
                         "channel": "email",
                         "entry": {
                             "date": "2026-09-02",
@@ -1667,7 +1697,7 @@
                         }
                     },
                     {
-                        "id": "90690fa7-abaa-4624-9e2e-538e19786bd0",
+                        "id": "fdef106b-032d-47e3-82fc-703567b4bb84",
                         "channel": "phone",
                         "entry": {
                             "date": "2026-09-03",
@@ -1678,7 +1708,7 @@
                         }
                     },
                     {
-                        "id": "53f09ec9-3da9-426e-b129-484da90d942b",
+                        "id": "3dc06048-2783-4959-93ec-ee6e133e0ad9",
                         "channel": "personal",
                         "entry": {
                             "date": "2026-09-04",
@@ -1690,21 +1720,21 @@
             },
             "references": [
                 {
-                    "id": "8c404342-654c-4aab-aa9d-3e9f4cc33549",
+                    "id": "cf7d7f52-cb62-4e08-906f-5f6ab0353872",
                     "url": "https://quelle1-5.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 1 (5)",
                     "name": "Quelle 1 (5)"
                 },
                 {
-                    "id": "d7134143-5b66-400d-a554-616cb5d92280",
+                    "id": "2f0743e6-f114-4551-99e0-6c85909cfa39",
                     "url": "https://quelle2-5.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 2 (5)",
                     "name": "Quelle 2 (5)"
                 },
                 {
-                    "id": "e6f5a6db-a394-431b-a375-ecbdda8cd0d8",
+                    "id": "a94636d7-6162-4e22-a58c-0da28f9df746",
                     "url": "https://quelle3-5.example.com",
                     "capturedAt": "2026-09-01",
                     "content": "Inhalt der Quelle 3 (5)",
@@ -1718,21 +1748,21 @@
             ],
             "importedRawData": [
                 {
-                    "id": "5f230a95-1646-4169-998a-e2bf32594a7c",
+                    "id": "3c7cabb5-873f-439f-bd5c-60a7c89ba057",
                     "url": "https://quelle1-5.example.com/stellenanzeige",
                     "capturedAt": "2026-09-01",
                     "content": "Rohdatenzeile 1 (5)",
                     "supplement": false
                 },
                 {
-                    "id": "f28c2b3b-700a-47d1-8a7a-13a2b2df8a45",
+                    "id": "f796bc93-c8d9-4a7a-b3bd-956d61cbd60b",
                     "url": "https://quelle2-5.example.com/stellenanzeige",
                     "capturedAt": "2026-09-02",
                     "content": "Rohdatenzeile 2 (5)",
                     "supplement": false
                 },
                 {
-                    "id": "9239aa82-2403-4a40-ae4b-286510a7e4a4",
+                    "id": "515db8ce-9540-4d87-b741-16c78be3ecb6",
                     "url": "https://quelle3-5.example.com/stellenanzeige",
                     "capturedAt": "2026-09-03",
                     "content": "Rohdatenzeile 3 (5)",
