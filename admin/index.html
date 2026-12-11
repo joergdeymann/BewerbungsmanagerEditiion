@@ -15,9 +15,13 @@
     <header class="admin-header">
         <div>
             <h1>Admin</h1>
-            <p>Bewerbungsmanager · nur direkt am Server erreichbar (localhost / SSH-Tunnel)</p>
+            <p id="adminMode">Bewerbungsmanager</p>
         </div>
-        <a class="admin-back" href="/">Zur App</a>
+        <div class="admin-header-actions">
+            <a class="admin-back" href="/admin/netcup-einstellungen.html" target="_blank">netcup-Anleitung</a>
+            <a class="admin-back" href="/">Zur App</a>
+            <button type="button" class="secondary" id="logoutButton" hidden>Abmelden</button>
+        </div>
     </header>
 
     <nav class="admin-tabs" role="tablist">
@@ -63,6 +67,14 @@
                 <button type="button" class="secondary" id="backupButton">Backup herunterladen</button>
             </div>
             <div id="adminStatus">Bereit.</div>
+
+            <h2>Server und regelmäßige Aufgaben</h2>
+            <div id="systemInfo"><p>Wird geladen ...</p></div>
+            <div class="admin-row">
+                <button type="button" class="secondary" id="cronButton">Aufräumen jetzt ausführen</button>
+                <button type="button" class="danger" id="newKeyButton" hidden>Admin-Schlüssel erneuern</button>
+            </div>
+            <div id="toolMessage"></div>
         </section>
     </main>
 
@@ -107,6 +119,59 @@
         document.getElementById("clearButton").onclick = run("Clear", clear);
         document.getElementById("backupButton").onclick = run("Backup", backup);
         document.getElementById("accountsButton").onclick = () => showAccounts();
+
+        // Betriebsart, Anmeldung mit Schlüssel, Aufruf für Plesk ("Geplante Aufgaben")
+        const esc = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        const toolMessage = (text, type = "ok") => { document.getElementById("toolMessage").innerHTML = `<p class="admin-message admin-message--${type}">${esc(text)}</p>`; };
+        const post = async path => {
+            const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.error || `Fehler ${response.status}`);
+            return data;
+        };
+        async function showSystem() {
+            const response = await fetch("/api/admin/system", { cache: "no-store" });
+            if (!response.ok) return;
+            const info = await response.json();
+            document.getElementById("adminMode").textContent = info.hosted
+                ? "Bewerbungsmanager · Webhosting (Plesk) · Anmeldung mit Admin-Schlüssel"
+                : "Bewerbungsmanager · nur direkt am Server erreichbar (localhost / SSH-Tunnel)";
+            const last = info.cron?.lastRun ? new Date(info.cron.lastRun).toLocaleString("de-DE") : "noch nie";
+            document.getElementById("systemInfo").innerHTML = `
+                <table class="admin-table">
+                    <tr><th>Betriebsart</th><td>${esc(info.mode)}</td></tr>
+                    <tr><th>Node.js</th><td>${esc(info.node)} (Prozess ${esc(info.pid)})</td></tr>
+                    <tr><th>Adresse (APP_URL)</th><td>${esc(info.appUrl || "nicht gesetzt - " + info.origin)}</td></tr>
+                    <tr><th>Deine IP laut Server</th><td>${esc(info.clientIp)} ${info.https ? "· HTTPS" : "· <strong>kein HTTPS</strong>"}</td></tr>
+                    <tr><th>Kopfzeilen vom Webserver</th><td><small>${Object.entries(info.headers).map(([key, value]) => `${esc(key)}: ${esc(value ?? "-")}`).join("<br>")}</small></td></tr>
+                    <tr><th>Aufräumen zuletzt</th><td>${esc(last)}${info.cron?.error ? ` · Fehler: ${esc(info.cron.error)}` : ""}</td></tr>
+                    <tr><th>Adresse für Plesk<br><small>"Geplante Aufgaben" → "URL abrufen", stündlich</small></th>
+                        <td><code id="cronUrl">${esc(info.cronUrl)}</code> <button type="button" class="secondary" id="cronCopy">Kopieren</button></td></tr>
+                </table>
+                <p class="admin-hint">Die Adresse enthält einen geheimen Schlüssel - nicht weitergeben. Sie löst nur das Aufräumen aus (Erinnerungen, Löschfristen), höchstens einmal je Stunde.</p>`;
+            document.getElementById("cronCopy").onclick = () => navigator.clipboard.writeText(info.cronUrl).then(() => toolMessage("Adresse kopiert."));
+        }
+        fetch("/api/admin/whoami", { cache: "no-store" }).then(response => response.ok ? response.json() : null).then(data => {
+            if (!data?.webLogin) return;
+            document.getElementById("logoutButton").hidden = false;
+            document.getElementById("newKeyButton").hidden = false;
+        }).catch(() => {});
+        document.getElementById("logoutButton").onclick = async () => { await post("/api/admin/logout").catch(() => {}); location.replace("/admin/login.html"); };
+        document.getElementById("cronButton").onclick = async () => {
+            try {
+                const result = await post("/api/admin/cron-run");
+                toolMessage(result.error ? `Fehler: ${result.error}` : `Aufräumen ausgeführt: ${result.result?.users ?? 0} Benutzer-Ordner, ${result.result?.accounts ?? 0} Konten gelöscht.`, result.error ? "error" : "ok");
+                showSystem();
+            } catch (error) { toolMessage(error.message, "error"); }
+        };
+        document.getElementById("newKeyButton").onclick = async () => {
+            if (!confirm("Neuen Admin-Schlüssel erzeugen? Der alte gilt dann nicht mehr, andere Admin-Sitzungen werden beendet.")) return;
+            try {
+                const result = await post("/api/admin/new-key");
+                toolMessage(`Neuer Admin-Schlüssel (steht auch in data/admin-key.txt): ${result.key}`, "info");
+            } catch (error) { toolMessage(error.message, "error"); }
+        };
+        showSystem().catch(() => {});
         document.getElementById("paidForm").onsubmit = event => {
             event.preventDefault();
             run("Zahlung", async () => {

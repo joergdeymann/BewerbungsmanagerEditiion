@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SETTINGS, SETTINGS_BY_KEY } from "./SettingsDefinitions.js";
+import { FileLock } from "../../payment/server/FileLock.js";
 
 /**
  * Im Adminbereich gepflegte Einstellungen: data/settings.json { values: { KEY: Wert }, checklist: { Schritt: true } }.
@@ -14,18 +15,41 @@ export class SettingsStore {
         this.env = env;
         this.base = {};
         this.data = { values: {}, checklist: {} };
+        this.stamp = null;
+        this.checkedAt = 0;
     }
 
     /** Beim Start: Werte der Einstellungsdatei merken, gepflegte Werte darüberlegen. */
     async load() {
         SETTINGS.forEach(({ key }) => { this.base[key] = this.env[key]; });
+        await this.readFile();
+        this.apply();
+    }
+
+    async readFile() {
         try {
+            this.stamp = await FileLock.stamp(this.file);
             const data = JSON.parse(await fs.readFile(this.file, "utf-8"));
             this.data = { values: data.values ?? {}, checklist: data.checklist ?? {} };
         } catch (error) {
             if (error.code !== "ENOENT") throw error;
         }
+    }
+
+    /**
+     * Hat ein anderer Prozess (Plesk/Passenger) die Einstellungen geändert? Dann neu laden und übernehmen.
+     * Prüft höchstens alle intervalMs.
+     * @returns {Promise<boolean>} true, wenn sich etwas geändert hat.
+     */
+    async refresh(intervalMs = 3000) {
+        const now = Date.now();
+        if (now - this.checkedAt < intervalMs) return false;
+        this.checkedAt = now;
+        const stamp = await FileLock.stamp(this.file);
+        if (stamp === this.stamp) return false;
+        await this.readFile();
         this.apply();
+        return true;
     }
 
     apply() {
@@ -41,6 +65,7 @@ export class SettingsStore {
         const temp = `${this.file}.${process.pid}.tmp`;
         await fs.writeFile(temp, JSON.stringify(this.data, null, 1), { mode: 0o600 });
         await fs.rename(temp, this.file);
+        this.stamp = await FileLock.stamp(this.file);
     }
 
     static mask(value) {

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>netcup-Einstellungen – Bewerbungsmanager</title>
+    <link rel="icon" href="/bewerbungsmanager-icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/admin/admin.css">
+    <style>
+        body { font-family: Arial, sans-serif; background: #f8fafc; color: #1e293b; margin: 0; }
+        .guide { max-width: 980px; margin: 0 auto; padding: 24px 20px 60px; }
+        .guide-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .guide-top a { color: #4f46e5; }
+        .guide-values { width: 100%; border-collapse: collapse; margin: 12px 0 24px; background: #fff; }
+        .guide-values th, .guide-values td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        .guide-values th { width: 34%; font-weight: bold; }
+        .guide-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #e2e8f0; margin-bottom: 16px; }
+        .guide-tabs button { padding: 8px 12px; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; cursor: pointer; color: #475569; }
+        .guide-tabs button[aria-selected="true"] { border-bottom-color: #4f46e5; color: #4f46e5; font-weight: bold; }
+        .guide-step { background: #fff; border-radius: 8px; padding: 18px 22px; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); }
+        .guide-step h2 { margin-top: 0; }
+        .guide-step ol { padding-left: 22px; }
+        .guide-step li { margin: 8px 0; line-height: 1.45; }
+        .guide-warn { border-left: 4px solid #d97706; background: #fff7e6; padding: 10px 14px; border-radius: 4px; margin: 12px 0; }
+        .guide-ok { border-left: 4px solid #16a34a; background: #ecfdf5; padding: 10px 14px; border-radius: 4px; margin: 12px 0; }
+        .guide-code { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; }
+        .guide-code pre { flex: 1; margin: 0; padding: 8px 10px; background: #0f172a; color: #e2e8f0; border-radius: 4px; white-space: pre-wrap; word-break: break-all; }
+        .guide-code button { padding: 6px 10px; cursor: pointer; }
+        .guide-nav { display: flex; justify-content: space-between; margin-top: 18px; }
+        .guide-nav button { padding: 8px 14px; cursor: pointer; }
+        code { background: #eef2ff; padding: 1px 4px; border-radius: 3px; }
+        @media print {
+            .guide-tabs, .guide-nav, .guide-code button, .guide-top a { display: none; }
+            .guide-step { display: block !important; box-shadow: none; page-break-inside: avoid; margin-bottom: 16px; }
+            .guide-code pre { background: #fff; color: #000; border: 1px solid #999; }
+        }
+    </style>
+</head>
+<body>
+<div class="guide">
+    <div class="guide-top">
+        <h1>netcup-Einstellungen (Webhosting 4000 mit Plesk)</h1>
+        <div><a href="/admin/">Zum Adminbereich</a> · <a href="#" id="printLink">Drucken</a></div>
+    </div>
+    <p>Diese Anleitung bringt den Bewerbungsmanager auf dein netcup-Webhosting – Schritt für Schritt.
+       Die Menünamen in Plesk können je nach Version leicht abweichen.</p>
+
+    <table class="guide-values">
+        <tr><th>Subdomain (Adresse der App)</th><td><code>bewerbungsmanager.dd-office.de</code></td></tr>
+        <tr><th>Übergeordnete Domain</th><td><code>dd-office.de</code> (nicht die netcup-Adresse <code>hosting202580.ae91b.netcup.net</code>)</td></tr>
+        <tr><th>Anwendungsstamm (Programm)</th><td><code>/bewerbungsmanager.dd-office.de</code></td></tr>
+        <tr><th>Dokumentstamm (bleibt leer)</th><td><code>/bewerbungsmanager.dd-office.de/public</code> – <strong>nicht</strong> <code>httpdocs</code></td></tr>
+        <tr><th>Startdatei</th><td><code>plesk-start.cjs</code></td></tr>
+        <tr><th>Webserver / Plesk</th><td><code>ae91b.netcup.net</code> (Systembenutzer <code>hosting202580</code>)</td></tr>
+        <tr><th>Mailserver (SMTP)</th><td><code>mxe91d.netcup.net</code>, Port 465</td></tr>
+        <tr><th>Adminbereich</th><td><code>https://bewerbungsmanager.dd-office.de/admin/</code></td></tr>
+    </table>
+
+    <nav class="guide-tabs" role="tablist" id="tabs"></nav>
+
+    <section class="guide-step" data-step="1" data-title="1. Subdomain">
+        <h2>1. Subdomain anlegen</h2>
+        <ol>
+            <li>Plesk öffnen &rarr; <strong>Websites &amp; Domains</strong> &rarr; <strong>Subdomain hinzufügen</strong>.</li>
+            <li>Name: <code>bewerbungsmanager</code>, übergeordnete Domain: <strong>dd-office.de</strong> auswählen.</li>
+            <li>Dokumentstamm ändern auf:
+                <div class="guide-code"><pre data-copy>bewerbungsmanager.dd-office.de/public</pre></div>
+            </li>
+            <li>Speichern.</li>
+        </ol>
+        <div class="guide-warn"><strong>Wichtig:</strong> Der Dokumentstamm muss auf <code>/public</code> enden. Steht dort
+            <code>httpdocs</code> und das Programm landet darin, wären Konten, Einstellungen und Rechnungen direkt aus dem Web abrufbar.</div>
+        <div class="guide-warn">Schlägt Plesk <code>bewerbungsmanager.hosting202580.ae91b.netcup.net/httpdocs</code> vor, ist die falsche
+            übergeordnete Domain gewählt – auf <strong>dd-office.de</strong> umstellen.</div>
+    </section>
+
+    <section class="guide-step" data-step="2" data-title="2. HTTPS">
+        <h2>2. HTTPS einschalten</h2>
+        <ol>
+            <li>Bei der Subdomain <strong>SSL/TLS-Zertifikate</strong> öffnen.</li>
+            <li>Kostenloses Zertifikat von <strong>Let's Encrypt</strong> holen (für <code>bewerbungsmanager.dd-office.de</code>).</li>
+            <li><strong>HTTP auf HTTPS umleiten</strong> (dauerhafte 301-Weiterleitung) einschalten.</li>
+        </ol>
+        <p>Passkeys und die Anmeldung funktionieren nur über HTTPS.</p>
+    </section>
+
+    <section class="guide-step" data-step="3" data-title="3. Programm">
+        <h2>3. Programm hochladen</h2>
+        <p>Das Programm gehört in den Ordner <code>/bewerbungsmanager.dd-office.de</code> – <strong>nicht</strong> in <code>public</code>.</p>
+        <p><strong>Weg A – Git in Plesk (empfohlen, einfache Updates):</strong></p>
+        <ol>
+            <li>Bei der Subdomain <strong>Git</strong> öffnen &rarr; Repository hinzufügen.</li>
+            <li>Adresse:
+                <div class="guide-code"><pre data-copy>https://github.com/joergdeymann/BewerbungsmanagerEditiion.git</pre></div>
+            </li>
+            <li>Zweig: <code>claude/URL-Importer</code>, Bereitstellungspfad (Zielordner): <code>/bewerbungsmanager.dd-office.de</code>.</li>
+            <li>Bereitstellen. Ist das Repository privat, braucht Plesk einen Zugang (Deploy-Schlüssel bei GitHub).</li>
+        </ol>
+        <p><strong>Weg B – Dateimanager:</strong> Projekt als ZIP auf dem eigenen PC packen (ohne <code>node_modules</code>, <code>data</code>,
+            <code>documents</code>, <code>invoices</code>), im Plesk-Dateimanager in <code>/bewerbungsmanager.dd-office.de</code> hochladen und entpacken.</p>
+        <div class="guide-ok"><strong>Prüfen:</strong> Im Dateimanager liegt <code>server.js</code> und <code>plesk-start.cjs</code> direkt in
+            <code>/bewerbungsmanager.dd-office.de</code>, daneben der Ordner <code>public</code>.</div>
+    </section>
+
+    <section class="guide-step" data-step="4" data-title="4. Node.js">
+        <h2>4. Node.js einschalten</h2>
+        <ol>
+            <li>Bei der Subdomain <strong>Node.js</strong> öffnen.</li>
+            <li><strong>Node.js-Version:</strong> die neueste angebotene (mindestens 20, besser 22 oder neuer).</li>
+            <li><strong>Paketmanager:</strong> npm (egal – es werden keine Pakete gebraucht, "NPM install" nicht nötig).</li>
+            <li><strong>Anwendungsmodus:</strong> production</li>
+            <li><strong>Anwendungsstamm:</strong> <div class="guide-code"><pre data-copy>/bewerbungsmanager.dd-office.de</pre></div></li>
+            <li><strong>Dokumentstamm:</strong> <div class="guide-code"><pre data-copy>/bewerbungsmanager.dd-office.de/public</pre></div></li>
+            <li><strong>Anwendungsstartdatei:</strong> <div class="guide-code"><pre data-copy>plesk-start.cjs</pre></div></li>
+            <li><strong>Benutzerdefinierte Umgebungsvariablen</strong> – zwei Einträge:
+                <div class="guide-code"><pre data-copy>HOSTING_MODE=plesk</pre></div>
+                <div class="guide-code"><pre data-copy>APP_URL=https://bewerbungsmanager.dd-office.de</pre></div>
+                (in Plesk meist als Name und Wert getrennt: Name <code>HOSTING_MODE</code>, Wert <code>plesk</code> usw.)</li>
+            <li><strong>Node.js aktivieren</strong> bzw. <strong>App neu starten</strong>.</li>
+        </ol>
+        <div class="guide-ok"><strong>Prüfen:</strong> <code>https://bewerbungsmanager.dd-office.de</code> zeigt die App.</div>
+    </section>
+
+    <section class="guide-step" data-step="5" data-title="5. Admin-Anmeldung">
+        <h2>5. Im Adminbereich anmelden</h2>
+        <ol>
+            <li>Beim ersten Start legt das Programm die Datei <code>data/admin-key.txt</code> an.</li>
+            <li>Plesk &rarr; <strong>Dateien</strong> (Dateimanager) &rarr; <code>/bewerbungsmanager.dd-office.de/data/admin-key.txt</code> öffnen und den Schlüssel kopieren.</li>
+            <li>Öffnen und mit dem Schlüssel anmelden:
+                <div class="guide-code"><pre data-copy>https://bewerbungsmanager.dd-office.de/admin/</pre></div></li>
+        </ol>
+        <div class="guide-warn">Den Schlüssel wie ein Kennwort behandeln. Neuer Schlüssel: Adminbereich &rarr; Werkzeuge &rarr; "Admin-Schlüssel erneuern".</div>
+    </section>
+
+    <section class="guide-step" data-step="6" data-title="6. Prüfen">
+        <h2>6. Verbindung prüfen</h2>
+        <ol>
+            <li>Adminbereich &rarr; <strong>Werkzeuge</strong> &rarr; "Server und regelmäßige Aufgaben".</li>
+            <li><strong>Betriebsart</strong> muss "Webhosting (Plesk/Passenger)" sein, <strong>HTTPS</strong> ja.</li>
+            <li><strong>Deine IP laut Server</strong> mit deiner echten IP vergleichen (z.B. Seite "Wie ist meine IP"). Steht dort
+                127.0.0.1 oder 10.x, die "Kopfzeilen vom Webserver" an den Entwickler schicken.</li>
+            <li>Diese Adresse muss "404" zeigen (geschützte Daten):
+                <div class="guide-code"><pre data-copy>https://bewerbungsmanager.dd-office.de/data/settings.json</pre></div></li>
+        </ol>
+    </section>
+
+    <section class="guide-step" data-step="7" data-title="7. Geplante Aufgabe">
+        <h2>7. Regelmäßige Aufgaben (Erinnerungen, Löschfristen)</h2>
+        <ol>
+            <li>Adminbereich &rarr; Werkzeuge &rarr; <strong>"Adresse für Plesk"</strong> kopieren (enthält einen geheimen Schlüssel).</li>
+            <li>Plesk &rarr; Websites &amp; Domains &rarr; <strong>Geplante Aufgaben</strong> &rarr; <strong>Aufgabe hinzufügen</strong>.</li>
+            <li>Art: <strong>URL abrufen</strong>, Adresse einfügen, Ausführung: <strong>stündlich</strong>.</li>
+            <li>Speichern und einmal "Jetzt ausführen" – unter Werkzeuge steht danach "Aufräumen zuletzt" mit der Uhrzeit.</li>
+        </ol>
+    </section>
+
+    <section class="guide-step" data-step="8" data-title="8. E-Mail">
+        <h2>8. E-Mail-Versand</h2>
+        <ol>
+            <li>Plesk &rarr; <strong>E-Mail</strong> &rarr; Postfach anlegen, z.B. <code>bewerbungsmanager@dd-office.de</code>, Kennwort merken.</li>
+            <li>Adminbereich &rarr; Einrichtung &rarr; <strong>E-Mail-Versand</strong>:
+                <ul>
+                    <li>Mailserver: <code>mxe91d.netcup.net</code></li>
+                    <li>Port: 465</li>
+                    <li>Benutzer: die Adresse des Postfachs</li>
+                    <li>Absender: <code>Bewerbungsmanager &lt;bewerbungsmanager@dd-office.de&gt;</code></li>
+                </ul></li>
+            <li>"Testmail senden". Das Feld "Zertifikat (PEM-Datei)" bleibt auf dem Webhosting leer.</li>
+        </ol>
+    </section>
+
+    <section class="guide-step" data-step="9" data-title="9. Übrige Einstellungen">
+        <h2>9. Übrige Einstellungen im Adminbereich</h2>
+        <ol>
+            <li>Adminbereich &rarr; Reiter <strong>Einrichtung</strong>: Impressum (mit Telefon), Steuer und Rechnungen, Preise,
+                PayPal, Stripe, Überweisung, AGB und Widerruf der Reihe nach abarbeiten.</li>
+            <li>Die Schritte "Eigener Server (nur VPS)" und "nginx und HTTPS (nur VPS)" überspringen.</li>
+            <li>Die Einstellungen werden in <code>data/settings.json</code> gespeichert und gelten sofort.</li>
+        </ol>
+    </section>
+
+    <section class="guide-step" data-step="10" data-title="10. Sicherung &amp; Updates">
+        <h2>10. Datensicherung und Updates</h2>
+        <ol>
+            <li><strong>Sicherung:</strong> Plesk &rarr; <strong>Sichern und Wiederherstellen</strong> – enthält die Ordner
+                <code>data/</code>, <code>documents/</code> und <code>invoices/</code>. Zusätzlich ab und zu eine Sicherung herunterladen
+                (Rechnungen müssen 10 Jahre aufbewahrt werden).</li>
+            <li><strong>Update:</strong> Git &rarr; "Pull" bzw. "Bereitstellen" (oder neue Dateien hochladen), dann
+                Node.js &rarr; <strong>App neu starten</strong>. Die Daten bleiben dabei erhalten.</li>
+            <li><strong>Nicht möglich auf dem Webhosting:</strong> Chrome auf dem Server (LinkedIn-Abruf) – das Bookmarklet funktioniert weiter.</li>
+        </ol>
+    </section>
+
+    <div class="guide-nav">
+        <button type="button" id="prevButton">&larr; Zurück</button>
+        <button type="button" id="nextButton">Weiter &rarr;</button>
+    </div>
+</div>
+
+<script>
+    const steps = [...document.querySelectorAll(".guide-step")];
+    const tabs = document.getElementById("tabs");
+    let current = 0;
+
+    steps.forEach((step, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("role", "tab");
+        button.innerHTML = step.dataset.title;
+        button.onclick = () => show(index);
+        tabs.appendChild(button);
+    });
+
+    function show(index) {
+        current = Math.max(0, Math.min(steps.length - 1, index));
+        steps.forEach((step, position) => { step.hidden = position !== current; });
+        [...tabs.children].forEach((tab, position) => tab.setAttribute("aria-selected", String(position === current)));
+        document.getElementById("prevButton").disabled = current === 0;
+        document.getElementById("nextButton").disabled = current === steps.length - 1;
+        history.replaceState(null, "", `#schritt=${current + 1}`);
+    }
+
+    document.getElementById("prevButton").onclick = () => show(current - 1);
+    document.getElementById("nextButton").onclick = () => show(current + 1);
+    document.getElementById("printLink").onclick = event => {
+        event.preventDefault();
+        steps.forEach(step => { step.hidden = false; });
+        window.print();
+        show(current);
+    };
+
+    document.querySelectorAll("pre[data-copy]").forEach(pre => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Kopieren";
+        button.onclick = () => navigator.clipboard.writeText(pre.textContent).then(() => {
+            button.textContent = "Kopiert";
+            setTimeout(() => { button.textContent = "Kopieren"; }, 1500);
+        });
+        pre.after(button);
+    });
+
+    show((Number(new URLSearchParams(location.hash.slice(1)).get("schritt")) || 1) - 1);
+</script>
+</body>
+</html>

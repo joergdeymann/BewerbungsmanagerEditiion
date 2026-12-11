@@ -172,3 +172,11 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - `data/withdrawals.json`: `{ <id>: { id, name, contract, email, reference, paymentId, emailMatches, createdAt,
   done, doneAt } }` - Widerrufe über die Widerrufsfunktion (§ 356a BGB), ohne Grund.
 - `invoices/<Jahr>/<Nummer>.xml`: E-Rechnung nach EN 16931 (UBL 2.1), neben der PDF.
+
+## Betrieb mit mehreren Prozessen / Webhosting (Stand 2026-12-11)
+
+- `data/admin-key.txt`: Admin-Schlüssel (43 Zeichen, mode 600). `data/admin-sessions.json`: { sha256(Token): { createdAt, expires, ip } }.
+- `data/cron-key.txt`: Schlüssel für /api/cron. `data/cron.json`: { lastRun, source, error, result }.
+- `data/login-state.json`: { "p:<id>": angefangene Anmeldung {accountId, stage, attempts, expires, registerChallenge?, totpSecret?},
+  "c:<id>": Passkey-Challenge {challenge, pending, expires}, "s:<hash>": Einrichtung bei bestehender Sitzung }.
+- `<Datei>.lock/`: kurzzeitige Sperrordner (FileLock), verwaist nach 15 s.

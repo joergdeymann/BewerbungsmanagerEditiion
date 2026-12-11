@@ -12,7 +12,8 @@ export const SETUP_STEPS = [
         title: "Überblick",
         intro: "Diese Anleitung führt dich einmal durch alles, was das Programm nicht selbst einstellen kann. Arbeite die Schritte der Reihe nach ab und hake jeden ab, wenn er erledigt ist. Einstellungen trägst du direkt hier ein - sie gelten sofort, ein Neustart ist nicht nötig.",
         steps: [
-            "Schritte 1-2 machst du einmal auf dem Server (per SSH), alles danach hier im Adminbereich.",
+            "<strong>Zwei Wege:</strong> Webhosting mit Plesk (z.B. netcup Webhosting 4000) &rarr; Schritt \"Webhosting mit Plesk\", die Schritte \"Eigener Server\" und \"nginx und HTTPS\" überspringen. Eigener Server (VPS) &rarr; umgekehrt.",
+            "Die Server-Schritte machst du einmal (in Plesk bzw. per SSH), alles danach hier im Adminbereich.",
             "Grüner Punkt = alle Pflichtangaben eines Schritts sind eingetragen; Haken = von dir als erledigt markiert.",
             "Hier gespeicherte Werte haben Vorrang vor der Einstellungsdatei <code>/etc/bewerbungsmanager.env</code>. Mit \"Entfernen\" gilt wieder der Wert aus der Datei.",
             "Kennwörter und Schlüssel werden nie angezeigt (nur die letzten 4 Zeichen). Leeres Feld beim Speichern = unverändert.",
@@ -20,9 +21,30 @@ export const SETUP_STEPS = [
         ]
     },
     {
+        id: "hosting",
+        title: "Webhosting mit Plesk",
+        intro: "Für Webhosting mit Node.js (netcup Webhosting 4000 oder größer). Plesk startet das Programm selbst (Passenger) und sorgt für HTTPS - ein eigenes nginx und ein Dienst sind nicht nötig. Die Bezeichnungen der Menüs können je nach Plesk-Version leicht abweichen.",
+        steps: [
+            "<strong>Ausführliche Anleitung mit deinen netcup-Werten:</strong> Knopf \"netcup-Anleitung öffnen\" unten (Seite <code>/admin/netcup-einstellungen.html</code>).",
+            "<strong>Subdomain anlegen:</strong> Plesk &rarr; Websites &amp; Domains &rarr; \"Subdomain hinzufügen\", übergeordnete Domain <code>dd-office.de</code> (nicht die netcup-Adresse), z.B. <code>bewerbungsmanager.dd-office.de</code>. Als Dokumentstamm <code>bewerbungsmanager.dd-office.de/public</code> eintragen - nicht <code>httpdocs</code>.",
+            "<strong>HTTPS:</strong> bei der Subdomain \"SSL/TLS-Zertifikate\" &rarr; kostenloses Let's-Encrypt-Zertifikat holen und \"HTTP auf HTTPS umleiten\" einschalten.",
+            "<strong>Programm hochladen</strong> in den Ordner <code>/bewerbungsmanager.dd-office.de</code> (nicht in public!): in Plesk unter \"Git\" das Repository <code>https://github.com/joergdeymann/BewerbungsmanagerEditiion.git</code> mit dem Zweig <code>claude/URL-Importer</code> und diesem Zielordner eintragen - oder per SSH/Dateimanager. Danach liegt <code>server.js</code> direkt in diesem Ordner und <code>public/</code> ist ein Unterordner.",
+            "<strong>Node.js einschalten:</strong> bei der Subdomain &rarr; \"Node.js\". Node.js-Version: die neueste angebotene (mindestens 20, besser 22). Anwendungsmodus: production. Anwendungsstamm: <code>/bewerbungsmanager.dd-office.de</code>. Dokumentstamm: <code>/bewerbungsmanager.dd-office.de/public</code>. Anwendungsstartdatei: <code>plesk-start.cjs</code>. \"NPM install\" ist nicht nötig (keine Zusatzpakete).",
+            "<strong>Umgebungsvariablen</strong> (bei Node.js &rarr; \"Benutzerdefinierte Umgebungsvariablen\"):<pre data-copy>HOSTING_MODE=plesk\nAPP_URL=https://bewerbungsmanager.dd-office.de</pre>Danach \"Node.js aktivieren\" bzw. \"App neu starten\". Alles Weitere trägst du hier im Adminbereich ein.",
+            "<strong>Admin-Schlüssel:</strong> Beim ersten Start legt das Programm <code>data/admin-key.txt</code> an. Im Plesk-Dateimanager <code>/bewerbungsmanager.dd-office.de/data/admin-key.txt</code> öffnen, den Schlüssel kopieren und unter <code>https://bewerbungsmanager.dd-office.de/admin/</code> anmelden. Den Schlüssel wie ein Kennwort behandeln; erneuern unter Werkzeuge.",
+            "<strong>Prüfen</strong> unter Werkzeuge &rarr; \"Server und regelmäßige Aufgaben\": Betriebsart \"Webhosting\", HTTPS ja, \"Deine IP laut Server\" ist deine echte IP (z.B. mit einer IP-Anzeige-Seite vergleichen). Steht dort eine interne Adresse (127.0.0.1, 10.x), bitte melden - dann gelten die Begrenzungen für alle Besucher gemeinsam.",
+            "<strong>Geschützte Ordner prüfen:</strong> <code>https://bewerbungsmanager.dd-office.de/data/settings.json</code> muss \"404\" zeigen. Die Ordner <code>data/</code>, <code>documents/</code> und <code>invoices/</code> liegen außerhalb von public und werden nur über das Programm (mit Prüfung) ausgeliefert.",
+            "<strong>Regelmäßige Aufgaben</strong> (Erinnerungen, Löschfristen): Plesk &rarr; Websites &amp; Domains &rarr; \"Geplante Aufgaben\" &rarr; \"Aufgabe hinzufügen\" &rarr; \"URL abrufen\", stündlich. Die Adresse steht unter Werkzeuge (\"Adresse für Plesk\").",
+            "<strong>Updates:</strong> neue Version per Git in Plesk abrufen (\"Pull\"/\"Bereitstellen\") bzw. hochladen, dann bei Node.js \"App neu starten\". Die Ordner <code>data/</code>, <code>documents/</code>, <code>invoices/</code> bleiben dabei erhalten.",
+            "<strong>Datensicherung:</strong> Plesk &rarr; \"Sichern und Wiederherstellen\" (sichert die Dateien der Subdomain mit <code>data/</code>, <code>documents/</code>, <code>invoices/</code>), zusätzlich ab und zu herunterladen.",
+            "<strong>Nicht möglich auf Webhosting:</strong> Chrome auf dem Server (LinkedIn-Abruf) - der Abruf über das Bookmarklet funktioniert weiter."
+        ],
+        actions: ["netcup-guide"]
+    },
+    {
         id: "server",
-        title: "Server bei netcup",
-        intro: "Ein eigener Server (VPS oder Root-Server), auf dem Node.js läuft. Reines Webhosting reicht nicht.",
+        title: "Eigener Server (nur VPS)",
+        intro: "Nur für einen eigenen Server (VPS oder Root-Server). Bei Webhosting mit Plesk diesen Schritt und \"nginx und HTTPS\" überspringen.",
         steps: [
             "<strong>Server buchen:</strong> netcup Kundencenter (CCP) &rarr; Produkte &rarr; VPS oder Root-Server, Betriebssystem Debian 12 oder Ubuntu 24.04.",
             "<strong>Vertrag zur Auftragsverarbeitung (AVV)</strong> abschließen: CCP &rarr; Stammdaten &rarr; Auftragsverarbeitung. Pflicht nach DSGVO.",
@@ -37,8 +59,8 @@ export const SETUP_STEPS = [
     },
     {
         id: "webserver",
-        title: "nginx und HTTPS",
-        intro: "nginx nimmt die Anfragen an, sorgt für HTTPS und leitet an das Programm weiter.",
+        title: "nginx und HTTPS (nur VPS)",
+        intro: "Nur für einen eigenen Server: nginx nimmt die Anfragen an, sorgt für HTTPS und leitet an das Programm weiter. Beim Webhosting macht das Plesk.",
         steps: [
             "Installieren:<pre data-copy>sudo apt install -y nginx certbot python3-certbot-nginx</pre>",
             "Vorlage kopieren und <strong>Variante B</strong> verwenden (Variante A auskommentieren, Domain eintragen):<pre data-copy>sudo cp /opt/bewerbungsmanager/dok/nginx-bewerbungsmanager.conf /etc/nginx/sites-available/bewerbungsmanager\nsudo nano /etc/nginx/sites-available/bewerbungsmanager\nsudo ln -s /etc/nginx/sites-available/bewerbungsmanager /etc/nginx/sites-enabled/\nsudo nginx -t && sudo systemctl reload nginx</pre>",
@@ -56,7 +78,7 @@ export const SETUP_STEPS = [
         steps: [
             "Adresse genau so eintragen, wie sie im Browser steht, mit <code>https://</code> und ohne / am Ende.",
             "Passkeys gelten für diese Adresse. Wird sie später geändert, müssen alle Nutzer ihren Passkey neu einrichten - also gleich die endgültige Domain nehmen.",
-            "Port und Adresse, auf denen Node lauscht (HOST/PORT), stehen in der Einstellungsdatei und brauchen einen Neustart: <code>sudo systemctl restart bewerbungsmanager</code>."
+            "Port und Adresse, auf denen Node lauscht (HOST/PORT), stehen in der Einstellungsdatei und brauchen einen Neustart: <code>sudo systemctl restart bewerbungsmanager</code>. Beim Webhosting mit Plesk spielen sie keine Rolle; dort steht APP_URL bei den Umgebungsvariablen von Node.js."
         ],
         runtime: true
     },

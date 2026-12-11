@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Bewerbungsmanager - Admin-Anmeldung</title>
+    <link rel="icon" href="/bewerbungsmanager-icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body class="admin-login-page">
+    <main class="admin-login">
+        <h1>Adminbereich</h1>
+        <p>Bitte mit dem Admin-Schlüssel anmelden. Er steht in der Datei <code>data/admin-key.txt</code> im Ordner des
+           Programms (z.B. im Plesk-Dateimanager öffnen).</p>
+        <form id="adminLoginForm">
+            <label for="adminKey">Admin-Schlüssel</label>
+            <input id="adminKey" name="key" type="password" autocomplete="current-password" required spellcheck="false">
+            <button type="submit">Anmelden</button>
+        </form>
+        <p id="adminLoginMessage" class="admin-message" role="status" hidden></p>
+    </main>
+    <script type="module" src="/admin/login.js"></script>
+</body>
+</html>

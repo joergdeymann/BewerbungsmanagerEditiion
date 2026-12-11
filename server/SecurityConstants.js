@@ -42,7 +42,7 @@ export class SecurityConstants {
     // ---------- Auslieferung von Dateien ----------
     // Öffentlich: nur was die App braucht. Alles andere (AI/, dok/, testdata/, patch/, admin/, server/, ...)
     // nur für den Admin.
-    static PUBLIC_FILES = ["index.html", "bewerbungsmanager-icon.svg"];
+    static PUBLIC_FILES = ["index.html", "bewerbungsmanager-icon.svg", "admin/login.html", "admin/login.js", "admin/admin.css"];
     static PUBLIC_DIRS = ["css/", "js/", "shared/", "assets/", "payment/client/"];
     // documents/: nur der Besitzer der Datei (Benutzer-Ordner documents/<Benutzer-Id>/), siehe UserStore
     // Niemals ausliefern, auch nicht an den Admin

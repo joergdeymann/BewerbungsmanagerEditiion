@@ -71,3 +71,7 @@ Noch offen (klein, nach Bedarf):
   Fassung ganz (keine Zusammenführung einzelner Felder, keine Nachfrage).
 - **Server-Chrome anmelden** (nur falls der Admin ihn auf dem Server braucht): einmalig über einen
   SSH-Tunnel auf den Debug-Port (`ssh -L 9222:127.0.0.1:9222 server`, dann am PC `chrome://inspect`).
+
+- **Webhosting (Plesk) live prüfen:** Umsetzung ist lokal getestet (Passenger-Start per require, Admin-Schlüssel, Cron,
+  mehrere Prozesse). Auf dem echten netcup-Webhosting prüfen: Node-Version, ob X-Real-IP die echte Besucher-IP enthält
+  (Werkzeuge → Server), ob Passenger mehrere Prozesse startet, Mailversand von dort.

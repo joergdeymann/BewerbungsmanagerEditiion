@@ -1,5 +1,8 @@
 # TODO: Was noch von Hand einzustellen ist
 
+> **Webhosting mit Plesk (z.B. netcup Webhosting 4000):** statt der Abschnitte zu eigenem Server, Dienst und nginx
+> gilt `dok/PLESK-Einrichtung.md` (Admin-Anmeldung mit Schlüssel, geplante Aufgabe für das Aufräumen).
+
 > **Bequemer im Adminbereich:** `/admin/` &rarr; Reiter **Einrichtung** führt Schritt für Schritt durch diese
 > Liste, mit Eingabefeldern (gelten sofort), Testmail, Verbindungsprüfung PayPal/Stripe, Musterrechnung und
 > Haken je Schritt. Diese Datei ist die Fassung zum Ausdrucken.

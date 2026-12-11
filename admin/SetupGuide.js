@@ -139,6 +139,7 @@ export class SetupGuide {
             "check-paypal": `<button type="button" class="secondary" data-action="check" data-target="paypal">Verbindung zu PayPal prüfen</button>`,
             "check-stripe": `<button type="button" class="secondary" data-action="check" data-target="stripe">Verbindung zu Stripe prüfen</button>`,
             "invoice-preview": `<a class="button secondary" href="/api/admin/invoice-preview" target="_blank" rel="noopener">Musterrechnung ansehen</a> <a class="button secondary" href="/api/admin/invoice-preview?format=xml" download>Muster-E-Rechnung (XML)</a>`,
+            "netcup-guide": `<a class="button secondary" href="/admin/netcup-einstellungen.html" target="_blank">netcup-Anleitung öffnen</a>`,
             "einvoice-check": `<button type="button" class="secondary" data-action="einvoice-check">E-Rechnung prüfen</button>`,
             "legal-pages": `<a class="button secondary" href="/#/impressum" target="_blank">Impressum ansehen</a> <a class="button secondary" href="/#/datenschutz" target="_blank">Datenschutz ansehen</a>`,
             "terms-pages": `<a class="button secondary" href="/#/agb" target="_blank">AGB ansehen</a> <a class="button secondary" href="/#/widerruf" target="_blank">Widerrufsbelehrung ansehen</a> <a class="button secondary" href="/#/widerrufen" target="_blank">Widerrufsfunktion ansehen</a>`

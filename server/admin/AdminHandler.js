@@ -16,6 +16,31 @@ export class AdminHandler {
         this.getMailer = options.getMailer;
         this.getPayment = options.getPayment;
         this.fetch = options.fetch ?? fetch;
+        this.hosted = options.hosted ?? false;
+        this.cronUrl = options.cronUrl ?? null;
+        this.cronState = options.cronState ?? null;
+        this.cronRun = options.cronRun ?? null;
+    }
+
+    /**
+     * Was sieht der Server von dieser Anfrage? (Prüfen nach der Einrichtung beim Webhosting)
+     */
+    async system(req) {
+        const headers = ["x-forwarded-for", "x-real-ip", "x-forwarded-proto", "x-forwarded-host", "host"];
+        return {
+            hosted: this.hosted,
+            mode: this.hosted ? "Webhosting (Plesk/Passenger)" : "Eigener Server / PC",
+            node: process.versions.node,
+            pid: process.pid,
+            clientIp: AccessControl.clientIp(req),
+            https: AccessControl.isHttps(req),
+            origin: AccessControl.appOrigin(req).origin,
+            appUrl: process.env.APP_URL || null,
+            socket: req.socket?.remoteAddress ?? "(Unix-Socket)",
+            headers: Object.fromEntries(headers.map(name => [name, req.headers[name] ?? null])),
+            cronUrl: this.cronUrl ? await this.cronUrl(req) : null,
+            cron: this.cronState ? await this.cronState() : null
+        };
     }
 
     async handle(req, res, pathname) {
@@ -42,6 +67,8 @@ export class AdminHandler {
                 res.end(content);
                 return true;
             }
+            if (route === "GET /system") return send(200, await this.system(req));
+            if (route === "POST /cron-run" && this.cronRun) return send(200, await this.cronRun());
             if (route === "GET /einvoice-check") return send(200, this.getPayment().eInvoiceCheck());
             if (req.method !== "POST") return send(404, { error: "Unbekannte Anfrage." });
             if (!AccessControl.isSameOrigin(req)) return send(403, { error: "Anfrage nicht erlaubt." });

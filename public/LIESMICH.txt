@@ -1,0 +1,2 @@
+Dokumentstamm für das Webhosting (Plesk): Dieser Ordner bleibt leer.
+Alles Übrige liefert das Programm (server.js) selbst aus - mit Zugriffsprüfung.

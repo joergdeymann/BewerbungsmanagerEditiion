@@ -340,3 +340,43 @@ a.button {
     color: #64748b;
     font-size: 0.9em;
 }
+
+
+.admin-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* Anmeldeseite (Admin-Schlüssel) */
+.admin-login-page {
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+}
+
+.admin-login {
+    max-width: 440px;
+    margin: 10vh auto;
+    padding: 24px 28px;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+}
+
+.admin-login form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.admin-login input {
+    padding: 8px 10px;
+    font: inherit;
+}
+
+.admin-login button {
+    padding: 8px 14px;
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+}

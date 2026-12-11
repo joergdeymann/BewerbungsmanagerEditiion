@@ -1,11 +1,13 @@
 // payment/server/PaymentStore.js
 import fs from "node:fs/promises";
 import path from "node:path";
+import { FileLock } from "./FileLock.js";
 
 /**
  * Zahlungen als JSON-Datei (<dataDir>/payments.json): { <Zahlungs-Id>: Zahlung }.
- * Eigener kleiner Speicher, damit der Baustein ohne das übrige Programm auskommt. Änderungen laufen
- * nacheinander und werden sicher geschrieben (Hilfsdatei, dann umbenennen). Für einen Node-Prozess gedacht.
+ * Eigener kleiner Speicher, damit der Baustein ohne das übrige Programm auskommt. Änderungen laufen unter einer
+ * Sperre über Prozessgrenzen (FileLock) und werden sicher geschrieben (Hilfsdatei, dann umbenennen); hat ein
+ * anderer Prozess die Datei geändert, wird sie neu gelesen.
  */
 export class PaymentStore {
     static instances = new Map();
@@ -27,16 +29,19 @@ export class PaymentStore {
     constructor(dataDir, fileName = "payments.json") {
         this.file = path.join(path.resolve(dataDir), fileName);
         this.data = null;
-        this.queue = Promise.resolve();
+        this.stamp = null;
     }
 
     async read() {
-        if (this.data) return this.data;
+        const stamp = await FileLock.stamp(this.file);
+        if (this.data && stamp === this.stamp) return this.data;
         try {
             this.data = JSON.parse(await fs.readFile(this.file, "utf-8"));
+            this.stamp = stamp;
         } catch (error) {
             if (error.code !== "ENOENT") throw error;
             this.data = {};
+            this.stamp = null;
         }
         return this.data;
     }
@@ -56,16 +61,15 @@ export class PaymentStore {
      * @returns {Promise<*>} Ergebnis von change.
      */
     update(change) {
-        const run = this.queue.then(async () => {
+        return FileLock.with(this.file, async () => {
             const data = await this.read();
             const result = await change(data);
             await fs.mkdir(path.dirname(this.file), { recursive: true });
-            const temp = `${this.file}.${process.pid}.tmp`;
+            const temp = `${this.file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
             await fs.writeFile(temp, JSON.stringify(data, null, 1), { mode: 0o600 });
             await fs.rename(temp, this.file);
+            this.stamp = await FileLock.stamp(this.file);
             return result;
         });
-        this.queue = run.catch(() => {});
-        return run;
     }
 }

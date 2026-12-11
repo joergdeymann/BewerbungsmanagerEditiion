@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { InvoicePdf } from "./InvoicePdf.js";
 import { EInvoiceXml } from "./EInvoiceXml.js";
+import { FileLock } from "./FileLock.js";
 
 /**
  * Rechnungen zu bezahlten Zahlungen: fortlaufende Nummer (RE-<Jahr>-00001, ohne Lücken), PDF mit
@@ -45,8 +46,9 @@ export class InvoiceService {
         }
         counters[year] = (counters[year] ?? 0) + 1;
         await fs.mkdir(this.dir, { recursive: true });
-        await fs.writeFile(`${file}.tmp`, JSON.stringify(counters), { mode: 0o600 });
-        await fs.rename(`${file}.tmp`, file);
+        const temp = `${file}.${process.pid}.tmp`;
+        await fs.writeFile(temp, JSON.stringify(counters), { mode: 0o600 });
+        await fs.rename(temp, file);
         return `RE-${year}-${String(counters[year]).padStart(5, "0")}`;
     }
 
@@ -75,10 +77,8 @@ export class InvoiceService {
      * @returns {Promise<{number: string, file: string, relativePath: string, pdf: Buffer}>}
      */
     create(payment, details) {
-        const queue = InvoiceService.queues.get(this.dir) ?? Promise.resolve();
-        const run = queue.then(() => this.build(payment, details));
-        InvoiceService.queues.set(this.dir, run.catch(() => {}));
-        return run;
+        // Sperre über Prozessgrenzen: Nummern bleiben lückenlos und eindeutig
+        return FileLock.with(path.join(this.dir, "counter.json"), () => this.build(payment, details));
     }
 
     async build(payment, details) {

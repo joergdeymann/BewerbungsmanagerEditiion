@@ -20,9 +20,12 @@ import { PaymentModule } from "./payment/server/PaymentModule.js";
 import { SettingsStore } from "./server/admin/SettingsStore.js";
 import { AdminHandler } from "./server/admin/AdminHandler.js";
 import { Mailer } from "./server/account/Mailer.js";
+import { AdminAuth } from "./server/admin/AdminAuth.js";
+import { CronHandler } from "./server/CronHandler.js";
 
 // Port und Adresse über Umgebungsvariablen; Standard nur lokal erreichbar (ein Webserver davor leitet weiter).
 // Im eigenen Netz erreichbar machen: HOST=0.0.0.0
+// Beim Webhosting (Plesk/Passenger) übernimmt Passenger den Port - PORT/HOST spielen dort keine Rolle.
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "127.0.0.1";
 
@@ -33,6 +36,11 @@ const __dirname = path.dirname(__filename);
 // Im Adminbereich gepflegte Einstellungen (data/settings.json) überlagern die Einstellungsdatei - vor allem anderen laden
 const settings = new SettingsStore(path.join(__dirname, "data"));
 await settings.load();
+const HOSTED = AccessControl.isHosted();
+
+// Adminbereich ohne localhost (Webhosting): Anmeldung mit dem Admin-Schlüssel aus data/admin-key.txt
+const adminAuth = new AdminAuth({ dataDir: path.join(__dirname, "data") });
+await adminAuth.ensureKey();
 
 const userSession = new UserSession();
 const userStore = new UserStore(__dirname);
@@ -52,11 +60,17 @@ const adminHandler = new AdminHandler({
     settings,
     getMailer: () => accountHandler.mailer,
     getPayment: () => paymentModule,
-    onChange: async () => {
-        accountHandler.mailer = new Mailer();
-        paymentModule = buildPaymentModule();
-    }
+    onChange: async () => rebuildFromSettings(),
+    hosted: HOSTED,
+    cronUrl: async req => `${AccessControl.appOrigin(req).origin}${CronHandler.PATH}?key=${await cron.key()}`,
+    cronState: () => cron.state(),
+    cronRun: () => cron.run("admin", true)
 });
+
+function rebuildFromSettings() {
+    accountHandler.mailer = new Mailer();
+    paymentModule = buildPaymentModule();
+}
 
 function buildPaymentModule() {
     return PaymentModule.fromEnv(process.env, {
@@ -83,6 +97,14 @@ const server = http.createServer(async (req, res) => {
         const pathname = url.pathname;
         const method = req.method.toUpperCase();
 
+        // Einstellungen, die ein anderer Prozess geändert hat (Plesk/Passenger), übernehmen
+        if (await settings.refresh()) rebuildFromSettings();
+
+        // Admin-Anmeldung mit Schlüssel (Webhosting) und regelmäßige Aufgaben per Aufruf
+        await adminAuth.resolve(req);
+        if (await adminAuth.handle(req, res, pathname, method)) return;
+        if (await cron.handle(req, res, url)) return;
+
         // Benutzer ohne Anmeldung (Cookie auf dem Rechner des Nutzers); angemeldet gelten die Dateien des Kontos
         req.anonUserId = userSession.resolve(req, res);
         const account = await accountHandler.resolve(req, res);
@@ -101,6 +123,14 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (await adminHandler.handle(req, res, pathname)) {
+            return;
+        }
+
+        // Adminbereich ohne Anmeldung: zur Anmeldeseite (nur wenn die Anmeldung mit Schlüssel aktiv ist)
+        if ((pathname === "/admin" || pathname.startsWith("/admin/")) && !AccessControl.isAdmin(req)
+            && adminAuth.enabled() && !AdminAuth.PUBLIC_PAGES.includes(pathname)) {
+            res.writeHead(302, { Location: "/admin/login.html", "Cache-Control": "no-store" });
+            res.end();
             return;
         }
 
@@ -159,23 +189,26 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Dateien von Benutzern, die länger als 30 Tage nicht da waren, löschen: beim Start und regelmäßig
-// und Konten, die 30 Tage nicht genutzt wurden (ohne Rückfrage, mit allen Daten)
+// und Konten, die 30 Tage nicht genutzt wurden (ohne Rückfrage, mit allen Daten), Zahlungserinnerungen.
+// Läuft höchstens einmal je Stunde für alle Prozesse; beim Webhosting zusätzlich über /api/cron (Plesk).
 const cleanupUsers = async () => {
-    try {
-        const removed = await userStore.cleanup();
-        if (removed.length) console.log(`[Benutzer] ${removed.length} unbenutzte Benutzer-Ordner gelöscht.`);
-        const accounts = await accountHandler.cleanup();
-        if (accounts.length) console.log(`[Konten] ${accounts.length} unbenutzte Konten gelöscht.`);
-    } catch (error) {
-        console.error("[Benutzer] Aufräumen fehlgeschlagen:", error);
-    }
+    const removed = await userStore.cleanup();
+    if (removed.length) console.log(`[Benutzer] ${removed.length} unbenutzte Benutzer-Ordner gelöscht.`);
+    const accounts = await accountHandler.cleanup();
+    if (accounts.length) console.log(`[Konten] ${accounts.length} unbenutzte Konten gelöscht.`);
+    return { users: removed.length, accounts: accounts.length };
 };
-cleanupUsers();
-setInterval(cleanupUsers, SecurityConstants.USER_CLEANUP_INTERVAL_MS).unref();
+const cron = new CronHandler({ dataDir: path.join(__dirname, "data"), task: cleanupUsers });
+await cron.key();
+const runCron = () => cron.run("intern").catch(error => console.error("[Benutzer] Aufräumen fehlgeschlagen:", error));
+runCron();
+setInterval(runCron, SecurityConstants.USER_CLEANUP_INTERVAL_MS).unref();
 
 server.listen(PORT, HOST, () => {
     const shownHost = HOST === "0.0.0.0" || HOST === "::" ? "localhost" : HOST;
-    console.log(`Server läuft erfolgreich auf http://${shownHost}:${PORT}`);
+    console.log(HOSTED
+        ? `Server läuft (Webhosting/Plesk). Adminbereich: ${process.env.APP_URL || "<APP_URL>"}/admin/ - Schlüssel in data/admin-key.txt`
+        : `Server läuft erfolgreich auf http://${shownHost}:${PORT}`);
 
     browserSession.status().then(status => {
         console.log(status.executable

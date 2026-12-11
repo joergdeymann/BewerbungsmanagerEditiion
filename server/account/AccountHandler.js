@@ -6,6 +6,7 @@ import { AccountStore } from "./AccountStore.js";
 import { SessionStore } from "./SessionStore.js";
 import { SyncStore } from "./SyncStore.js";
 import { JsonFileStore } from "./JsonFileStore.js";
+import { LoginState } from "./LoginState.js";
 import { Mailer } from "./Mailer.js";
 import { Totp } from "./Totp.js";
 import { WebAuthn, WebAuthnError } from "./WebAuthn.js";
@@ -40,8 +41,9 @@ export class AccountHandler {
         this.mailer = mailer;
         this.now = now;
         this.log = log;
-        this.pending = new Map();
-        this.challenges = new Map();
+        // Angefangene Anmeldungen ("p:<id>"), Passkey-Challenges ("c:<id>"), Einrichtung bei Sitzung ("s:<hash>"):
+        // in einer Datei, damit es auch mit mehreren Node-Prozessen (Plesk/Passenger) funktioniert
+        this.state = new LoginState(path.join(path.resolve(dataDir), "login-state.json"), now);
         this.mailIpLimiter = new RateLimiter(AccountConstants.MAIL_LIMIT_IP, AccountConstants.MAIL_LIMIT_WINDOW_MS, now);
         this.mailLimiter = new RateLimiter(AccountConstants.MAIL_LIMIT_EMAIL, AccountConstants.MAIL_LIMIT_WINDOW_MS, now);
         this.loginLimiter = new RateLimiter(AccountConstants.LOGIN_LIMIT_IP, AccountConstants.LOGIN_LIMIT_WINDOW_MS, now);
@@ -552,7 +554,7 @@ export class AccountHandler {
         }
 
         const stage = this.hasSecondFactor(account) ? "second-factor" : "setup";
-        const pendingId = this.createPending(account.id, stage);
+        const pendingId = await this.createPending(account.id, stage);
 
         return {
             pending: pendingId,
@@ -568,7 +570,7 @@ export class AccountHandler {
      * Zugang verloren: Zurücksetzen anfordern (nur nach dem Link aus der E-Mail). Wirksam nach der Wartezeit.
      */
     async requestAccessRecovery(req, body) {
-        const pending = this.getPending(body.pending, "second-factor");
+        const pending = await this.getPending(body.pending, "second-factor");
         const account = await this.accounts.get(pending.accountId);
         if (account.accessRecovery) return { readyAt: account.accessRecovery.readyAt, already: true };
 
@@ -623,17 +625,15 @@ export class AccountHandler {
         return account.passkeys.length > 0 || Boolean(account.totp);
     }
 
-    createPending(accountId, stage) {
+    async createPending(accountId, stage) {
         const id = crypto.randomBytes(24).toString("base64url");
-        const now = this.now();
-        this.pending.forEach((value, key) => { if (value.expires <= now) this.pending.delete(key); });
-        this.pending.set(id, { accountId, stage, expires: now + AccountConstants.PENDING_TTL_MS, attempts: 0 });
+        await this.state.set(`p:${id}`, { accountId, stage, expires: this.now() + AccountConstants.PENDING_TTL_MS, attempts: 0 });
         return id;
     }
 
-    getPending(id, stage = null) {
-        const pending = this.pending.get(String(id ?? ""));
-        if (!pending || pending.expires <= this.now()) {
+    async getPending(id, stage = null) {
+        const pending = await this.state.get(`p:${String(id ?? "")}`);
+        if (!pending) {
             throw new AccountError(400, "Die Anmeldung ist abgelaufen. Bitte den Link neu anfordern.");
         }
         if (stage && pending.stage !== stage) throw new AccountError(400, "Dieser Schritt passt nicht zur Anmeldung.");
@@ -645,21 +645,20 @@ export class AccountHandler {
      */
     async setupAccount(req, body) {
         if (body.pending) {
-            const pending = this.getPending(body.pending, "setup");
-            return { account: await this.accounts.get(pending.accountId), pending, pendingId: body.pending };
+            const pending = await this.getPending(body.pending, "setup");
+            return { account: await this.accounts.get(pending.accountId), pending, pendingId: body.pending, holderKey: `p:${body.pending}` };
         }
-        if (req.account) return { account: req.account, pending: null, pendingId: null };
+        if (req.account) return { account: req.account, pending: null, pendingId: null, holderKey: this.sessionKey(req) };
         throw new AccountError(401, "Bitte zuerst anmelden.");
     }
 
     // ---------- Passkey einrichten ----------
 
     async registerOptions(req, body) {
-        const { account, pending } = await this.setupAccount(req, body);
+        const { account, holderKey } = await this.setupAccount(req, body);
         const { hostname } = AccessControl.appOrigin(req);
         const challenge = WebAuthn.challenge();
-        const holder = pending ?? this.sessionHolder(req);
-        holder.registerChallenge = challenge;
+        await this.state.patch(holderKey, holder => { holder.registerChallenge = challenge; }, () => this.newHolder());
 
         return WebAuthn.registrationOptions({
             rpId: hostname,
@@ -671,10 +670,12 @@ export class AccountHandler {
     }
 
     async register(req, res, body) {
-        const { account, pending, pendingId } = await this.setupAccount(req, body);
-        const holder = pending ?? this.sessionHolder(req);
-        const challenge = holder.registerChallenge;
-        delete holder.registerChallenge;
+        const { account, pending, pendingId, holderKey } = await this.setupAccount(req, body);
+        const challenge = await this.state.patch(holderKey, holder => {
+            const value = holder?.registerChallenge ?? null;
+            if (holder) delete holder.registerChallenge;
+            return value;
+        });
         if (!challenge) throw new AccountError(400, "Bitte den Passkey erneut anlegen.");
 
         const { origin, hostname } = AccessControl.appOrigin(req);
@@ -709,39 +710,39 @@ export class AccountHandler {
         return `${browser} auf ${system}`;
     }
 
-    /** Ablage für Challenges angemeldeter Nutzer (je Sitzung). */
-    sessionHolder(req) {
-        const key = `session:${SessionStore.hash(req.sessionToken ?? "")}`;
-        if (!this.challenges.has(key)) this.challenges.set(key, { expires: this.now() + AccountConstants.CHALLENGE_TTL_MS });
-        return this.challenges.get(key);
+    /** Ablage für Einrichtungsschritte angemeldeter Nutzer (je Sitzung). */
+    sessionKey(req) {
+        return `s:${SessionStore.hash(req.sessionToken ?? "")}`;
+    }
+
+    newHolder() {
+        return { expires: this.now() + AccountConstants.CHALLENGE_TTL_MS };
     }
 
     // ---------- Code-App einrichten ----------
 
     async totpSetup(req, body) {
-        const { account, pending } = await this.setupAccount(req, body);
+        const { account, holderKey } = await this.setupAccount(req, body);
         if (account.totp) throw new AccountError(400, "Die Code-App ist schon eingerichtet.");
 
-        const holder = pending ?? this.sessionHolder(req);
-        holder.totpSecret = Totp.createSecret();
+        const secret = Totp.createSecret();
+        await this.state.patch(holderKey, holder => { holder.totpSecret = secret; }, () => this.newHolder());
         const { hostname } = AccessControl.appOrigin(req);
         return {
-            secret: holder.totpSecret.replace(/(.{4})/g, "$1 ").trim(),
-            uri: Totp.uri(holder.totpSecret, account.email, `${AccountConstants.TOTP_ISSUER} (${hostname})`)
+            secret: secret.replace(/(.{4})/g, "$1 ").trim(),
+            uri: Totp.uri(secret, account.email, `${AccountConstants.TOTP_ISSUER} (${hostname})`)
         };
     }
 
     async totpConfirm(req, res, body) {
-        const { account, pending, pendingId } = await this.setupAccount(req, body);
-        const holder = pending ?? this.sessionHolder(req);
-        if (!holder.totpSecret) throw new AccountError(400, "Bitte die Code-App erneut einrichten.");
+        const { account, pending, pendingId, holderKey } = await this.setupAccount(req, body);
+        const secret = await this.countAttempt(holderKey, holder => holder.totpSecret ?? null);
+        if (!secret) throw new AccountError(400, "Bitte die Code-App erneut einrichten.");
 
-        this.countAttempt(holder);
-        const step = Totp.verify(holder.totpSecret, body.code, -1, this.now());
+        const step = Totp.verify(secret, body.code, -1, this.now());
         if (step === null) throw new AccountError(400, "Der Code stimmt nicht. Bitte den aktuellen Code aus der App eingeben.");
 
-        const secret = holder.totpSecret;
-        delete holder.totpSecret;
+        await this.state.patch(holderKey, holder => { if (holder) delete holder.totpSecret; });
         await this.accounts.update(account.id, data => {
             data.totp = { secret, enabledAt: new Date(this.now()).toISOString(), lastStep: step };
         });
@@ -750,16 +751,28 @@ export class AccountHandler {
         return { ok: true };
     }
 
-    countAttempt(holder) {
-        holder.attempts = (holder.attempts ?? 0) + 1;
-        if (holder.attempts > AccountConstants.MAX_CODE_ATTEMPTS) {
-            holder.expires = 0;
-            throw new AccountError(429, "Zu viele Fehlversuche. Bitte den Link neu anfordern.");
-        }
+    /**
+     * Fehlversuch zählen (unter Sperre). Bei zu vielen Versuchen verfällt der Eintrag.
+     * @param {string} key Eintrag in this.state.
+     * @param {Function} [read] Liest beim Zählen einen Wert aus dem Eintrag (z.B. das Geheimnis).
+     */
+    async countAttempt(key, read = () => null) {
+        const result = await this.state.patch(key, holder => {
+            if (!holder) return { missing: true };
+            holder.attempts = (holder.attempts ?? 0) + 1;
+            if (holder.attempts > AccountConstants.MAX_CODE_ATTEMPTS) {
+                holder.expires = 0;
+                return { blocked: true };
+            }
+            return { value: read(holder) };
+        });
+        if (result.blocked) throw new AccountError(429, "Zu viele Fehlversuche. Bitte den Link neu anfordern.");
+        if (result.missing) return null;
+        return result.value;
     }
 
     async finishSetup(req, res, accountId, pendingId) {
-        this.pending.delete(pendingId);
+        await this.state.delete(`p:${pendingId}`);
         const { codes, hashes } = AccountStore.createRecoveryCodes(AccountConstants.RECOVERY_CODE_COUNT);
         await this.accounts.update(accountId, data => {
             if (!data.recoveryCodes.length) data.recoveryCodes = hashes;
@@ -786,22 +799,19 @@ export class AccountHandler {
         let allowIds = [];
 
         if (body.pending) {
-            const pending = this.getPending(body.pending, "second-factor");
+            const pending = await this.getPending(body.pending, "second-factor");
             const account = await this.accounts.get(pending.accountId);
             allowIds = account.passkeys.map(passkey => passkey.id);
             if (!allowIds.length) throw new AccountError(400, "Für dieses Konto ist kein Passkey eingerichtet.");
         }
 
-        const now = this.now();
-        this.challenges.forEach((value, key) => { if (value.expires <= now) this.challenges.delete(key); });
-        this.challenges.set(challengeId, { challenge, pending: body.pending ?? null, expires: now + AccountConstants.CHALLENGE_TTL_MS });
+        await this.state.set(`c:${challengeId}`, { challenge, pending: body.pending ?? null, expires: this.now() + AccountConstants.CHALLENGE_TTL_MS });
         return { challengeId, options: WebAuthn.authenticationOptions({ rpId: hostname, challenge, allowIds }) };
     }
 
     async passkeyLogin(req, res, body) {
         this.checkLoginLimit(req);
-        const entry = this.challenges.get(String(body.challengeId ?? ""));
-        this.challenges.delete(String(body.challengeId ?? ""));
+        const entry = await this.state.take(`c:${String(body.challengeId ?? "")}`);
         if (!entry || entry.expires <= this.now()) throw new AccountError(400, "Die Anfrage ist abgelaufen. Bitte erneut versuchen.");
 
         const credentialId = String(body.credential?.id ?? "");
@@ -809,9 +819,9 @@ export class AccountHandler {
         if (!account) throw new AccountError(400, "Dieser Passkey ist hier nicht bekannt.");
 
         if (entry.pending) {
-            const pending = this.getPending(entry.pending, "second-factor");
+            const pending = await this.getPending(entry.pending, "second-factor");
             if (pending.accountId !== account.id) throw new AccountError(400, "Der Passkey gehört zu einem anderen Konto.");
-            this.pending.delete(entry.pending);
+            await this.state.delete(`p:${entry.pending}`);
         }
 
         const passkey = account.passkeys.find(item => item.id === credentialId);
@@ -828,23 +838,23 @@ export class AccountHandler {
 
     async totpLogin(req, res, body) {
         this.checkLoginLimit(req);
-        const pending = this.getPending(body.pending, "second-factor");
+        const pending = await this.getPending(body.pending, "second-factor");
         const account = await this.accounts.get(pending.accountId);
         if (!account.totp) throw new AccountError(400, "Für dieses Konto ist keine Code-App eingerichtet.");
 
-        this.countAttempt(pending);
+        await this.countAttempt(`p:${body.pending}`);
         const step = Totp.verify(account.totp.secret, body.code, account.totp.lastStep ?? -1, this.now());
         if (step === null) throw new AccountError(400, "Der Code stimmt nicht.");
 
-        this.pending.delete(body.pending);
+        await this.state.delete(`p:${body.pending}`);
         await this.accounts.update(account.id, data => { data.totp.lastStep = step; });
         return this.complete(req, res, await this.accounts.get(account.id));
     }
 
     async recoveryLogin(req, res, body) {
         this.checkLoginLimit(req);
-        const pending = this.getPending(body.pending, "second-factor");
-        this.countAttempt(pending);
+        const pending = await this.getPending(body.pending, "second-factor");
+        await this.countAttempt(`p:${body.pending}`);
 
         const hash = AccountStore.hash(AccountStore.normalizeCode(body.code));
         const used = await this.accounts.update(pending.accountId, data => {
@@ -855,7 +865,7 @@ export class AccountHandler {
         });
         if (!used) throw new AccountError(400, "Der Wiederherstellungscode stimmt nicht oder wurde schon benutzt.");
 
-        this.pending.delete(body.pending);
+        await this.state.delete(`p:${body.pending}`);
         const account = await this.accounts.get(pending.accountId);
         return { ...(await this.complete(req, res, account)), recoveryCodesLeft: account.recoveryCodes.length };
     }
