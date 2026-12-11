@@ -10,6 +10,10 @@ import crypto from "node:crypto";
  * Versand von E-Mails über SMTP (Port 465 verschlüsselt oder 587 mit STARTTLS, Anmeldung mit AUTH PLAIN)
  * ohne Zusatzpakete. Ohne SMTP_HOST (Entwicklung am eigenen PC) wird die Mail nicht verschickt, sondern in
  * die Konsole und nach data/mail/ geschrieben.
+ *
+ * Zertifikate werden immer geprüft. Vertraut wird den Zertifizierungsstellen von Node, denen des Betriebssystems
+ * (z.B. Windows-Zertifikatspeicher, wo Virenscanner ihr Zertifikat für das Prüfen von Mails ablegen; ab Node
+ * 22.15) und optional einer eigenen Datei SMTP_CA_FILE (PEM).
  */
 export class Mailer {
     /**
@@ -23,6 +27,7 @@ export class Mailer {
         this.from = config.from ?? process.env.SMTP_FROM ?? this.user;
         this.tlsMode = config.tls ?? (this.port === 465 ? "implicit" : "starttls");
         this.rejectUnauthorized = config.rejectUnauthorized ?? true;
+        this.caFile = config.caFile ?? process.env.SMTP_CA_FILE ?? "";
         this.outboxDir = config.outboxDir ?? path.resolve("data", "mail");
         this.log = config.log ?? console.log;
         this.timeoutMs = 20000;
@@ -39,8 +44,58 @@ export class Mailer {
     async send(mail) {
         const message = this.build(mail);
         if (!this.isConfigured) return this.writeOutbox(mail, message);
-        await this.deliver(Mailer.address(this.from), Mailer.address(mail.to), message);
+        try {
+            await this.deliver(Mailer.address(this.from), Mailer.address(mail.to), message);
+        } catch (error) {
+            throw Mailer.explain(error, this.host);
+        }
         return { sent: true };
+    }
+
+    static CERT_ERRORS = ["SELF_SIGNED_CERT_IN_CHAIN", "DEPTH_ZERO_SELF_SIGNED_CERT", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+        "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "CERT_UNTRUSTED", "UNABLE_TO_GET_ISSUER_CERT"];
+
+    /** Verständliche Meldung für typische Verbindungsfehler (Zertifikat, Name, Anmeldung). */
+    static explain(error, host) {
+        const code = error?.code ?? "";
+        let text = null;
+        if (Mailer.CERT_ERRORS.includes(code)) {
+            text = `Dem Zertifikat des Mailservers wird nicht vertraut (${error.message}). `
+                + "Häufigste Ursache am eigenen PC: Ein Virenscanner (z.B. Avast, AVG, Kaspersky, ESET, Bitdefender) prüft verschlüsselte Mails "
+                + "und schiebt dabei ein eigenes Zertifikat dazwischen. Abhilfe: im Virenscanner das Prüfen von Mails/SMTP abschalten "
+                + "oder Node ab Version 22.15 verwenden (nutzt dann den Windows-Zertifikatspeicher) oder das Zertifikat des Virenscanners "
+                + "als PEM-Datei exportieren und bei \"Zertifikat (PEM-Datei)\" (SMTP_CA_FILE) eintragen. Auf dem Server bei netcup tritt das normalerweise nicht auf.";
+        } else if (code === "ERR_TLS_CERT_ALTNAME_INVALID") {
+            text = `Das Zertifikat passt nicht zum Namen "${host}". Bitte den Mailserver genau so eintragen, wie er im netcup-Kundencenter steht (z.B. mxf9a1.netcup.net).`;
+        } else if (code === "CERT_HAS_EXPIRED") {
+            text = "Das Zertifikat des Mailservers ist abgelaufen - beim Anbieter melden oder die Uhrzeit des Rechners prüfen.";
+        } else if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
+            text = `Mailserver "${host}" nicht gefunden - Schreibweise prüfen.`;
+        } else if (code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "ECONNRESET") {
+            text = `Keine Verbindung zum Mailserver "${host}" (${code}) - Port prüfen (465 oder 587) oder ob eine Firewall den Port sperrt.`;
+        }
+        if (!text) return error;
+        return Object.assign(new Error(text), { code, cause: error });
+    }
+
+    /** Vertrauenswürdige Zertifizierungsstellen: Node + Betriebssystem (wenn möglich) + SMTP_CA_FILE. */
+    async trustedCAs() {
+        if (this.ca) return this.ca;
+        const list = [...tls.rootCertificates];
+        try {
+            if (typeof tls.getCACertificates === "function") list.push(...tls.getCACertificates("system"));
+        } catch {
+            // ältere Node-Version: nur die eingebauten
+        }
+        if (this.caFile) {
+            try {
+                list.push(await fs.readFile(this.caFile, "utf-8"));
+            } catch (error) {
+                throw new Error(`Zertifikatsdatei SMTP_CA_FILE nicht lesbar: ${this.caFile} (${error.code ?? error.message})`);
+            }
+        }
+        this.ca = [...new Set(list)];
+        return this.ca;
     }
 
     async writeOutbox(mail, message) {
@@ -100,7 +155,8 @@ export class Mailer {
     }
 
     async deliver(from, to, message) {
-        let socket = await this.connect();
+        const ca = await this.trustedCAs();
+        let socket = await this.connect(ca);
         const reader = new SmtpReader(socket, this.timeoutMs);
 
         try {
@@ -111,7 +167,7 @@ export class Mailer {
             if (this.tlsMode === "starttls") {
                 if (!/STARTTLS/i.test(features)) throw new Error("Der Mailserver bietet kein STARTTLS an.");
                 await reader.command("STARTTLS", 220);
-                socket = await this.upgrade(socket);
+                socket = await this.upgrade(socket, ca);
                 reader.attach(socket);
                 features = await reader.command(`EHLO ${hello}`, 250);
             }
@@ -131,9 +187,9 @@ export class Mailer {
         }
     }
 
-    connect() {
+    connect(ca) {
         return new Promise((resolve, reject) => {
-            const options = { host: this.host, port: this.port, servername: this.host, rejectUnauthorized: this.rejectUnauthorized };
+            const options = { host: this.host, port: this.port, servername: this.host, rejectUnauthorized: this.rejectUnauthorized, ca };
             const socket = this.tlsMode === "implicit"
                 ? tls.connect(options, () => resolve(socket))
                 : net.connect(options, () => resolve(socket));
@@ -142,9 +198,9 @@ export class Mailer {
         });
     }
 
-    upgrade(socket) {
+    upgrade(socket, ca) {
         return new Promise((resolve, reject) => {
-            const secure = tls.connect({ socket, servername: this.host, rejectUnauthorized: this.rejectUnauthorized }, () => resolve(secure));
+            const secure = tls.connect({ socket, servername: this.host, rejectUnauthorized: this.rejectUnauthorized, ca }, () => resolve(secure));
             secure.once("error", reject);
         });
     }

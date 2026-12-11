@@ -4,11 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin – Bewerbungsmanager</title>
-    <link rel="stylesheet" href="../css/base/default.css">
-    <link rel="stylesheet" href="../css/base/style.css">
-    <link rel="stylesheet" href="../css/components/buttons.css">
-    <link rel="stylesheet" href="../payment/client/payment.css">
-    <link rel="stylesheet" href="admin.css">
+    <link rel="icon" href="/bewerbungsmanager-icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/base/default.css">
+    <link rel="stylesheet" href="/css/base/style.css">
+    <link rel="stylesheet" href="/css/components/buttons.css">
+    <link rel="stylesheet" href="/payment/client/payment.css">
+    <link rel="stylesheet" href="/admin/admin.css">
 </head>
 <body>
     <header class="admin-header">
@@ -66,9 +67,9 @@
     </main>
 
     <script type="module">
-        import { seed, clear, backup, listAccounts, setPaidUntil } from "./admin.js";
-        import { PaymentAdmin } from "../payment/client/PaymentAdmin.js";
-        import { SetupGuide } from "./SetupGuide.js";
+        import { seed, clear, backup, listAccounts, setPaidUntil } from "/admin/admin.js";
+        import { PaymentAdmin } from "/payment/client/PaymentAdmin.js";
+        import { SetupGuide } from "/admin/SetupGuide.js";
 
         const guide = new SetupGuide(document.getElementById("setupGuide"));
         const payments = new PaymentAdmin(document.getElementById("paymentAdmin"));

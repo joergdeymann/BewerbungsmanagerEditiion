@@ -12,6 +12,7 @@ export const SETTINGS = [
     { key: "SMTP_USER", group: "mail", label: "Benutzer (Postfach)", type: "email", required: true, placeholder: "bewerbung@example.de" },
     { key: "SMTP_PASS", group: "mail", label: "Kennwort des Postfachs", type: "secret", required: true },
     { key: "SMTP_FROM", group: "mail", label: "Absender", type: "text", required: true, placeholder: "Bewerbungsmanager <bewerbung@example.de>", help: "Name und Adresse, wie sie beim Empfänger erscheinen." },
+    { key: "SMTP_CA_FILE", group: "mail", label: "Zertifikat (PEM-Datei, optional)", type: "text", placeholder: "C:\\Zertifikate\\virenscanner.pem", help: "Nur nötig, wenn der Test \"Dem Zertifikat wird nicht vertraut\" meldet (z.B. Virenscanner am eigenen PC). Vollständiger Pfad zu einer PEM-Datei. Auf dem Server leer lassen." },
 
     { key: "LEGAL_NAME", group: "legal", label: "Name / Firma", type: "text", required: true, placeholder: "Vorname Nachname", help: "Steht in Impressum, Datenschutz, Footer und auf jeder Rechnung." },
     { key: "LEGAL_STREET", group: "legal", label: "Straße und Hausnummer", type: "text", required: true },

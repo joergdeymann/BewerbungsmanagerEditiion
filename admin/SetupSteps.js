@@ -69,7 +69,8 @@ export const SETUP_STEPS = [
             "Postfach anlegen, z.B. <code>bewerbung@example.de</code>: netcup CCP &rarr; Produkte &rarr; dein Webhosting/Mail-Paket &rarr; E-Mail.",
             "Den <strong>Mailserver</strong> ablesen (steht beim Postfach, z.B. <code>mxf9a1.netcup.net</code>) und unten eintragen, dazu Postfach und Kennwort.",
             "Speichern, dann <strong>Testmail</strong> an dich selbst schicken.",
-            "Damit Mails nicht im Spam landen: SPF, DKIM und DMARC für die Domain prüfen (netcup CCP &rarr; Domains &rarr; DNS; netcup richtet SPF/DKIM für eigene Postfächer meist selbst ein)."
+            "Damit Mails nicht im Spam landen: SPF, DKIM und DMARC für die Domain prüfen (netcup CCP &rarr; Domains &rarr; DNS; netcup richtet SPF/DKIM für eigene Postfächer meist selbst ein).",
+            "<strong>Fehler \"Dem Zertifikat wird nicht vertraut\" / \"self-signed certificate\" am eigenen PC:</strong> Meist prüft ein Virenscanner (Avast, AVG, Kaspersky, ESET, Bitdefender ...) verschlüsselte Mails und schiebt ein eigenes Zertifikat dazwischen. Lösungen: im Virenscanner das Prüfen von Mails (SMTP/\"E-Mail-Schutz\") abschalten, oder Node ab Version 22.15 verwenden (vertraut dann dem Windows-Zertifikatspeicher), oder das Zertifikat des Virenscanners als PEM exportieren und unten bei \"Zertifikat (PEM-Datei)\" den Pfad eintragen. Auf dem netcup-Server tritt das nicht auf - dort das Feld leer lassen."
         ],
         actions: ["test-mail"]
     },

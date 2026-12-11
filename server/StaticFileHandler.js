@@ -66,6 +66,16 @@ export class StaticFileHandler {
             }
 
             const stats = await fs.stat(filePath);
+
+            // Ordner ohne "/" am Ende (z.B. /admin): auf /admin/ umleiten, damit relative Pfade der Seite stimmen
+            if (stats.isDirectory() && relativePath !== "" && !requestedPath.endsWith("/")) {
+                const access = StaticFileHandler.access(relativePath, true);
+                if (access === "never" || (access === "admin" && !AccessControl.isAdmin(req))) return false;
+                res.writeHead(301, { Location: `${url.pathname}/${url.search}`, "Cache-Control": "no-store" });
+                res.end();
+                return true;
+            }
+
             const resolvedPath = stats.isDirectory()
                 ? path.join(filePath, "index.html")
                 : filePath;
