@@ -13,7 +13,8 @@ import { AccountConstants } from "./account/AccountConstants.js";
 /**
  * Hochladen, Löschen und Prüfen von Dateien. Jede Datei liegt im Ordner ihres Benutzers
  * (documents/<Benutzer-Id>/, siehe UserSession/UserStore); jeder Benutzer sieht und löscht nur seine eigenen.
- * Die Benutzer-Id der Anfrage steht in req.userId (gesetzt in server.js).
+ * Die Benutzer-Id der Anfrage steht in req.userId (gesetzt in server.js). Dateien werden verschlüsselt
+ * gespeichert (FileCrypto) und beim Ausliefern (StaticFileHandler) entschlüsselt.
  */
 export class DocumentHandler {
 
@@ -89,7 +90,8 @@ export class DocumentHandler {
 
             const storedName = crypto.randomUUID() + extension;
             await this.userStore.touch(req.userId, true);
-            await fs.writeFile(path.join(this.userStore.userDir(req.userId), storedName), buffer);
+            // verschlüsselt ablegen (AES-256-GCM, siehe FileCrypto)
+            await this.userStore.crypto.writeFile(path.join(this.userStore.userDir(req.userId), storedName), buffer);
 
             this.sendJson(res, 200, {
                 link: `/documents/${req.userId}/${storedName}`,

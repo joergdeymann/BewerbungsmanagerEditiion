@@ -208,7 +208,8 @@ export const SETUP_STEPS = [
             "SSH nur mit Schlüssel erlauben: in <code>/etc/ssh/sshd_config</code> <code>PasswordAuthentication no</code>, dann <code>sudo systemctl restart ssh</code> (vorher den eigenen Schlüssel hinterlegen!).",
             "Updates einspielen: <code>sudo apt update && sudo apt upgrade</code>; Programm aktualisieren:<pre data-copy>cd /opt/bewerbungsmanager && sudo -u bewerbung git pull && sudo systemctl restart bewerbungsmanager</pre>",
             "Ausgabe des Programms ansehen: <code>journalctl -u bewerbungsmanager -f</code>.",
-            "Lesezeichen \"Stelle importieren\" auf der neuen Adresse neu anlegen (Reiter Import in der App) - das alte zeigt auf localhost."
+            "Lesezeichen \"Stelle importieren\" auf der neuen Adresse neu anlegen (Reiter Import in der App) - das alte zeigt auf localhost.",
+            "<strong>Hochgeladene Dateien sind verschlüsselt</strong> (AES-256-GCM). Der Schlüssel liegt in <code>data/documents-key.txt</code> (oder in der Umgebungsvariablen <code>DOCUMENTS_KEY</code>). Eine Kopie getrennt von der Datensicherung aufbewahren, z.B. im Passwort-Manager - ohne Schlüssel sind die Dateien verloren. Nie löschen oder austauschen."
         ]
     },
     {

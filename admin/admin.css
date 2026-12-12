@@ -27,8 +27,28 @@ body {
    opacity: 0.85;
 }
 
-.admin-back {
-   color: #fff;
+/* Links im Kopf (netcup-Anleitung, Zur App) sehen aus wie der Abmelden-Knopf: dunkle Schrift, gleiche Höhe */
+.admin-header .admin-back {
+   display: inline-flex;
+   align-items: center;
+   box-sizing: border-box;
+   height: var(--button-std-height);
+   padding: 0 0.75rem;
+   border: 0;
+   border-radius: 7px;
+   background: var(--secondary, #e2e8f0);
+   color: var(--secondary-text, #334155);
+   font-size: 13.5px;
+   font-family: inherit;
+   text-decoration: none;
+   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+   transition: all 0.2s ease-in-out;
+}
+
+.admin-header .admin-back:hover {
+   filter: brightness(0.9);
+   transform: translate(2px, 2px);
+   box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
 }
 
 .admin-tabs {

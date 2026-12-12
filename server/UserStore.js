@@ -4,6 +4,7 @@ import path from "node:path";
 import { SecurityConstants } from "./SecurityConstants.js";
 import { UserSession } from "./UserSession.js";
 import { Logger } from "./Logger.js";
+import { FileCrypto } from "./FileCrypto.js";
 
 /**
  * Dateien der Benutzer ohne Anmeldung: je Benutzer ein Ordner documents/<Benutzer-Id>/ mit der Datei
@@ -15,8 +16,14 @@ export class UserStore {
     // Ordner eines Kontos (Anmeldung): wird nicht nach 30 Tagen gelöscht
     static ACCOUNT_MARKER = ".account";
 
-    constructor(baseDir, now = Date.now) {
+    /**
+     * @param {string} baseDir Projektordner.
+     * @param {Function} [now] Uhr (Tests).
+     * @param {{ crypto?: FileCrypto }} [options] Verschlüsselung der Dateien (Standard: Schlüssel in data/).
+     */
+    constructor(baseDir, now = Date.now, options = {}) {
         this.documentsDir = path.join(path.resolve(baseDir), "documents");
+        this.crypto = options.crypto ?? new FileCrypto({ dataDir: path.join(path.resolve(baseDir), "data") });
         this.now = now;
         this.touched = new Map();
     }
@@ -75,9 +82,11 @@ export class UserStore {
 
         for (const entry of entries) {
             if (!entry.isFile() || entry.name.startsWith(".")) continue;
-            const stats = await fs.stat(path.join(this.userDir(userId), entry.name));
+            const file = path.join(this.userDir(userId), entry.name);
+            const stats = await fs.stat(file);
             usage.files++;
-            usage.bytes += stats.size;
+            // verschlüsselte Dateien: die eigentliche Größe zählt (ohne Kopf und Prüfsumme der Verschlüsselung)
+            usage.bytes += stats.size - (await FileCrypto.overhead(file, stats.size));
         }
         return usage;
     }

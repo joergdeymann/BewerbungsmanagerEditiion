@@ -67,6 +67,7 @@ const adminHandler = new AdminHandler({
     cronState: () => cron.state(),
     cronRun: () => cron.run("admin", true),
     // Für die Erklärung im Adminbereich: Fristen des Aufräumens (immer aus den echten Einstellungen)
+    documentsCrypto: () => ({ algorithm: "AES-256-GCM", keySource: userStore.crypto.source }),
     cronRules: () => ({
         intervalHours: 1,
         internalHours: SecurityConstants.USER_CLEANUP_INTERVAL_MS / (60 * 60 * 1000),
@@ -208,10 +209,14 @@ const cleanupUsers = async () => {
     if (removed.length) console.log(`[Benutzer] ${removed.length} unbenutzte Benutzer-Ordner gelöscht.`);
     const accounts = await accountHandler.cleanup();
     if (accounts.length) console.log(`[Konten] ${accounts.length} unbenutzte Konten gelöscht.`);
-    return { users: removed.length, accounts: accounts.length };
+    // Dateien aus der Zeit vor der Verschlüsselung nachträglich verschlüsseln
+    const files = await userStore.crypto.encryptExisting(userStore.documentsDir);
+    if (files.encrypted) console.log(`[Dateien] ${files.encrypted} ältere Dateien verschlüsselt.`);
+    return { users: removed.length, accounts: accounts.length, encrypted: files.encrypted, unencrypted: files.plain };
 };
 const cron = new CronHandler({ dataDir: path.join(__dirname, "data"), task: cleanupUsers });
 await cron.key();
+await userStore.crypto.key();   // Schlüssel für hochgeladene Dateien beim Start anlegen bzw. prüfen
 const runCron = () => cron.run("intern").catch(error => console.error("[Benutzer] Aufräumen fehlgeschlagen:", error));
 runCron();
 setInterval(runCron, SecurityConstants.USER_CLEANUP_INTERVAL_MS).unref();

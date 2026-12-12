@@ -21,6 +21,7 @@ export class AdminHandler {
         this.cronState = options.cronState ?? null;
         this.cronRun = options.cronRun ?? null;
         this.cronRules = options.cronRules ?? null;
+        this.documentsCrypto = options.documentsCrypto ?? null;
     }
 
     /**
@@ -41,7 +42,8 @@ export class AdminHandler {
             headers: Object.fromEntries(headers.map(name => [name, req.headers[name] ?? null])),
             cronUrl: this.cronUrl ? await this.cronUrl(req) : null,
             cron: this.cronState ? await this.cronState() : null,
-            cronRules: this.cronRules ? this.cronRules() : null
+            cronRules: this.cronRules ? this.cronRules() : null,
+            documentsCrypto: this.documentsCrypto ? this.documentsCrypto() : null
         };
     }
 

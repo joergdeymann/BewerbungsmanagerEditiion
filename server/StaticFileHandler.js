@@ -89,7 +89,8 @@ export class StaticFileHandler {
                 return false;
             }
 
-            const file = await fs.readFile(resolvedPath);
+            // Hochgeladene Dateien liegen verschlüsselt (FileCrypto), alte unverschlüsselte kommen unverändert
+            const file = access === "owner" ? await this.userStore.crypto.readFile(resolvedPath) : await fs.readFile(resolvedPath);
             const contentType = MimeTypes.getContentType(resolvedPath);
 
             // Entwicklungsserver: keine Browser-Caches, damit ES-Module nach

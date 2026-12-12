@@ -18,6 +18,7 @@
     "test:backup": "node testdata/run-backup-test.mjs",
     "test:account": "node testdata/run-account-test.mjs",
     "test:qrcode": "node testdata/run-qrcode-test.mjs",
+    "test:filecrypto": "node testdata/run-filecrypto-test.mjs",
     "test:payment": "node testdata/run-payment-test.mjs",
     "test:admin": "node testdata/run-admin-test.mjs",
     "test:hosting": "node testdata/run-hosting-test.mjs",

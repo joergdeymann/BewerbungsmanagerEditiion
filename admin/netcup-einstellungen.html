@@ -187,6 +187,9 @@
             <li><strong>Sicherung:</strong> Plesk &rarr; <strong>Sichern und Wiederherstellen</strong> – enthält die Ordner
                 <code>data/</code>, <code>documents/</code> und <code>invoices/</code>. Zusätzlich ab und zu eine Sicherung herunterladen
                 (Rechnungen müssen 10 Jahre aufbewahrt werden).</li>
+            <li><strong>Schlüssel der Dateien:</strong> Hochgeladene Dateien liegen verschlüsselt in <code>documents/</code>. Der Schlüssel steht in
+                <code>data/documents-key.txt</code> – ohne ihn sind die Dateien nicht mehr lesbar. Eine Kopie davon getrennt von der Sicherung
+                aufbewahren (z.B. im Passwort-Manager) und die Datei nie löschen oder ändern.</li>
             <li><strong>Update:</strong> Git &rarr; "Pull" bzw. "Bereitstellen" (oder neue Dateien hochladen), dann
                 Node.js &rarr; <strong>App neu starten</strong>. Die Daten bleiben dabei erhalten.</li>
             <li><strong>Nicht möglich auf dem Webhosting:</strong> Chrome auf dem Server (LinkedIn-Abruf) – das Bookmarklet funktioniert weiter.</li>
