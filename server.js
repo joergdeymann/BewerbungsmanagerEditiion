@@ -209,10 +209,18 @@ const cleanupUsers = async () => {
     if (removed.length) console.log(`[Benutzer] ${removed.length} unbenutzte Benutzer-Ordner gelöscht.`);
     const accounts = await accountHandler.cleanup();
     if (accounts.length) console.log(`[Konten] ${accounts.length} unbenutzte Konten gelöscht.`);
-    // Dateien aus der Zeit vor der Verschlüsselung nachträglich verschlüsseln
-    const files = await userStore.crypto.encryptExisting(userStore.documentsDir);
+    // Dateien: ältere nachträglich verschlüsseln, nicht mehr entschlüsselbare löschen (nicht bei falschem Hauptschlüssel)
+    const files = await userStore.crypto.maintain(userStore.documentsDir);
     if (files.encrypted) console.log(`[Dateien] ${files.encrypted} ältere Dateien verschlüsselt.`);
-    return { users: removed.length, accounts: accounts.length, encrypted: files.encrypted, unencrypted: files.plain };
+    if (files.deleted) console.log(`[Dateien] ${files.deleted} nicht mehr entschlüsselbare Dateien gelöscht: ${files.deletedFiles.join(", ")}`);
+    return {
+        users: removed.length,
+        accounts: accounts.length,
+        encrypted: files.encrypted,
+        unreadableDeleted: files.deleted,
+        unencrypted: files.plain,
+        keyMismatch: files.keyMismatch
+    };
 };
 const cron = new CronHandler({ dataDir: path.join(__dirname, "data"), task: cleanupUsers });
 await cron.key();

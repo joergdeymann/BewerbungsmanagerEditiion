@@ -138,7 +138,7 @@
             if (!rules) return "";
             const days = rules.reminderDays;
             const reminders = days.length ? `${days.slice(0, -1).join(", ")}${days.length > 1 ? " und " : ""}${days[days.length - 1]}` : "-";
-            const result = state.result ? `${state.result.users ?? 0} Benutzer-Ordner, ${state.result.accounts ?? 0} Konten gelöscht${state.result.encrypted ? `, ${state.result.encrypted} ältere Dateien verschlüsselt` : ""}` : "-";
+            const result = state.result ? `${state.result.users ?? 0} Benutzer-Ordner, ${state.result.accounts ?? 0} Konten gelöscht${state.result.encrypted ? `, ${state.result.encrypted} ältere Dateien verschlüsselt` : ""}${state.result.unreadableDeleted ? `, ${state.result.unreadableDeleted} nicht mehr lesbare Dateien gelöscht` : ""}` : "-";
             return `
                 <details class="admin-help" id="cronHelp">
                     <summary>Was passiert beim stündlichen Aufräumen?</summary>
@@ -159,7 +159,8 @@
                         <li><strong>Laufzeit abgelaufen</strong> (nicht gekündigt): Erinnerungsmails am Tag <strong>${esc(reminders)}</strong> nach dem Ablauf (jede nur einmal; war der Server länger aus, geht nur die letzte fällige raus). Am Tag <strong>${esc(rules.graceDays)}</strong> wird das Konto mit allen Bewerbungen und Dateien gelöscht, der Kunde bekommt die Mail "Konto gelöscht".</li>
                         <li><strong>Gekündigte Konten:</strong> keine Zahlungserinnerungen, nur ein Hinweis <strong>${esc(rules.finalReminderDaysBefore)} Tage</strong> vor dem Löschen; nach ${esc(rules.graceDays)} Tagen gelöscht (mit Mail). Wurde beim Kündigen das Löschen gewählt, wird zum Ende der Laufzeit gelöscht.</li>
                         <li>Verlängert der Kunde vorher (neue Laufzeit), entfällt das - Erinnerungen und Löschung beginnen erst nach dem neuen Ablauf.</li>
-                        <li><strong>Ältere Dateien verschlüsseln:</strong> Dateien, die vor der Verschlüsselung hochgeladen wurden, werden nachträglich verschlüsselt (neue Uploads sind es sofort).</li>
+                        <li><strong>Ältere Dateien verschlüsseln:</strong> Dateien, die vor der Verschlüsselung hochgeladen wurden, werden nachträglich verschlüsselt (neue Uploads sind es sofort, mit eigenem Schlüssel je Benutzer).</li>
+                        <li><strong>Nicht mehr lesbare Dateien löschen:</strong> Dateien, die sich nicht mehr entschlüsseln lassen (Schlüssel des Benutzers fehlt oder ist beschädigt, Datei beschädigt), werden gelöscht, ebenso liegengebliebene Zwischendateien. Sicherung: Passt der Hauptschlüssel nicht (z.B. <code>DOCUMENTS_KEY</code> falsch eingetragen), wird <strong>nichts</strong> gelöscht und oben eine Warnung angezeigt.</li>
                         <li>Fertig eingerichtete Konten ohne erfasste Zahlung (z.B. von dir freigeschaltet ohne Enddatum) werden nicht angefasst.</li>
                     </ol>
                     <h4>Was macht es nicht?</h4>
@@ -187,7 +188,8 @@
                     <tr><th>Adresse (APP_URL)</th><td>${esc(info.appUrl || "nicht gesetzt - " + info.origin)}</td></tr>
                     <tr><th>Deine IP laut Server</th><td>${esc(info.clientIp)} ${info.https ? "· HTTPS" : "· <strong>kein HTTPS</strong>"}</td></tr>
                     <tr><th>Kopfzeilen vom Webserver</th><td><small>${Object.entries(info.headers).map(([key, value]) => `${esc(key)}: ${esc(value ?? "-")}`).join("<br>")}</small></td></tr>
-                    ${info.documentsCrypto ? `<tr><th>Hochgeladene Dateien</th><td>verschlüsselt (${esc(info.documentsCrypto.algorithm)}) · Schlüssel: <code>${esc(info.documentsCrypto.keySource)}</code>${info.cron?.result?.unencrypted ? ` · <strong>${esc(info.cron.result.unencrypted)} Datei(en) noch unverschlüsselt</strong>` : ""}<br>
+                    ${info.documentsCrypto ? `<tr><th>Hochgeladene Dateien</th><td>verschlüsselt (${esc(info.documentsCrypto.algorithm)}) · Schlüssel: <code>${esc(info.documentsCrypto.keySource)}</code>${info.cron?.result?.unencrypted ? ` · <strong>${esc(info.cron.result.unencrypted)} Datei(en) noch unverschlüsselt</strong>` : ""}
+                        ${info.cron?.result?.keyMismatch ? `<br><strong class="admin-warning">Der Hauptschlüssel passt nicht zu den gespeicherten Dateien (DOCUMENTS_KEY bzw. data/documents-key.txt geändert?) - das Aufräumen löscht deshalb keine Dateien. Den richtigen Schlüssel wieder eintragen.</strong>` : ""}<br>
                         <small>Den Schlüssel zusammen mit der Sicherung aufbewahren (getrennt von ihr) - ohne ihn sind die Dateien nicht mehr lesbar. Nie löschen oder ändern.</small></td></tr>` : ""}
                     <tr><th>Aufräumen zuletzt</th><td>${esc(last)}${info.cron?.error ? ` · Fehler: ${esc(info.cron.error)}` : ""}</td></tr>
                     <tr><th>Adresse für Plesk<br><small>"Geplante Aufgaben" → "URL abrufen", stündlich</small></th>
@@ -207,7 +209,7 @@
         document.getElementById("cronButton").onclick = async () => {
             try {
                 const result = await post("/api/admin/cron-run");
-                toolMessage(result.error ? `Fehler: ${result.error}` : `Aufräumen ausgeführt: ${result.result?.users ?? 0} Benutzer-Ordner, ${result.result?.accounts ?? 0} Konten gelöscht${result.result?.encrypted ? `, ${result.result.encrypted} ältere Dateien verschlüsselt` : ""}.`, result.error ? "error" : "ok");
+                toolMessage(result.error ? `Fehler: ${result.error}` : `Aufräumen ausgeführt: ${result.result?.users ?? 0} Benutzer-Ordner, ${result.result?.accounts ?? 0} Konten gelöscht${result.result?.encrypted ? `, ${result.result.encrypted} ältere Dateien verschlüsselt` : ""}${result.result?.unreadableDeleted ? `, ${result.result.unreadableDeleted} nicht mehr lesbare Dateien gelöscht` : ""}.`, result.error ? "error" : "ok");
                 showSystem();
             } catch (error) { toolMessage(error.message, "error"); }
         };

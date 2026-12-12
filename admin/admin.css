@@ -407,3 +407,5 @@ a.button {
 .admin-help h4 { margin: 0.8rem 0 0.3rem; }
 .admin-help ul, .admin-help ol { margin: 0.2rem 0 0.4rem 1.2rem; padding: 0; }
 .admin-help li { margin: 0.2rem 0; }
+
+.admin-warning { color: #b3261e; }

@@ -21,6 +21,11 @@ import crypto from "node:crypto";
  *
  * Hauptschlüssel: Umgebungsvariable DOCUMENTS_KEY (32 Byte als Base64 oder Hex) oder data/documents-key.txt
  * (wird beim ersten Start angelegt, nur für den Server lesbar). Ohne ihn sind alle Dateien verloren.
+ *
+ * Aufräumen (maintain): stellt alte Dateien um und löscht Dateien, die sich nicht mehr entschlüsseln lassen
+ * (Schlüssel des Benutzers fehlt oder ist beschädigt, Datei beschädigt) sowie liegengebliebene Zwischendateien.
+ * Sicherung: data/documents-key.check enthält einen Prüfwert des Hauptschlüssels. Passt der aktuelle
+ * Hauptschlüssel nicht dazu (z.B. DOCUMENTS_KEY falsch eingetragen), wird nichts gelöscht.
  */
 export class FileCrypto {
     static MAGIC_MASTER = Buffer.from("BMENC1");
@@ -29,6 +34,8 @@ export class FileCrypto {
     static IV_BYTES = 12;
     static TAG_BYTES = 16;
     static KEY_FILE = "documents-key.txt";
+    static CHECK_FILE = "documents-key.check";
+    static TEMP_MAX_AGE_MS = 60 * 60 * 1000;
     static USER_KEY_FILE = ".key";
     static CACHE_SIZE = 500;
 
@@ -101,10 +108,21 @@ export class FileCrypto {
         const iv = stored.subarray(start, start + FileCrypto.IV_BYTES);
         const tag = stored.subarray(stored.length - FileCrypto.TAG_BYTES);
         const data = stored.subarray(start + FileCrypto.IV_BYTES, stored.length - FileCrypto.TAG_BYTES);
-        const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
-        decipher.setAAD(Buffer.from(aad));
-        decipher.setAuthTag(tag);
-        return Buffer.concat([decipher.update(data), decipher.final()]);
+        try {
+            const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+            decipher.setAAD(Buffer.from(aad));
+            decipher.setAuthTag(tag);
+            return Buffer.concat([decipher.update(data), decipher.final()]);
+        } catch (error) {
+            throw FileCrypto.unreadable(`Entschlüsseln fehlgeschlagen: ${error.message}`);
+        }
+    }
+
+    /** Fehler "lässt sich nicht entschlüsseln" (Code BM_UNREADABLE) - im Gegensatz zu Lesefehlern der Platte. */
+    static unreadable(message) {
+        const error = new Error(message);
+        error.code = "BM_UNREADABLE";
+        return error;
     }
 
     static minLength() {
@@ -233,9 +251,9 @@ export class FileCrypto {
         const format = FileCrypto.format(stored);
         if (format === "plain") return stored;
         if (format === "master") return FileCrypto.open(await this.key(), base, stored);
-        if (!userId) throw new Error("Datei gehört zu einem Benutzer, aber keiner angegeben.");
+        if (!userId) throw FileCrypto.unreadable("Datei gehört zu einem Benutzer, aber keiner angegeben.");
         const key = await this.userKey(userId, false);
-        if (!key) throw new Error("Schlüssel des Benutzers fehlt.");
+        if (!key) throw FileCrypto.unreadable("Schlüssel des Benutzers fehlt.");
         return FileCrypto.open(key, `${userId}/${base}`, stored);
     }
 
@@ -252,43 +270,144 @@ export class FileCrypto {
     }
 
     /**
-     * Alte Dateien auf "je Benutzer" umstellen: unverschlüsselte und solche mit dem Hauptschlüssel (BMENC1).
-     * Versteckte Dateien (.lastseen, .key, ...) bleiben.
-     * @param {string} [dir] Ordner documents/.
-     * @returns {Promise<{encrypted: number, plain: number, failed: number}>} plain: danach noch offen.
+     * Prüfwert des Hauptschlüssels: passt der aktuelle Hauptschlüssel zu dem, mit dem verschlüsselt wurde?
+     * Beim ersten Aufruf wird der Prüfwert angelegt.
+     * @returns {Promise<boolean>}
      */
-    async encryptExisting(dir = this.documentsDir) {
-        const result = { encrypted: 0, plain: 0, failed: 0 };
+    async masterKeyMatches() {
+        const file = path.join(this.dataDir, FileCrypto.CHECK_FILE);
+        const value = crypto.createHmac("sha256", await this.key()).update("bm-documents-key-check").digest("hex");
+        try {
+            return (await fs.readFile(file, "utf-8")).trim() === value;
+        } catch (error) {
+            if (error.code !== "ENOENT") throw error;
+        }
+        // Noch kein Prüfwert (erste Version mit Prüfwert): nur anlegen, wenn sich vorhandene Schlüssel öffnen lassen
+        if (!(await this.sampleKeyOpens())) return false;
+        await fs.mkdir(this.dataDir, { recursive: true });
+        try {
+            await fs.writeFile(file, `${value}\n`, { mode: 0o600, flag: "wx" });
+            return true;
+        } catch (error) {
+            if (error.code !== "EEXIST") throw error;
+            return (await fs.readFile(file, "utf-8")).trim() === value;
+        }
+    }
+
+    /** Lassen sich die vorhandenen Benutzer-Schlüssel mit dem Hauptschlüssel öffnen? (bis zu 5 geprüft) */
+    async sampleKeyOpens() {
+        if (!this.documentsDir) return true;
+        const entries = await fs.readdir(this.documentsDir, { withFileTypes: true }).catch(() => []);
+        let tried = 0;
+        let opened = 0;
+        for (const entry of entries) {
+            if (tried >= 5) break;
+            if (!entry.isDirectory() || !FileCrypto.validUserId(entry.name)) continue;
+            const stored = await fs.readFile(path.join(this.documentsDir, entry.name, FileCrypto.USER_KEY_FILE)).catch(() => null);
+            if (!stored) continue;
+            tried++;
+            try {
+                FileCrypto.open(await this.key(), `bm-user-key:${entry.name}`, stored);
+                opened++;
+            } catch {
+                // zählt als nicht geöffnet
+            }
+        }
+        return tried === 0 || opened > 0;
+    }
+
+    /**
+     * Aufräumen der Dateien (läuft mit dem stündlichen Aufräumen):
+     * - unverschlüsselte und BMENC1-Dateien auf "je Benutzer" umstellen,
+     * - Dateien löschen, die sich nicht mehr entschlüsseln lassen (Schlüssel fehlt/beschädigt, Datei beschädigt);
+     *   ein Schlüssel, der sich nicht mehr öffnen lässt, wird mitgelöscht,
+     * - liegengebliebene Zwischendateien (älter als 1 Stunde) löschen.
+     * Passt der Hauptschlüssel nicht zum Prüfwert, wird nichts gelöscht (keyMismatch).
+     * @param {string} [dir] Ordner documents/.
+     * @returns {Promise<{encrypted: number, deleted: number, plain: number, failed: number, keyMismatch: boolean}>}
+     */
+    async maintain(dir = this.documentsDir) {
+        const result = { encrypted: 0, deleted: 0, plain: 0, failed: 0, keyMismatch: false, deletedFiles: [] };
+        const mayDelete = await this.masterKeyMatches();
+        if (!mayDelete) {
+            result.keyMismatch = true;
+            this.log("[Dateien] Der Hauptschlüssel passt nicht zu documents-key.check - es wird nichts gelöscht. DOCUMENTS_KEY bzw. data/documents-key.txt prüfen!");
+        }
+        await this.maintainDir(dir, result, mayDelete);
+        return result;
+    }
+
+    async maintainDir(dir, result, mayDelete) {
         let entries = [];
         try {
             entries = await fs.readdir(dir, { withFileTypes: true });
         } catch (error) {
-            if (error.code === "ENOENT") return result;
+            if (error.code === "ENOENT") return;
             throw error;
         }
+        const remove = async (full, reason) => {
+            if (!mayDelete) {
+                result.failed++;
+                return;
+            }
+            await fs.rm(full, { force: true });
+            result.deleted++;
+            result.deletedFiles.push(`${path.relative(this.documentsDir ?? dir, full)} (${reason})`);
+        };
+
         for (const entry of entries) {
-            if (entry.name.startsWith(".")) continue;
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) {
-                const inner = await this.encryptExisting(full);
-                result.encrypted += inner.encrypted;
-                result.plain += inner.plain;
-                result.failed += inner.failed;
+                if (!entry.name.startsWith(".")) await this.maintainDir(full, result, mayDelete);
                 continue;
             }
             if (!entry.isFile()) continue;
+            if (entry.name.startsWith(".")) {
+                // Zwischendateien eines abgebrochenen Schreibens
+                if (entry.name.endsWith(".tmp")) {
+                    const stats = await fs.stat(full).catch(() => null);
+                    if (stats && Date.now() - stats.mtimeMs > FileCrypto.TEMP_MAX_AGE_MS) await fs.rm(full, { force: true });
+                }
+                // Schlüssel, der sich nicht mehr öffnen lässt: Dateien dieses Benutzers sind verloren
+                if (entry.name === FileCrypto.USER_KEY_FILE) {
+                    const owner = this.ownerOf(full);
+                    try {
+                        if (owner) await this.userKey(owner, false);
+                    } catch (error) {
+                        if (error.code !== "BM_UNREADABLE") throw error;
+                        this.forget(owner);
+                        await remove(full, "Schlüssel beschädigt");
+                    }
+                }
+                continue;
+            }
+            const owner = this.ownerOf(full);
+            let stored;
             try {
-                const stored = await fs.readFile(full);
-                const owner = this.ownerOf(full);
-                const format = FileCrypto.format(stored);
-                if (format === "user" || (format === "master" && !owner)) continue;
-                await this.writeFile(full, await this.decrypt(stored, full, owner));
-                result.encrypted++;
+                stored = await fs.readFile(full);
             } catch {
                 result.failed++;
-                result.plain++;
+                continue;
+            }
+            const format = FileCrypto.format(stored);
+            try {
+                const plain = await this.decrypt(stored, full, owner);
+                if (format === "user" || (format === "master" && !owner)) continue;
+                await this.writeFile(full, plain);
+                result.encrypted++;
+            } catch (error) {
+                if (error.code === "BM_UNREADABLE") {
+                    await remove(full, error.message);
+                    continue;
+                }
+                result.failed++;
+                if (format === "plain") result.plain++;
             }
         }
-        return result;
+    }
+
+    /** @deprecated Name aus v23 - jetzt maintain(). */
+    encryptExisting(dir) {
+        return this.maintain(dir);
     }
 }

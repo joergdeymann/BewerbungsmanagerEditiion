@@ -118,6 +118,47 @@ await store.removeUser(accountId);
 const deletedUnreadable = await fails(() => crypto.decrypt(accountBackup, name, accountId));
 const leftovers = (await fs.readdir(path.join(documentsDir, other))).filter(file => file.endsWith(".tmp"));
 
+// Aufräumen: nicht mehr entschlüsselbare Dateien werden gelöscht
+const third = UserSession.idFor("f".repeat(43));
+const fourth = UserSession.idFor("g".repeat(43));
+const okFile = (await upload(other, Buffer.from("bleibt"), "Bleibt.pdf")).body.link;
+const corruptFile = (await upload(other, Buffer.from("wird beschädigt"), "Kaputt.pdf")).body.link;
+const corruptPath = path.join(tempDir, corruptFile);
+const corrupt = await fs.readFile(corruptPath);
+corrupt[25] ^= 0xff;
+await fs.writeFile(corruptPath, corrupt);
+const noKeyFile = (await upload(third, Buffer.from("Schlüssel weg"), "OhneSchluessel.pdf")).body.link;
+await fs.unlink(path.join(documentsDir, third, ".key"));
+crypto.forget(third);
+const badKeyFile = (await upload(fourth, Buffer.from("Schlüssel kaputt"), "SchluesselKaputt.pdf")).body.link;
+const badKey = await fs.readFile(path.join(documentsDir, fourth, ".key"));
+badKey[20] ^= 0xff;
+await fs.writeFile(path.join(documentsDir, fourth, ".key"), badKey);
+crypto.forget(fourth);
+const oldTemp = path.join(documentsDir, other, ".alt.pdf.123.tmp");
+await fs.writeFile(oldTemp, "halb");
+await fs.utimes(oldTemp, new Date(Date.now() - 2 * 3600 * 1000), new Date(Date.now() - 2 * 3600 * 1000));
+
+// Erst mit falschem Hauptschlüssel: nichts löschen
+const wrongCleanup = await new FileCrypto({ dataDir: path.join(tempDir, "data"), documentsDir, envKey: Buffer.alloc(32, 9).toString("base64"), log: () => {} }).maintain();
+const existsAfterWrong = await Promise.all([okFile, corruptFile, noKeyFile].map(link => fs.access(path.join(tempDir, link)).then(() => true, () => false)));
+const cleanup = await crypto.maintain();
+const exists = async link => fs.access(path.join(tempDir, link)).then(() => true, () => false);
+const afterCleanup = {
+    ok: await exists(okFile),
+    corrupt: await exists(corruptFile),
+    noKey: await exists(noKeyFile),
+    badKey: await exists(badKeyFile),
+    badKeyFile: await fs.access(path.join(documentsDir, fourth, ".key")).then(() => true, () => false),
+    temp: await fs.access(oldTemp).then(() => true, () => false)
+};
+const servedOk = await serve(other, okFile);
+
+// Erste Installation mit Prüfwert, aber falscher Schlüssel: Prüfwert wird nicht angelegt, nichts gelöscht
+const freshData = path.join(tempDir, "data-neu");
+const freshWrong = await new FileCrypto({ dataDir: freshData, documentsDir, envKey: Buffer.alloc(32, 5).toString("base64"), log: () => {} }).maintain();
+const freshCheck = await fs.access(path.join(freshData, FileCrypto.CHECK_FILE)).then(() => true, () => false);
+
 const checks = [
     ["Upload: Link wie bisher, Datei liegt verschlüsselt (je Benutzer) auf der Platte", uploadRes.status === 200 && otherUpload.status === 200 && link.startsWith(`/documents/${user}/`) && FileCrypto.format(onDisk) === "user" && !onDisk.includes(Buffer.from("Erika")) && !onDisk.includes(Buffer.from("PDF-1.4"))],
     ["Eigener Schlüssel je Benutzer, selbst verschlüsselt im Ordner (nur für den Server lesbar)", !userKey.equals(otherKey) && userKeyFile.subarray(0, 6).toString() === "BMKEY1" && !userKeyFile.includes(userKey) && !otherKeyFile.includes(otherKey) && keyMode === 0o600],
@@ -129,7 +170,10 @@ const checks = [
     ["Alte Dateien (unverschlüsselt, Hauptschlüssel) werden ausgeliefert und auf 'je Benutzer' umgestellt", Buffer.from(servedPlain.body).toString() === "alte Datei" && Buffer.from(servedMaster.body).toString() === "Datei aus v23" && migration.encrypted === 2 && formats.every(format => format === "user") && Buffer.from(servedPlainAfter.body).toString() === "alte Datei" && Buffer.from(servedMasterAfter.body).toString() === "Datei aus v23" && migrationAgain.encrypted === 0 && lastSeenAfter.startsWith("2026")],
     ["Speichergrenze zählt die echte Dateigröße (ohne Verschlüsselung und .key)", usage.files === 3 && usage.bytes === content.length + "alte Datei".length + "Datei aus v23".length],
     ["Konto anlegen: Dateien mit dem Schlüssel des Kontos neu verschlüsselt, alter Ordner samt Schlüssel weg", FileCrypto.format(movedOnDisk) === "user" && !movedOnDisk.equals(backupCopy) && servedMoved.status === 200 && Buffer.compare(Buffer.from(servedMoved.body), content) === 0 && oldDirGone && backupUnreadable],
-    ["Konto löschen: Schlüssel gelöscht, Kopien der Dateien (Sicherung) nicht mehr lesbar", deletedUnreadable && leftovers.length === 0]
+    ["Konto löschen: Schlüssel gelöscht, Kopien der Dateien (Sicherung) nicht mehr lesbar", deletedUnreadable && leftovers.length === 0],
+    ["Aufräumen mit falschem Hauptschlüssel: Warnung, nichts gelöscht", wrongCleanup.keyMismatch && wrongCleanup.deleted === 0 && existsAfterWrong.every(Boolean)],
+    ["Aufräumen: nicht mehr entschlüsselbare Dateien gelöscht (beschädigt, Schlüssel fehlt, Schlüssel beschädigt), lesbare bleiben", !cleanup.keyMismatch && cleanup.deleted === 4 && afterCleanup.ok && !afterCleanup.corrupt && !afterCleanup.noKey && !afterCleanup.badKey && !afterCleanup.badKeyFile && !afterCleanup.temp && servedOk.status === 200 && Buffer.from(servedOk.body).toString() === "bleibt"],
+    ["Prüfwert wird nicht angelegt, wenn vorhandene Schlüssel nicht passen", freshWrong.keyMismatch && freshWrong.deleted === 0 && !freshCheck]
 ];
 
 await fs.rm(tempDir, { recursive: true, force: true });
