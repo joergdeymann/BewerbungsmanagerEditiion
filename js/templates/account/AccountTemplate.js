@@ -233,12 +233,7 @@ export class AccountTemplate {
             </div>
             <div class="field">
                 <label>Konto löschen</label>
-                <p class="muted">Löscht das Konto mit allen Bewerbungen und Dateien auf dem Server und in diesem Browser - sofort. Lade vorher bei Bedarf unter "Daten" eine Sicherung herunter.</p>
-                ${me.paidUntil && Date.parse(me.paidUntil) > Date.now() && !me.cancelled ? `<p class="data-status--error account-notice">Du hast noch bezahlte Zeit. Beim Löschen verfällt sie ohne Erstattung - kündige vorher oben unter "Vertrag kündigen", dann bekommst du eine Erstattung.</p>` : ""}
-                <form id="accountDeleteForm" class="url-input-row">
-                    <input id="accountDeleteEmail" type="email" autocomplete="off" placeholder="E-Mail zur Bestätigung" required>
-                    <button type="submit" class="danger">Konto endgültig löschen</button>
-                </form>
+                <div id="deleteBlock"></div>
             </div>
         `;
     }

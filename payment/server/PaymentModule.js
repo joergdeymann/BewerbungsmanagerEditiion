@@ -23,7 +23,7 @@ import { Cancellation } from "./Cancellation.js";
  * Routen (Präfix /api/payment):
  *   GET  /config                     Preise, Laufzeiten, Zahlungsarten, Steuersatz, Links zu AGB/Widerruf
  *   POST /start {months, method, acceptTerms, earlyStart, billing?}   Zahlung anlegen; paypal/card -> redirectUrl, bank -> Bankverbindung
- *   GET  /mine                       eigene Zahlungen (Status) und zuletzt verwendete Rechnungsadresse
+ *   GET  /mine                       eigene Zahlungen (Status), zuletzt verwendete Rechnungsadresse, letzte Bestellung (Verlängern)
  *   POST /cancel {id}                eigene offene Überweisung zurückziehen
  *   GET  /contract-preview           Kündigung: Ende der Nutzung und Erstattung (siehe Cancellation.js)
  *   POST /contract-cancel {confirm, deleteData, iban?, holder?}   kündigen, erstatten (PayPal/Stripe automatisch,
@@ -382,6 +382,7 @@ export class PaymentModule {
                 type: payment.refund.type,
                 months: payment.refund.months,
                 amountCents: payment.refund.amountCents,
+                waivedCents: payment.refund.waivedCents ?? 0,
                 status: payment.refund.status,
                 at: payment.refund.at,
                 target: PaymentModule.refundTarget(payment),
@@ -397,7 +398,10 @@ export class PaymentModule {
         const all = await this.store.list(payment => payment.customerId === customer.id);
         const payments = all.filter(payment => payment.status !== "created");
         const billing = all.find(payment => payment.billing)?.billing ?? null;
-        return { payments: payments.slice(0, 20).map(payment => this.publicPayment(payment)), billing };
+        // Letzte bezahlte Bestellung: Vorschlag für das Verlängern
+        const lastPaid = all.find(payment => payment.status === "paid");
+        const last = lastPaid ? { months: lastPaid.months, method: lastPaid.method } : null;
+        return { payments: payments.slice(0, 20).map(payment => this.publicPayment(payment)), billing, last };
     }
 
     // ---------- Widerruf (§ 356a BGB) ----------
@@ -514,7 +518,7 @@ export class PaymentModule {
             totalCents: quote.totalCents,
             currency: this.currency,
             withdrawalDays: Cancellation.WITHDRAWAL_DAYS,
-            // Überweisung: optional anderes Zielkonto (sonst Absenderkonto der Überweisung)
+            // Überweisung: Erstattung nur auf ein angegebenes Konto (Kontoinhaber + gültige IBAN)
             needsIban: quote.items.some(item => item.payment.provider === "bank" && item.amountCents > 0),
             items: quote.items.map(item => ({
                 reference: item.payment.reference,
@@ -536,13 +540,17 @@ export class PaymentModule {
      * Kündigen: Erstattungen eintragen (unter Sperre, genau einmal), dann bei PayPal/Stripe auslösen,
      * Rechnungskorrekturen erstellen, Programm informieren. Innerhalb von 14 Tagen nach der Bestellung zugleich
      * Widerruf mit Eingangsbestätigung.
+     * Überweisung: erstattet wird nur auf das angegebene Konto (Kontoinhaber + gültige IBAN). Ohne Kontodaten
+     * nur mit waiveRefund: true ("Trotzdem weiter") - dann verzichtet der Kunde auf die Erstattung (Status "waived").
      */
     async contractCancel(req, body) {
         const customer = await this.customer(req);
         if (body.confirm !== true) throw new PaymentError(400, "Bitte die Kündigung bestätigen.");
         const deleteData = body.deleteData === true;
+        const deleteNow = deleteData && body.deleteNow === true;   // Konto löschen: das Programm löscht gleich danach
         const iban = PaymentModule.normalizeIban(body.iban);
         const holder = String(body.holder ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, 70);
+        const waive = body.waiveRefund === true;
         const now = this.now();
         const at = new Date(now).toISOString();
 
@@ -550,27 +558,35 @@ export class PaymentModule {
             const list = Object.values(data).filter(payment => payment.customerId === customer.id);
             const result = Cancellation.quote(list, now);
             if (!result.possible) throw new PaymentError(400, "Es gibt keine laufende bezahlte Zeit zum Kündigen.");
-            // Überweisung: Ziel ist das angegebene Konto oder - ohne Angabe - das Konto, von dem überwiesen wurde
-            if (iban && (!PaymentModule.validIban(iban) || !holder)) {
-                throw new PaymentError(400, "Für ein anderes Konto bitte Kontoinhaber und eine gültige IBAN angeben (oder beides leer lassen).");
+            const bankRefund = result.items.some(item => item.payment.provider === "bank" && item.amountCents > 0);
+            if (iban && !PaymentModule.validIban(iban)) throw new PaymentError(400, "Die IBAN ist ungültig - bitte prüfen.");
+            if (iban && !holder) throw new PaymentError(400, "Bitte den Kontoinhaber angeben.");
+            if (bankRefund && !iban && !waive) {
+                throw new PaymentError(400, "Ohne gültige Kontodaten können wir die Überweisung nicht erstatten. Bitte Kontoinhaber und IBAN angeben.");
             }
+            result.waivedCents = 0;
             for (const item of result.items) {
+                const bank = item.payment.provider === "bank" && item.amountCents > 0;
+                const waived = bank && !iban;
+                if (waived) result.waivedCents += item.amountCents;
                 data[item.payment.id].refund = {
                     id: crypto.randomBytes(8).toString("hex"),
                     type: item.type,
                     months: item.months,
-                    amountCents: item.amountCents,
-                    status: item.amountCents > 0 ? "processing" : "none",
+                    amountCents: waived ? 0 : item.amountCents,
+                    ...(waived ? { waivedCents: item.amountCents } : {}),
+                    status: waived ? "waived" : item.amountCents > 0 ? "processing" : "none",
                     at,
-                    ...(item.payment.provider === "bank" && item.amountCents > 0 ? { iban: iban || null, holder: iban ? holder : null } : {})
+                    ...(bank && !waived ? { iban, holder } : {})
                 };
             }
+            result.totalCents -= result.waivedCents;
             return result;
         });
 
         const results = [];
         for (const item of quote.items) {
-            if (item.amountCents > 0) results.push(await this.processRefund(item.payment.id));
+            if (item.amountCents > 0 && !(item.payment.provider === "bank" && !iban)) results.push(await this.processRefund(item.payment.id));
         }
 
         // Widerruf (14 Tage): wie über die Widerrufsfunktion festhalten und bestätigen
@@ -597,13 +613,14 @@ export class PaymentModule {
             await this.event("withdrawal", first, { withdrawal });
         }
 
-        await this.options.onCancel?.({ customerId: customer.id, accessUntil: quote.accessUntil, deleteData, withdrawal: quote.withdrawal });
+        await this.options.onCancel?.({ customerId: customer.id, accessUntil: quote.accessUntil, deleteData, deleteNow, withdrawal: quote.withdrawal, refundCents: quote.totalCents, waivedCents: quote.waivedCents });
 
         return {
             ok: true,
             accessUntil: quote.accessUntil,
             withdrawal: quote.withdrawal,
             totalCents: quote.totalCents,
+            waivedCents: quote.waivedCents,
             refunds: results
         };
     }

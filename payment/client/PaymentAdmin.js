@@ -3,14 +3,50 @@
  * Admin-Block des Bezahlbausteins: Überweisungen prüfen und den Eingang bestätigen (schaltet frei) oder
  * ablehnen; Widerrufe (Erstattung von Hand, dann als erledigt markieren); dazu die letzten Zahlungen aller Arten
  * mit Rechnung (PDF) und E-Rechnung (XML). Nur für den Admin (der Server prüft das).
+ * Offene Erstattungen per Überweisung: Empfänger, IBAN, Betrag und Zweck zum Kopieren und ein GiroCode
+ * (mit der Banking-App scannen, mit pushTAN freigeben), danach "Überwiesen" (erstellt die Rechnungskorrektur).
  *
- *   new PaymentAdmin(document.querySelector("#paymentAdmin"), { apiBase: "/api/payment" }).render();
+ *   new PaymentAdmin(document.querySelector("#paymentAdmin"), {
+ *       apiBase: "/api/payment",
+ *       qrSvg: text => QrCode.encode(text).toSvg()   // optional: GiroCode
+ *   }).render();
  */
 export class PaymentAdmin {
     constructor(container, options = {}) {
         this.container = container;
         this.apiBase = options.apiBase ?? "/api/payment";
+        this.qrSvg = options.qrSvg ?? null;
         this.message = "";
+        this.openQr = new Set();   // Erstattungen mit aufgeklapptem GiroCode
+    }
+
+    /** GiroCode (EPC069-12) für eine Erstattung: Banking-Apps füllen damit die Überweisung aus. */
+    static epcQr(payment) {
+        const amount = (payment.refund.amountCents / 100).toFixed(2);
+        return ["BCD", "002", "1", "SCT", "", payment.refundAdmin.holder.slice(0, 70), payment.refundAdmin.iban,
+            `${payment.currency}${amount}`, "", "", `Erstattung ${payment.reference}`.slice(0, 140), ""].join("\n");
+    }
+
+    static formatIban(iban) {
+        return String(iban ?? "").replace(/(.{4})/g, "$1 ").trim();
+    }
+
+    refundTodo(payment, money) {
+        const esc = PaymentAdmin.escape;
+        if (payment.refund.status === "failed") return `Automatisch fehlgeschlagen: ${esc(payment.refundAdmin?.error ?? "")}<br>Im Konto bei ${esc(payment.provider)} von Hand erstatten.`;
+        if (!payment.refundAdmin?.iban) return `Zurück auf das Absenderkonto der Überweisung ${esc(payment.reference)} (Kontoauszug)<br>Zweck: Erstattung ${esc(payment.reference)}`;
+        const copy = (label, value, shown = value) => `
+            <div class="refund-copy"><span>${label}</span><strong>${esc(shown)}</strong>
+                <button type="button" class="secondary refund-copy-button" data-copy="${esc(value)}" title="Kopieren">Kopieren</button></div>`;
+        const open = this.openQr.has(payment.id);
+        return `
+            ${copy("Empfänger", payment.refundAdmin.holder)}
+            ${copy("IBAN", payment.refundAdmin.iban, PaymentAdmin.formatIban(payment.refundAdmin.iban))}
+            ${copy("Betrag", (payment.refund.amountCents / 100).toFixed(2).replace(".", ","), money)}
+            ${copy("Zweck", `Erstattung ${payment.reference}`)}
+            ${this.qrSvg ? `<button type="button" class="secondary" data-refund-qr="${esc(payment.id)}">${open ? "GiroCode ausblenden" : "Überweisen mit GiroCode"}</button>
+                ${open ? `<div class="refund-qr">${this.qrSvg(PaymentAdmin.epcQr(payment))}
+                    <small>Mit der Banking-App (z.B. App Sparkasse &rarr; Scannen) einlesen, prüfen, mit pushTAN freigeben - dann "Überwiesen" klicken.</small></div>` : ""}` : ""}`;
     }
 
     static escape(value) {
@@ -69,15 +105,11 @@ export class PaymentAdmin {
                             <td>${esc(payment.customerEmail)}</td>
                             <td>${esc(payment.reference)}</td>
                             <td><strong>${refundMoney(payment)}</strong><br><small>${payment.refund.type === "withdrawal" ? "Widerruf (voll)" : `${payment.refund.months} Restmonat(e) × ½`}</small></td>
-                            <td>${payment.refund.status === "failed"
-                                ? `Automatisch fehlgeschlagen: ${esc(payment.refundAdmin?.error ?? "")}<br>Im Konto bei ${esc(payment.provider)} von Hand erstatten.`
-                                : payment.refundAdmin?.iban
-                                    ? `Überweisen an ${esc(payment.refundAdmin.holder)}<br><code>${esc(payment.refundAdmin.iban)}</code><br>Zweck: Erstattung ${esc(payment.reference)}`
-                                    : `Zurück auf das Absenderkonto der Überweisung ${esc(payment.reference)} (Kontoauszug)<br>Zweck: Erstattung ${esc(payment.reference)}`}</td>
-                            <td>${payment.refund.status === "processing" ? "läuft ..." : `<button type="button" class="primary" data-refund-done="${esc(payment.id)}">Erstattet</button>`}</td>
+                            <td>${this.refundTodo(payment, refundMoney(payment))}</td>
+                            <td>${payment.refund.status === "processing" ? "läuft ..." : `<button type="button" class="primary" data-refund-done="${esc(payment.id)}">${payment.refundAdmin?.iban ? "Überwiesen" : "Erstattet"}</button>`}</td>
                         </tr>`).join("")}
                 </tbody></table>
-                <p class="admin-hint">"Erstattet" erstellt die Rechnungskorrektur und schickt sie dem Kunden und dir.</p>` : "<p>Keine offenen Erstattungen.</p>"}
+                <p class="admin-hint">Je Erstattung: GiroCode scannen (oder Daten kopieren), in der Banking-App mit pushTAN freigeben, dann "Überwiesen" - das erstellt die Rechnungskorrektur und schickt sie dem Kunden und dir.</p>` : "<p>Keine offenen Erstattungen.</p>"}
                 <h3>Widerrufe</h3>
                 ${withdrawals.length ? `<table class="admin-table"><thead><tr><th>Eingang</th><th>Name / E-Mail</th><th>Vertrag</th><th>Zahlung</th><th>Frist</th><th></th></tr></thead><tbody>
                     ${withdrawals.map(item => `
@@ -93,12 +125,30 @@ export class PaymentAdmin {
                 <p class="admin-hint">Erstattung innerhalb von 14 Tagen über dieselbe Zahlungsart (z.B. PayPal &rarr; Rückzahlung); der Anteil für die schon genutzte Zeit darf einbehalten werden. Laufzeit des Kontos bei Bedarf unter "Konten" anpassen.</p>` : "<p>Keine Widerrufe.</p>"}
                 <h3>Letzte Zahlungen</h3>
                 ${recent.length ? `<table class="admin-table"><thead><tr><th>Datum</th><th>Kunde</th><th>Kennung</th><th>Monate</th><th>Betrag</th><th>Art</th><th>Status</th></tr></thead><tbody>
-                    ${recent.map(payment => row(payment, `${esc(payment.status)}${payment.invoiceNumber ? ` - <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}" target="_blank" rel="noopener">${esc(payment.invoiceNumber)}</a>${payment.eInvoice ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;format=xml" download="${esc(payment.invoiceNumber)}.xml">XML</a>` : ""}` : ""}${payment.withdrawn ? " - <strong>Widerruf</strong>" : ""}${payment.refund && payment.refund.status !== "none" ? ` - Erstattung ${refundMoney(payment)} (${esc(payment.refund.status)})${payment.refund.correctionNumber ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction" target="_blank" rel="noopener">${esc(payment.refund.correctionNumber)}</a> · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction&amp;format=xml" download="${esc(payment.refund.correctionNumber)}.xml">XML</a>` : ""}` : ""}`)).join("")}
+                    ${recent.map(payment => row(payment, `${esc(payment.status)}${payment.invoiceNumber ? ` - <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}" target="_blank" rel="noopener">${esc(payment.invoiceNumber)}</a>${payment.eInvoice ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;format=xml" download="${esc(payment.invoiceNumber)}.xml">XML</a>` : ""}` : ""}${payment.withdrawn ? " - <strong>Widerruf</strong>" : ""}${payment.refund?.status === "waived" ? ` - gekündigt, Erstattung ${new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format((payment.refund.waivedCents ?? 0) / 100)} nicht möglich (Kunde ohne Kontoangaben)` : payment.refund && payment.refund.status !== "none" ? ` - Erstattung ${refundMoney(payment)} (${esc(payment.refund.status)})${payment.refund.correctionNumber ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction" target="_blank" rel="noopener">${esc(payment.refund.correctionNumber)}</a> · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction&amp;format=xml" download="${esc(payment.refund.correctionNumber)}.xml">XML</a>` : ""}` : ""}`)).join("")}
                 </tbody></table>` : "<p>Noch keine.</p>"}
             </div>`;
 
         this.container.querySelectorAll("[data-payment-confirm]").forEach(button => {
             button.onclick = () => this.action("/admin/confirm", button.dataset.paymentConfirm, "Eingang bestätigt, Laufzeit freigeschaltet, Kunde per Mail informiert.");
+        });
+        this.container.querySelectorAll("[data-refund-qr]").forEach(button => {
+            button.onclick = () => {
+                const id = button.dataset.refundQr;
+                if (this.openQr.has(id)) this.openQr.delete(id); else this.openQr.add(id);
+                this.render();
+            };
+        });
+        this.container.querySelectorAll("[data-copy]").forEach(button => {
+            button.onclick = async () => {
+                try {
+                    await navigator.clipboard.writeText(button.dataset.copy);
+                    button.textContent = "Kopiert";
+                } catch {
+                    button.textContent = "Bitte markieren";
+                }
+                setTimeout(() => { button.textContent = "Kopieren"; }, 1500);
+            };
         });
         this.container.querySelectorAll("[data-refund-done]").forEach(button => {
             button.onclick = () => this.action("/admin/refund-done", button.dataset.refundDone, "Erstattung erledigt - Rechnungskorrektur verschickt.");

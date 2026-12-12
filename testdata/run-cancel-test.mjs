@@ -92,7 +92,7 @@ async function fakeFetch(url, init = {}) {
     return json(404, {});
 }
 
-const customers = { k1: { id: "k1", name: "kunde@example.de", email: "kunde@example.de" }, k2: { id: "k2", name: "fremd@example.de", email: "fremd@example.de" } };
+const customers = { k1: { id: "k1", name: "kunde@example.de", email: "kunde@example.de" }, k2: { id: "k2", name: "fremd@example.de", email: "fremd@example.de" }, k3: { id: "k3", name: "ohne@example.de", email: "ohne@example.de" } };
 const events = [];
 const cancels = [];
 const paidUntil = {};
@@ -146,10 +146,14 @@ const call = async (pathName, { body, customer = "k1", admin = false } = {}) => 
 // Kunde 1: 3 Monate per Überweisung (01.02.), 2 Monate per PayPal (Verlängerung), 2 Monate per Karte (Verlängerung)
 const bank = await call("/start", { body: { months: 3, method: "bank" } });
 await call("/admin/confirm", { body: { id: bank.body.id }, admin: true });
+clock += 60 * 1000;
 const pp = await call("/start", { body: { months: 2, method: "paypal" } });
 await call(`/return/paypal?pid=${pp.body.id}&token=ORDER1`);
+clock += 60 * 1000;
 const card = await call("/start", { body: { months: 2, method: "card" } });
 await call(`/return/stripe?pid=${card.body.id}&session_id=cs_1`);
+
+const mineLast = (await call("/mine")).body.last;
 
 // 20 Tage später: Überweisung läuft (Monat 1 angefangen), PayPal/Karte noch nicht begonnen und älter als 14 Tage
 clock += 20 * DAY;
@@ -157,8 +161,10 @@ const preview = await call("/contract-preview");
 const previewForeign = await call("/contract-preview", { customer: "k2" });
 const noConfirm = await call("/contract-cancel", { body: { confirm: false } });
 const badIban = await call("/contract-cancel", { body: { confirm: true, iban: "DE00 1234", holder: "Kunde" } });
-const cancelled = await call("/contract-cancel", { body: { confirm: true } });
-const again = await call("/contract-cancel", { body: { confirm: true } });
+const noHolder = await call("/contract-cancel", { body: { confirm: true, iban: "DE89 3704 0044 0532 0130 00" } });
+const noIban = await call("/contract-cancel", { body: { confirm: true } });
+const cancelled = await call("/contract-cancel", { body: { confirm: true, iban: "de89 3704 0044 0532 0130 00", holder: "Erika Kunde" } });
+const again = await call("/contract-cancel", { body: { confirm: true, iban: "DE89370400440532013000", holder: "Erika Kunde" } });
 const mine = (await call("/mine")).body.payments;
 const byId = id => mine.find(payment => payment.id === id);
 const ppRefundCall = calls.find(item => item.path === "/v2/payments/captures/CAP-ORDER1/refund");
@@ -200,9 +206,21 @@ if (process.env.BM_UBL_XSD) {
 const k2 = await call("/start", { body: { months: 6, method: "bank" }, customer: "k2" });
 await call("/admin/confirm", { body: { id: k2.body.id }, admin: true });
 clock += 3 * DAY;
-const k2Cancel = await call("/contract-cancel", { body: { confirm: true, iban: "DE89 3704 0044 0532 0130 00", holder: "Fremd Kunde" }, customer: "k2" });
+const k2Cancel = await call("/contract-cancel", { body: { confirm: true, deleteData: true, deleteNow: true, iban: "DE89 3704 0044 0532 0130 00", holder: "Fremd Kunde" }, customer: "k2" });
+const k2Clock = clock;
 const k2Admin = (await call("/admin/list", { admin: true })).body.payments.find(payment => payment.id === k2.body.id);
 const withdrawalEvent = events.find(event => event.type === "withdrawal");
+
+// Kunde 3: Überweisung, kündigt ohne Kontodaten -> "Trotzdem weiter" = Verzicht auf die Erstattung
+const k3 = await call("/start", { body: { months: 6, method: "bank" }, customer: "k3" });
+await call("/admin/confirm", { body: { id: k3.body.id }, admin: true });
+clock += 40 * DAY;
+const refundEventsBeforeK3 = events.filter(event => event.type === "refund").length;
+const k3Refused = await call("/contract-cancel", { body: { confirm: true }, customer: "k3" });
+const k3Cancel = await call("/contract-cancel", { body: { confirm: true, waiveRefund: true }, customer: "k3" });
+const k3Mine = (await call("/mine", { customer: "k3" })).body.payments.find(payment => payment.id === k3.body.id);
+const k3Admin = (await call("/admin/list", { admin: true })).body.payments.find(payment => payment.id === k3.body.id);
+const refundEventsAfterK3 = events.filter(event => event.type === "refund").length;
 const withdrawals = (await call("/admin/withdrawals", { admin: true })).body.withdrawals;
 server.close();
 
@@ -250,11 +268,12 @@ const results = [
     ["Berechnung: ungerader Monatspreis wird auf Cent gerundet (3 x 0,83 €)", qH.totalCents === 2 * 83],
 
     ["Vorschau: nur eigene Verträge, Beträge und Ziel (Bankkonto/PayPal/Karte)", preview.body.possible && preview.body.totalCents === 2 * 100 + 2 * 100 + 2 * 100 && preview.body.needsIban && preview.body.items.map(item => item.target).join(",") === "Bankkonto,PayPal-Konto,Kreditkarte" && previewForeign.body.possible === false],
-    ["Kündigen: Bestätigung Pflicht, ungültige IBAN abgelehnt, ohne IBAN erlaubt (Absenderkonto)", noConfirm.status === 400 && badIban.status === 400 && cancelled.status === 200 && cancelled.body.totalCents === 600],
+    ["Kündigen: Bestätigung Pflicht, ungültige IBAN / fehlender Inhaber / keine Kontodaten abgelehnt", noConfirm.status === 400 && badIban.status === 400 && /ungültig/.test(badIban.body.error) && noHolder.status === 400 && noIban.status === 400 && /Kontodaten/.test(noIban.body.error) && cancelled.status === 200 && cancelled.body.totalCents === 600],
     ["Kündigen: nur einmal", again.status === 400],
     ["Erstattung PayPal: über die Abbuchung, richtiger Betrag, eindeutige Anfrage-Id", ppRefundCall && JSON.parse(ppRefundCall.body).amount.value === "2.00" && Boolean(ppRefundCall.headers["PayPal-Request-Id"]) && byId(pp.body.id).refund.status === "done" && byId(pp.body.id).refund.target === "PayPal-Konto"],
     ["Erstattung Karte: über Stripe (payment_intent), Betrag in Cent", stripeRefundCall && new URLSearchParams(stripeRefundCall.body).get("payment_intent") === "pi_cs_1" && new URLSearchParams(stripeRefundCall.body).get("amount") === "200" && byId(card.body.id).refund.status === "done"],
-    ["Erstattung Überweisung: offen für den Admin, ohne IBAN = Absenderkonto", byId(bank.body.id).refund.status === "open" && bankAdmin.refundAdmin.iban === null],
+    ["Erstattung Überweisung: offen für den Admin mit angegebenem Konto", byId(bank.body.id).refund.status === "open" && bankAdmin.refundAdmin.iban === "DE89370400440532013000" && bankAdmin.refundAdmin.holder === "Erika Kunde"],
+    ["Ohne Kontodaten: erst abgelehnt, 'Trotzdem weiter' = Verzicht (keine Erstattung, keine Korrektur, Programm informiert)", k3Refused.status === 400 && k3Cancel.status === 200 && k3Cancel.body.totalCents === 0 && k3Cancel.body.waivedCents === 400 && k3Mine.refund.status === "waived" && k3Mine.refund.waivedCents === 400 && k3Admin.refundAdmin.iban === null && refundEventsAfterK3 === refundEventsBeforeK3 && cancels[2]?.waivedCents === 400 && cancels[2].refundCents === 0],
     ["Admin: 'Erstattet' nur als Admin, einmal; danach Rechnungskorrektur", refundDoneForeign.status === 404 && refundDone.status === 200 && refundDoneAgain.status === 404 && bankAfter.refund.status === "done" && /^RK-2027-\d{5}$/.test(bankAfter.refund.correctionNumber ?? "")],
     ["Rechnungskorrekturen: je Erstattung eine, fortlaufend RK-…, Dateien PDF + XML", invoiceFiles.filter(name => name.startsWith("RK-")).length === 6 && ppAfter.refund.correctionNumber !== bankAfter.refund.correctionNumber],
     ["Rechnungskorrektur PDF: Titel, Bezug zur Rechnung, negativer Betrag, Steueranteil", /Rechnungskorrektur/.test(pdfText) && pdfText.includes(`Zur Rechnung`) && /-2,00 €/.test(pdfText) && /Umsatzsteuer verringert sich um 0,32 €/.test(pdfText)],
@@ -263,8 +282,10 @@ const results = [
     ["Rechnungskorrektur: Kunde lädt eigene, fremde nicht; Admin über eigene Route", correctionPdf.status === 200 && correctionForeign.status === 404 && correctionAdmin.status === 200],
     ["Ereignisse: Erstattung je Zahlung mit Rechnungskorrektur (für Kunden- und Kopie-Mail)", refundEvents.filter(event => event.details.refund.status === "done" && event.details.correction?.pdf && event.details.correction?.xml).length === 3 && refundEvents.some(event => event.details.refund.status === "open")],
     ["Programm informiert: bezahlte Zeit endet am Ende des angefangenen Monats", cancels[0]?.customerId === "k1" && cancels[0].accessUntil === Cancellation.addMonths(Date.parse("2027-02-01T09:00:00.000Z"), 1).toISOString() && cancels[0].withdrawal === false],
-    ["Widerruf über Kündigen: voller Betrag, Ende sofort, angegebene IBAN, Eingangsbestätigung", k2Cancel.body.withdrawal === true && k2Cancel.body.totalCents === 1200 && cancels[1].accessUntil === iso(clock) && k2Admin.refundAdmin.iban === "DE89370400440532013000" && withdrawalEvent?.details.withdrawal.viaAccount === true && withdrawals.some(item => item.viaAccount)],
+    ["Widerruf über Kündigen: voller Betrag, Ende sofort, angegebene IBAN, Eingangsbestätigung", k2Cancel.body.withdrawal === true && k2Cancel.body.totalCents === 1200 && cancels[1].accessUntil === iso(k2Clock) && k2Admin.refundAdmin.iban === "DE89370400440532013000" && withdrawalEvent?.details.withdrawal.viaAccount === true && withdrawals.some(item => item.viaAccount)],
 
+    ["Verlängern: letzte Bestellung (Monate, Zahlungsart) wird vorgeschlagen", mineLast?.months === 2 && mineLast.method === "card"],
+    ["Vertrag kündigen und Konto löschen: Programm erfährt 'sofort löschen'", cancels[1]?.deleteData === true && cancels[1].deleteNow === true && cancels[0].deleteNow === false],
     ["Konto: Kündigung kürzt die bezahlte Zeit und schickt eine Bestätigung", afterCancel.paidUntil === "2027-04-01T10:00:00.000Z" && afterCancel.cancelled?.deleteData === false && cancelMail?.text.includes("1. April 2027") && cancelMail.text.includes("60 Tage")],
     ["Konto: Konto-Seite zeigt 'gekündigt'", meCancelled.cancelled?.deleteData === false],
     ["Konto: nach Kündigung keine Zahlungserinnerungen, nur ein Hinweis kurz vor dem Löschen", mailsDay24 === 0 && noticeMails === 1 && reminderMails === 0],

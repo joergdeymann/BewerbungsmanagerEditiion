@@ -82,9 +82,10 @@
         import { seed, clear, backup, listAccounts, setPaidUntil } from "/admin/admin.js";
         import { PaymentAdmin } from "/payment/client/PaymentAdmin.js";
         import { SetupGuide } from "/admin/SetupGuide.js";
+        import { QrCode } from "/js/utils/QrCode.js";
 
         const guide = new SetupGuide(document.getElementById("setupGuide"));
-        const payments = new PaymentAdmin(document.getElementById("paymentAdmin"));
+        const payments = new PaymentAdmin(document.getElementById("paymentAdmin"), { qrSvg: text => QrCode.encode(text).toSvg() });
         const loaded = new Set();
 
         const showAccounts = async () => {

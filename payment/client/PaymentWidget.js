@@ -101,6 +101,15 @@ export class PaymentWidget {
         const mine = await this.request("/mine");
         this.payments = mine.payments;
         if (prefill && mine.billing && !Object.keys(this.billing).length) this.billing = { ...mine.billing };
+        // Verlängern: Angaben der letzten Bestellung übernehmen (änderbar); Zustimmungen gelten je Bestellung neu
+        if (prefill && mine.last && !this.lastApplied) {
+            this.lastApplied = true;
+            this.last = mine.last;
+            const config = this.config;
+            if (config && mine.last.months >= config.minMonths && mine.last.months <= config.maxMonths) this.months = mine.last.months;
+            if (config?.methods?.[mine.last.method]) this.method = mine.last.method;
+            this.compact = Boolean(this.method);
+        }
     }
 
     total() {
@@ -149,9 +158,10 @@ export class PaymentWidget {
 
         this.container.innerHTML = `
             <div class="payment-block">
-                <h3>${esc(this.title)}</h3>
+                <h3>${esc(this.last ? "Laufzeit verlängern" : this.title)}</h3>
                 <p class="payment-price">${this.money(config.priceCentsPerMonth)} je Monat. Die Laufzeit verlängert sich ab heute bzw. ab dem Ende der bezahlten Zeit und endet automatisch - kein Abo, keine Kündigung nötig.</p>
                 ${none ? `<p class="payment-message payment-message--info">Zahlungen sind noch nicht eingerichtet.</p>` : `
+                    ${this.compact ? this.compactHtml(label) : `
                     <label class="payment-row">
                         <span>Laufzeit</span>
                         <select data-payment-months ${disabled}>${options.join("")}</select>
@@ -162,7 +172,7 @@ export class PaymentWidget {
                         ${methods.card ? this.methodHtml("card", PaymentWidget.ICONS.card, `Kreditkarte${methods.cardVia === "paypal" ? " <small>(über PayPal, ohne Konto)</small>" : ""}`) : ""}
                         ${methods.bank ? this.methodHtml("bank", PaymentWidget.ICONS.bank, "Überweisung <small>(Freischaltung nach Eingang)</small>") : ""}
                     </fieldset>
-                    ${this.billingHtml()}
+                    ${this.billingHtml()}`}
                     <div class="payment-summary">
                         <p><strong>Deine Bestellung:</strong> ${esc(config.productName)} - Nutzung mit Konto, Laufzeit ${label}, endet automatisch.</p>
                         <p class="payment-total">Gesamtpreis: <strong>${this.money(this.total())}</strong> ${esc(this.vatText())}</p>
@@ -184,6 +194,26 @@ export class PaymentWidget {
             </div>
         `;
         this.bind();
+    }
+
+    /** Verlängern wie beim letzten Mal: kurze Übersicht mit "Ändern". */
+    compactHtml(label) {
+        const esc = PaymentWidget.escape;
+        const methodName = { paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[this.method] ?? this.method;
+        const icon = this.method === "paypal"
+            ? `<img class="payment-logo" src="${PaymentWidget.PAYPAL_LOGO}" alt="PayPal" width="100" height="26" referrerpolicy="no-referrer" onerror="this.remove()">`
+            : PaymentWidget.ICONS[this.method] ?? "";
+        const b = this.billing ?? {};
+        const address = [b.company, b.name, b.street, [b.zip, b.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+        return `
+            <div class="payment-compact">
+                <p class="payment-hint">Wie bei deiner letzten Bestellung - du kannst alles ändern:</p>
+                <div class="payment-compact-row">
+                    <span class="payment-method-icon">${icon}</span>
+                    <span><strong>${esc(label)}</strong> per <strong>${esc(methodName)}</strong>${address ? `<br><small>Rechnungsadresse: ${esc(address)}</small>` : ""}</span>
+                    <button type="button" class="payment-button" data-payment-edit>Ändern</button>
+                </div>
+            </div>`;
     }
 
     methodHtml(method, icon, text) {
@@ -268,7 +298,7 @@ export class PaymentWidget {
                     ${payment.eInvoice ? `<a class="payment-link" href="${this.apiBase}/invoice?id=${encodeURIComponent(payment.id)}&amp;format=xml" download="${esc(payment.invoiceNumber)}.xml" title="E-Rechnung nach EN 16931 zum Einlesen in Buchhaltungsprogramme">E-Rechnung (XML)</a>` : ""}
                 </span>` : ""}
                 ${payment.withdrawn ? `<span class="payment-withdrawn">Widerruf eingegangen</span>` : ""}
-                ${payment.refund && payment.refund.status !== "none" ? `<span class="payment-refund payment-refund--${esc(payment.refund.status)}">
+                ${payment.refund?.status === "waived" ? `<span class="payment-refund">Gekündigt - keine Erstattung von ${this.money(payment.refund.waivedCents)} möglich (keine Kontoangaben)</span>` : payment.refund && payment.refund.status !== "none" ? `<span class="payment-refund payment-refund--${esc(payment.refund.status)}">
                     ${esc(PaymentWidget.REFUND_STATUS[payment.refund.status] ?? payment.refund.status)}: ${this.money(payment.refund.amountCents)}
                     ${payment.refund.status === "done" ? "zurück auf" : "an"} ${esc(payment.refund.target)}
                     (${payment.refund.type === "withdrawal" ? "Widerruf" : `Kündigung, ${payment.refund.months} Restmonat${payment.refund.months === 1 ? "" : "e"}`})
@@ -302,6 +332,8 @@ export class PaymentWidget {
         this.container.querySelectorAll("[data-billing]").forEach(input => {
             input.oninput = () => { this.billing[input.dataset.billing] = input.value; };
         });
+        const edit = this.container.querySelector("[data-payment-edit]");
+        if (edit) edit.onclick = () => { this.compact = false; this.draw(); };
         const order = this.container.querySelector("[data-payment-order]");
         if (order) order.onclick = () => this.order();
 

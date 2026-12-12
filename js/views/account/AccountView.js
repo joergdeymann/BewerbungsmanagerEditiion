@@ -105,6 +105,24 @@ export class AccountView {
         if (this.paymentWidget.config) this.paymentWidget.draw();
         else this.paymentWidget.render();
 
+        // Konto löschen: mit laufendem Vertrag zusammen mit der Kündigung (Erstattung)
+        const deleteElement = this.root.querySelector("#deleteBlock");
+        if (deleteElement) {
+            new CancelWidget(deleteElement, {
+                mode: "delete",
+                email: this.me?.email,
+                onDelete: async (email, result) => {
+                    await this.controller.deleteAccount(email);
+                    this.paymentWidget = null;
+                    this.setState({
+                        name: "loggedOut",
+                        message: result ? `Vertrag gekündigt und Konto gelöscht.${result.totalCents ? " Die Erstattung kommt wie angezeigt; die Bestätigung per E-Mail." : ""}` : "Konto gelöscht.",
+                        messageType: "ok"
+                    });
+                }
+            }).render();
+        }
+
         // Kündigen mit Erstattung (nur sichtbar, wenn eine bezahlte Zeit läuft)
         const cancelElement = this.root.querySelector("#cancelBlock");
         if (cancelElement) {

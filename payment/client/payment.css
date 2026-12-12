@@ -410,3 +410,44 @@
 .payment-refund--failed {
    color: #b45309;
 }
+
+/* Verlängern wie beim letzten Mal */
+.payment-compact-row {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   flex-wrap: wrap;
+   padding: 8px 12px;
+   border: 2px solid var(--primary, #4f46e5);
+   border-radius: var(--radius-sm, 6px);
+   background: #fff;
+}
+
+.payment-compact-row > span:nth-child(2) {
+   flex: 1;
+}
+
+/* Kündigung: Kontodaten für die Erstattung */
+.cancel-iban-status { margin: 0.2rem 0 0.6rem; font-size: 0.9em; min-height: 1.2em; }
+.cancel-iban-status--ok { color: #1b7a3a; }
+.cancel-iban-status--ok::before { content: "✓ "; }
+.cancel-iban-status--error { color: #b3261e; }
+.cancel-waive { border: 1px solid #e0a800; background: #fff8e1; border-radius: 8px; padding: 0.7rem 0.9rem; margin: 0.6rem 0; }
+.cancel-waive p { margin: 0 0 0.5rem; }
+
+/* Admin: Erstattung per Überweisung */
+.refund-copy { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: 0.5rem; align-items: center; margin-bottom: 0.25rem; }
+.refund-copy span { color: #666; font-size: 0.85em; }
+.refund-copy strong { font-family: ui-monospace, Consolas, monospace; font-weight: 600; word-break: break-all; }
+.refund-copy-button { padding: 0.15rem 0.5rem; font-size: 0.8em; }
+.refund-qr { margin-top: 0.5rem; max-width: 220px; }
+.refund-qr svg { width: 200px; height: 200px; display: block; background: #fff; }
+.refund-qr small { display: block; margin-top: 0.3rem; color: #555; }
+
+.payment-block.payment-block .cancel-waive p,
+.payment-block.payment-block .cancel-iban-status {
+   padding: 0;
+   border: 0;
+   background: none;
+}
+.payment-block.payment-block .cancel-iban-status:empty { display: none; }

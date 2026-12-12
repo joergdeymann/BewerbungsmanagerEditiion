@@ -152,7 +152,7 @@ export class AccountHandler {
      * Bezahlbaustein: Kündigung. Bezahlte Zeit auf accessUntil kürzen und merken, ob die Daten zum Ende gelöscht
      * werden sollen (sofort, wenn die Zeit schon vorbei ist - z.B. beim Widerruf).
      */
-    async contractCancelled({ customerId, accessUntil, deleteData, withdrawal }) {
+    async contractCancelled({ customerId, accessUntil, deleteData, deleteNow = false, withdrawal, refundCents = null, waivedCents = 0 }) {
         const account = await this.accounts.get(customerId).catch(() => null);
         if (!account) return;
         const now = this.now();
@@ -162,16 +162,20 @@ export class AccountHandler {
             data.paymentNotice = null;
         });
         const until = AccountHandler.formatDay(accessUntil);
-        const endsNow = Date.parse(accessUntil) <= now + 60 * 1000;
+        const endsNow = deleteNow || Date.parse(accessUntil) <= now + 60 * 1000;
         await this.mailTo(account.email, null, "Kündigung bestätigt - Bewerbungsmanager", [
             withdrawal ? "Wir haben deinen Widerruf bzw. deine Kündigung erhalten." : "Wir haben deine Kündigung erhalten.",
             endsNow ? "Die bezahlte Nutzung endet sofort." : `Du kannst dein Konto noch bis zum ${until} nutzen.`,
             deleteData
-                ? (endsNow ? "Wie gewünscht löschen wir dein Konto mit allen Daten jetzt." : `Wie gewünscht löschen wir dein Konto mit allen Daten zum ${until}.`)
+                ? (endsNow ? "Wie gewünscht wird dein Konto mit allen Daten jetzt gelöscht." : `Wie gewünscht löschen wir dein Konto mit allen Daten zum ${until}.`)
                 : "Deine Daten heben wir danach noch 60 Tage auf. In der Zeit kannst du dein Konto mit einer neuen Laufzeit wieder aktivieren; danach wird es gelöscht.",
-            "Zur Erstattung bekommst du eine eigene E-Mail."
-        ]);
-        if (deleteData && endsNow) await this.removeAccountData(await this.accounts.get(account.id));
+            waivedCents > 0
+                ? `Du hast keine Kontoangaben gemacht. Ohne Kontoinhaber und IBAN können wir dir ${new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(waivedCents / 100)} nicht zurückzahlen und der ${withdrawal ? "gesetzlichen Pflicht zur Rückzahlung nach deinem Widerruf" : "Pflicht zur Erstattung"} nicht nachkommen.`
+                : "",
+            refundCents === 0 ? "" : "Zur Erstattung bekommst du eine eigene E-Mail."
+        ].filter(Boolean));
+        // Beim "Vertrag kündigen und Konto löschen" löscht die Konto-Route gleich danach (mit Abmelden)
+        if (deleteData && endsNow && !deleteNow) await this.removeAccountData(await this.accounts.get(account.id));
     }
 
     /**
@@ -421,7 +425,7 @@ export class AccountHandler {
                 `${payment.customerEmail} hat gekündigt (${refund.type === "withdrawal" ? "Widerruf, voller Betrag" : `${refund.months} Restmonat(e), halber Monatspreis`}).`,
                 refund.status === "open"
                     ? (refund.iban
-                        ? `Bitte ${amount} an ${refund.holder} überweisen, IBAN ${refund.iban}, Verwendungszweck "Erstattung ${payment.reference}".`
+                        ? `Bitte ${amount} an ${refund.holder} überweisen, IBAN ${refund.iban}, Verwendungszweck "Erstattung ${payment.reference}". Im Adminbereich gibt es dafür einen GiroCode zum Scannen mit der Banking-App.`
                         : `Bitte ${amount} auf das Konto zurücküberweisen, von dem die Zahlung ${payment.reference} kam (siehe Kontoauszug), Verwendungszweck "Erstattung ${payment.reference}".`)
                     : `Die automatische Erstattung über ${payment.provider} ist fehlgeschlagen (${refund.error}). Bitte im Konto des Anbieters von Hand erstatten.`,
                 "Danach im Adminbereich unter \"Zahlungen & Rechnungen\" auf \"Erstattet\" klicken (erstellt die Rechnungskorrektur)."

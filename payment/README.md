@@ -71,16 +71,18 @@ Rechnungsadresse (`billing`). Keine Rechtsberatung.
 
 ## Kündigen mit Erstattung
 
-- `GET /contract-preview`, `POST /contract-cancel {confirm, iban?, holder?}`; Berechnung in `server/Cancellation.js`:
+- `GET /contract-preview`, `POST /contract-cancel {confirm, iban?, holder?, waiveRefund?}`; Berechnung in `server/Cancellation.js`:
   Bestellung höchstens 14 Tage alt = Widerruf (voller Betrag, Nutzung dieser Bestellung endet sofort); sonst
   angefangener Monat bleibt, je voller Restmonat halber Monatspreis (auch für noch nicht begonnene Verlängerungen).
 - Erstattung auf demselben Weg: PayPal `POST /v2/payments/captures/{id}/refund`, Stripe `POST /v1/refunds`
-  (payment_intent aus der Checkout-Sitzung), Überweisung: Status `open`, der Admin überweist (an die angegebene IBAN
-  oder das Absenderkonto) und bestätigt mit `POST /admin/refund-done {id}`; fehlgeschlagene automatische
-  Erstattungen ebenso.
+  (payment_intent aus der Checkout-Sitzung), Überweisung: braucht Kontoinhaber + gültige IBAN (Prüfziffer;
+  Client prüft schon beim Tippen), sonst 400 - außer `waiveRefund: true` ("Ohne Kontoangaben kündigen"): Status `waived`,
+  `waivedCents`, keine Erstattung/Rechnungskorrektur. Mit IBAN Status `open`: der Admin überweist einzeln (Daten
+  zum Kopieren und GiroCode für die Banking-App, Freigabe per pushTAN) und bestätigt mit `POST /admin/refund-done {id}`;
+  fehlgeschlagene automatische Erstattungen ebenso.
 - Danach Rechnungskorrektur `RK-<Jahr>-00001` (PDF + UBL CreditNote 381 mit Bezug auf die Rechnung), Ereignis
   `refund` (details.refund, details.correction mit pdf/xml) für Mails an Kunde und Betreiber.
-- `options.onCancel({customerId, accessUntil, deleteData, withdrawal})`: Programm kürzt die bezahlte Zeit.
+- `options.onCancel({customerId, accessUntil, deleteData, deleteNow, withdrawal, refundCents, waivedCents})`: Programm kürzt die bezahlte Zeit.
 - Client: `client/CancelWidget.js` (Vorschau, optionale IBAN, Bestätigung); `PaymentWidget` zeigt Erstattungen
   und Rechnungskorrekturen in der Zahlungsliste.
 
