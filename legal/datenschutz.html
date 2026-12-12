@@ -59,8 +59,12 @@
 <h3>6. Hochgeladene Dateien</h3>
 <p>
     Lebensläufe und Anschreiben, die du hochlädst, speichert der Server in einem Ordner, auf den nur dein
-    Browser (ohne Konto) bzw. dein Konto zugreifen kann. Die Dateien werden auf dem Server verschlüsselt
-    gespeichert (AES-256) und nur beim Abruf durch dich entschlüsselt. Ohne Konto werden sie gelöscht, wenn du die App
+    Browser (ohne Konto) bzw. dein Konto zugreifen kann. Die Dateien werden mit <strong>AES-256</strong>
+    verschlüsselt gespeichert, und zwar mit einem <strong>eigenen Schlüssel für jeden Benutzer</strong>. Sie
+    sind nur für dich lesbar: Entschlüsselt wird nur, wenn du selbst sie abrufst; andere Benutzer können deine
+    Dateien weder abrufen noch entschlüsseln. Dein Schlüssel ist auf dem Server zusätzlich verschlüsselt
+    abgelegt. Werden deine Dateien gelöscht (siehe unten), wird auch dein Schlüssel gelöscht - damit sind auch
+    Kopien in Datensicherungen nicht mehr lesbar. Ohne Konto werden sie gelöscht, wenn du die App
     30 Tage nicht genutzt hast; mit Konto, wenn du sie löschst oder das Konto gelöscht wird.
     Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Nutzung der App).
 </p>

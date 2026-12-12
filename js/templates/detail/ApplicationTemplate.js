@@ -90,6 +90,7 @@ export class ApplicationTemplate extends DetailBaseTemplate {
                 </div> 
  
                 <div class="section-body"> 
+                    <p class="upload-secure-hint">&#128274; Hochgeladene Dateien werden auf dem Server mit AES-256 verschlüsselt gespeichert - mit einem eigenen Schlüssel nur für dich. Andere Benutzer können sie weder abrufen noch entschlüsseln.</p>
                     <div class="field">  
                         <label>Lebenslauf</label> 
                         <div id="resumeList" class="contact-list"> 

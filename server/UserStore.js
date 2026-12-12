@@ -23,7 +23,8 @@ export class UserStore {
      */
     constructor(baseDir, now = Date.now, options = {}) {
         this.documentsDir = path.join(path.resolve(baseDir), "documents");
-        this.crypto = options.crypto ?? new FileCrypto({ dataDir: path.join(path.resolve(baseDir), "data") });
+        this.crypto = options.crypto ?? new FileCrypto({ dataDir: path.join(path.resolve(baseDir), "data"), documentsDir: this.documentsDir });
+        this.crypto.documentsDir ??= this.documentsDir;
         this.now = now;
         this.touched = new Map();
     }
@@ -134,8 +135,9 @@ export class UserStore {
             if (await this.isAccount(dir)) continue;
             if ((await this.lastSeen(dir)) >= limit) continue;
 
-            await fs.rm(dir, { recursive: true, force: true });
+            await fs.rm(dir, { recursive: true, force: true });   // mit dem Schlüssel des Benutzers (.key)
             this.touched.delete(entry.name);
+            this.crypto.forget(entry.name);
             removed.push(entry.name);
         }
         return removed;
@@ -176,10 +178,16 @@ export class UserStore {
         let moved = 0;
         for (const entry of entries) {
             if (!entry.isFile() || entry.name.startsWith(".")) continue;
-            await fs.rename(path.join(from, entry.name), path.join(to, entry.name));
+            // Jeder Benutzer hat seinen eigenen Schlüssel: mit dem alten entschlüsseln, mit dem neuen verschlüsseln
+            const source = path.join(from, entry.name);
+            await this.crypto.writeFile(path.join(to, entry.name), await this.crypto.readFile(source));
+            await fs.unlink(source);
             moved++;
         }
-        if (!(await this.isAccount(from))) await fs.rm(from, { recursive: true, force: true });
+        if (!(await this.isAccount(from))) {
+            await fs.rm(from, { recursive: true, force: true });
+            this.crypto.forget(fromId);
+        }
         this.touched.delete(fromId);
         return moved;
     }
@@ -189,7 +197,9 @@ export class UserStore {
      * @param {string} userId Benutzer-Id.
      */
     async removeUser(userId) {
+        // löscht auch den Schlüssel des Benutzers (.key): Kopien der Dateien in Sicherungen sind danach unlesbar
         await fs.rm(this.userDir(userId), { recursive: true, force: true });
+        this.crypto.forget(userId);
         this.touched.delete(userId);
     }
 

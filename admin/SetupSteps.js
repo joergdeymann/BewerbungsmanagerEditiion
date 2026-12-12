@@ -209,7 +209,7 @@ export const SETUP_STEPS = [
             "Updates einspielen: <code>sudo apt update && sudo apt upgrade</code>; Programm aktualisieren:<pre data-copy>cd /opt/bewerbungsmanager && sudo -u bewerbung git pull && sudo systemctl restart bewerbungsmanager</pre>",
             "Ausgabe des Programms ansehen: <code>journalctl -u bewerbungsmanager -f</code>.",
             "Lesezeichen \"Stelle importieren\" auf der neuen Adresse neu anlegen (Reiter Import in der App) - das alte zeigt auf localhost.",
-            "<strong>Hochgeladene Dateien sind verschlüsselt</strong> (AES-256-GCM). Der Schlüssel liegt in <code>data/documents-key.txt</code> (oder in der Umgebungsvariablen <code>DOCUMENTS_KEY</code>). Eine Kopie getrennt von der Datensicherung aufbewahren, z.B. im Passwort-Manager - ohne Schlüssel sind die Dateien verloren. Nie löschen oder austauschen."
+            "<strong>Hochgeladene Dateien sind verschlüsselt</strong> (AES-256-GCM) - mit einem eigenen Schlüssel je Benutzer (<code>documents/&lt;Benutzer&gt;/.key</code>, wird mit dem Ordner gelöscht). Diese Schlüssel sind mit dem Hauptschlüssel geschützt: <code>data/documents-key.txt</code> (oder Umgebungsvariable <code>DOCUMENTS_KEY</code>). Eine Kopie getrennt von der Datensicherung aufbewahren, z.B. im Passwort-Manager - ohne Schlüssel sind die Dateien verloren. Nie löschen oder austauschen."
         ]
     },
     {

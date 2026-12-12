@@ -67,7 +67,7 @@ const adminHandler = new AdminHandler({
     cronState: () => cron.state(),
     cronRun: () => cron.run("admin", true),
     // Für die Erklärung im Adminbereich: Fristen des Aufräumens (immer aus den echten Einstellungen)
-    documentsCrypto: () => ({ algorithm: "AES-256-GCM", keySource: userStore.crypto.source }),
+    documentsCrypto: () => ({ algorithm: "AES-256-GCM, eigener Schlüssel je Benutzer", keySource: userStore.crypto.source }),
     cronRules: () => ({
         intervalHours: 1,
         internalHours: SecurityConstants.USER_CLEANUP_INTERVAL_MS / (60 * 60 * 1000),

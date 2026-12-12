@@ -187,7 +187,7 @@
             <li><strong>Sicherung:</strong> Plesk &rarr; <strong>Sichern und Wiederherstellen</strong> – enthält die Ordner
                 <code>data/</code>, <code>documents/</code> und <code>invoices/</code>. Zusätzlich ab und zu eine Sicherung herunterladen
                 (Rechnungen müssen 10 Jahre aufbewahrt werden).</li>
-            <li><strong>Schlüssel der Dateien:</strong> Hochgeladene Dateien liegen verschlüsselt in <code>documents/</code>. Der Schlüssel steht in
+            <li><strong>Schlüssel der Dateien:</strong> Hochgeladene Dateien liegen verschlüsselt in <code>documents/</code>, jeder Benutzer mit eigenem Schlüssel. Diese Schlüssel schützt der Hauptschlüssel in
                 <code>data/documents-key.txt</code> – ohne ihn sind die Dateien nicht mehr lesbar. Eine Kopie davon getrennt von der Sicherung
                 aufbewahren (z.B. im Passwort-Manager) und die Datei nie löschen oder ändern.</li>
             <li><strong>Update:</strong> Git &rarr; "Pull" bzw. "Bereitstellen" (oder neue Dateien hochladen), dann

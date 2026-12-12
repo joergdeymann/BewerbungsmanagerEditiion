@@ -159,7 +159,7 @@ AppModel
   checklist: { <Schritt-Id>: Zeitpunkt } }` (Rechte 600; Werte haben Vorrang vor /etc/bewerbungsmanager.env)
 - `invoices/counter.json` – letzte Rechnungsnummer je Jahr `{ "2026": 12 }`; `invoices/<Jahr>/RE-<Jahr>-00001.pdf`
 - Dateien des Kontos: `documents/<documentsId>/` (mit Kennzeichen `.account`, wird nicht nach 30 Tagen gelöscht)
-- Hochgeladene Dateien liegen verschlüsselt (`server/FileCrypto.js`, AES-256-GCM): `BMENC1` | IV (12) | Daten | Tag (16), Dateiname als AAD; Schlüssel `DOCUMENTS_KEY` oder `data/documents-key.txt`. Ältere unverschlüsselte Dateien werden beim Aufräumen nachträglich verschlüsselt.
+- Hochgeladene Dateien liegen verschlüsselt (`server/FileCrypto.js`, AES-256-GCM) mit eigenem Schlüssel je Benutzer: `documents/<Id>/.key` = `BMKEY1` | IV | Schlüssel | Tag (Hauptschlüssel, AAD `bm-user-key:<Id>`); Dateien `BMENC2` | IV (12) | Daten | Tag (16), AAD `<Id>/<Dateiname>`. Hauptschlüssel `DOCUMENTS_KEY` oder `data/documents-key.txt`; älteres `BMENC1` (nur Hauptschlüssel) wird noch gelesen. Ältere unverschlüsselte Dateien werden beim Aufräumen nachträglich verschlüsselt.
 
 Im Browser: Jeder gespeicherte Datensatz bekommt `updatedAt` (AppDB.save, SkillDB.save); gelöschte Ids
 stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.

@@ -41,3 +41,10 @@
 .image-url-row:hover .image-main-hint {
    color: var(--primary);
 }
+
+/* Hinweis bei den Unterlagen: Dateien verschlüsselt (je Benutzer) */
+.upload-secure-hint {
+   margin: 0 0 0.6rem;
+   font-size: 0.85rem;
+   color: var(--text-muted);
+}
