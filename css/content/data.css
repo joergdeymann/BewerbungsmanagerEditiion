@@ -23,14 +23,21 @@
    border-radius: var(--radius-sm);
 }
 
+/* Meldungen: Fehler rot, Erfolg grün, Hinweis in der normalen Schrift */
 .data-status--info {
    background-color: var(--primary-light);
 }
 
-.data-status--ok {
+.data-status--ok,
+.data-status p.data-status--ok {
    background-color: #e8f5e9;
+   color: #1b5e20;
+   border-left: 4px solid #2e7d32;
 }
 
-.data-status--error {
+.data-status--error,
+.data-status p.data-status--error {
    background-color: #fdecea;
+   color: #b3261e;
+   border-left: 4px solid #d32f2f;
 }

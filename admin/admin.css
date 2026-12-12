@@ -115,8 +115,9 @@ body {
    border-radius: var(--radius-sm, 6px);
 }
 
-.admin-message--ok { background: #e8f5e9; }
-.admin-message--error { background: #fdecea; }
+/* Fehler rot, Erfolg grün, Hinweis normal */
+.admin-message--ok { background: #e8f5e9; color: #1b5e20; border-left: 4px solid #2e7d32; }
+.admin-message--error { background: #fdecea; color: #b3261e; border-left: 4px solid #d32f2f; }
 .admin-message--info { background: #eef2ff; }
 
 /* ---------- Einrichtung (Anleitung mit Schritten) ---------- */

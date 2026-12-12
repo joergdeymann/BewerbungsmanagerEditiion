@@ -182,8 +182,8 @@
 }
 
 .payment-message--info { background: #eef2ff; }
-.payment-message--ok { background: #e8f5e9; }
-.payment-message--error { background: #fdecea; }
+.payment-message--ok { background: #e8f5e9; color: #1b5e20; border-left: 4px solid #2e7d32; }
+.payment-message--error { background: #fdecea; color: #b3261e; border-left: 4px solid #d32f2f; }
 
 .payment-bank {
    padding: 12px;
@@ -372,8 +372,8 @@
 }
 
 .payment-block.payment-block .payment-message--info { background: #eef2ff; }
-.payment-block.payment-block .payment-message--ok { background: #e8f5e9; }
-.payment-block.payment-block .payment-message--error { background: #fdecea; color: #991b1b; }
+.payment-block.payment-block .payment-message--ok { background: #e8f5e9; color: #1b5e20; border-left: 4px solid #2e7d32; }
+.payment-block.payment-block .payment-message--error { background: #fdecea; color: #b3261e; border-left: 4px solid #d32f2f; }
 
 /* Kündigung mit Erstattung */
 .cancel-table {
