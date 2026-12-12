@@ -1,0 +1,64 @@
+// testdata/run-mail-test.mjs
+// Prüft den Aufbau der Mails: Anrede "Guten Tag," / Gruß / Unterschrift / Fußzeile (MailLayout), HTML-Fassung als
+// multipart/alternative, Anhänge, Reply-To, Absendername (Mailer.build).
+import { MailLayout } from "../server/account/MailLayout.js";
+import { Mailer } from "../server/account/Mailer.js";
+import { AdminHandler } from "../server/admin/AdminHandler.js";
+
+Object.assign(process.env, {
+    APP_URL: "https://bewerbungsmanager.dd-office.de",
+    LEGAL_NAME: "Jörg Deymann", LEGAL_STREET: "Musterweg 1", LEGAL_CITY: "49716 Meppen", LEGAL_EMAIL: "kontakt@dd-office.de", LEGAL_PHONE: "",
+    MAIL_SIGNATURE: "", MAIL_REPLY_TO: ""
+});
+
+const customer = MailLayout.compose({ lines: ["vielen Dank für Ihre Bestellung.", "", "  Empfänger:   Jörg Deymann", "  IBAN:        DE89 3704 0044 0532 0130 00", "", "Mehr unter https://bewerbungsmanager.dd-office.de/#/konto."] });
+const owner = MailLayout.compose({ lines: ["Kopie der Rechnung RE-2026-00001."], audience: "owner" });
+process.env.MAIL_SIGNATURE = "Ihr Team\nMax <Test>";
+const custom = MailLayout.compose({ lines: ["Test"] });
+process.env.MAIL_SIGNATURE = "";
+
+const decode = (message, type) => {
+    const match = new RegExp(`Content-Type: ${type}; charset=utf-8\\r\\nContent-Transfer-Encoding: base64\\r\\n\\r\\n([A-Za-z0-9+/=\\r\\n]+)`).exec(message);
+    return match ? Buffer.from(match[1].replace(/\r\n/g, ""), "base64").toString("utf-8") : null;
+};
+const plainFrom = new Mailer({ host: "", from: "info@dd-office.de" });
+const namedFrom = new Mailer({ host: "", from: "Bewerbungsmanager - Jörg Deymann <info@dd-office.de>" });
+const simple = plainFrom.build({ to: "kunde@example.de", subject: "Ihre Kündigung ist bestätigt", ...customer });
+const withFiles = namedFrom.build({ to: "kunde@example.de", subject: "Rechnung", ...customer, attachments: [{ filename: "RE-1.pdf", content: Buffer.from("%PDF"), contentType: "application/pdf" }] });
+const textOnly = plainFrom.build({ to: "kunde@example.de", subject: "Nur Text", text: "Hallo" });
+const sameReply = new Mailer({ host: "", from: "kontakt@dd-office.de" }).build({ to: "a@b.de", subject: "x", text: "y" });
+
+// DNS-Prüfung (SPF, DKIM, DMARC) mit erfundenen Antworten
+const handler = Object.create(AdminHandler.prototype);
+Object.assign(process.env, { SMTP_FROM: "Bewerbungsmanager <info@dd-office.de>", SMTP_USER: "info@dd-office.de" });
+const zone = {
+    "dd-office.de": [["v=spf1 mx a include:_spf.webhosting.systems ~all"]],
+    "key1._domainkey.dd-office.de": [["v=DKIM1; k=rsa; p=MIIBIjANBgkq"]],
+    "_dmarc.dd-office.de": [["v=DMARC1; p=none"]]
+};
+const resolver = async name => { if (zone[name]) return zone[name]; throw Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" }); };
+const dnsOk = await handler.mailDns(resolver);
+const dnsMissing = await handler.mailDns(async () => { throw new Error("ENOTFOUND"); });
+process.env.SMTP_USER = "postfach@andere.de";
+const dnsMismatch = await handler.mailDns(resolver);
+
+const checks = [
+    ["Spam-Schutz-Prüfung: SPF, DKIM (key1) und DMARC erkannt", dnsOk.ok && dnsOk.dkim.join() === "key1" && /✓ SPF/.test(dnsOk.message) && /✓ DKIM/.test(dnsOk.message) && /✓ DMARC/.test(dnsOk.message)],
+    ["Spam-Schutz-Prüfung: fehlende Einträge mit konkreter Anleitung, abweichende Postfach-Domain gemeldet", !dnsMissing.ok && /✗ DKIM fehlt - WEB.DE verlangt DKIM/.test(dnsMissing.message) && /key1._domainkey.webhosting.systems/.test(dnsMissing.message) && !dnsMismatch.ok && /verschiedene Domains/.test(dnsMismatch.message)],
+    ["Kunde: 'Guten Tag,' - Inhalt - 'Mit freundlichen Grüßen' - Unterschrift wie gewünscht", customer.text.startsWith("Guten Tag,\n\nvielen Dank") && customer.text.includes("Mit freundlichen Grüßen\n\nIhr Bewerbungsmanager-Team\nJörg Deymann\nbewerbungsmanager.dd-office.de")],
+    ["Kunde: Fußzeile mit Anschrift, Kontakt und Impressum", customer.text.includes("Jörg Deymann · Musterweg 1 · 49716 Meppen") && customer.text.includes("kontakt@dd-office.de") && customer.text.includes("Impressum: https://bewerbungsmanager.dd-office.de/#/impressum")],
+    ["Betreiber: 'Hallo,' und Hinweis automatische Nachricht, keine Kunden-Unterschrift", owner.text.startsWith("Hallo,") && owner.text.includes("Automatische Nachricht") && !owner.text.includes("Mit freundlichen Grüßen")],
+    ["Eigene Unterschrift (MAIL_SIGNATURE), im HTML maskiert", custom.text.includes("Ihr Team\nMax <Test>") && custom.html.includes("Max &lt;Test&gt;") && !custom.html.includes("<Test>")],
+    ["HTML: Absätze, klickbare Links, Bankdaten als Tabelle, keine Bilder/externen Inhalte", customer.html.includes('<a href="https://bewerbungsmanager.dd-office.de/#/konto"') && /<td[^>]*>Empfänger:<\/td><td[^>]*>Jörg Deymann<\/td>/.test(customer.html) && !/<img|<script|src=/.test(customer.html)],
+    ["Mail: multipart/alternative mit Text und HTML, Content-Language, Reply-To an die Kontaktadresse", /Content-Type: multipart\/alternative/.test(simple) && decode(simple, "text/plain") === customer.text && decode(simple, "text/html") === customer.html && /\r\nContent-Language: de\r\n/.test(simple) && /\r\nReply-To: kontakt@dd-office.de\r\n/.test(simple)],
+    ["Absender ohne Namen bekommt 'Bewerbungsmanager', mit Namen bleibt er (UTF-8 kodiert)", /^From: Bewerbungsmanager <info@dd-office.de>\r$/m.test(simple) && /From: =\?UTF-8\?B\?/.test(withFiles) && Buffer.from(/From: =\?UTF-8\?B\?([^?]+)\?=/.exec(withFiles)[1], "base64").toString() === "Bewerbungsmanager - Jörg Deymann"],
+    ["Mit Anhang: multipart/mixed um die Alternative, Anhang dabei", /Content-Type: multipart\/mixed/.test(withFiles) && /Content-Type: multipart\/alternative/.test(withFiles) && /filename="RE-1.pdf"/.test(withFiles) && decode(withFiles, "text/html") === customer.html],
+    ["Nur Text weiterhin möglich; Reply-To fehlt, wenn gleich dem Absender", !/multipart/.test(textOnly) && decode(textOnly, "text/plain") === "Hallo" && !/Reply-To/.test(sameReply)]
+];
+let failed = 0;
+for (const [name, ok] of checks) {
+    if (!ok) failed++;
+    console.log(`${ok ? "OK    " : "FEHLER"} | ${name}`);
+}
+console.log(failed ? `\n=== ${failed} VON ${checks.length} TESTS FEHLGESCHLAGEN ===` : `\n=== ALLE ${checks.length} TESTS OK ===`);
+process.exit(failed ? 1 : 0);

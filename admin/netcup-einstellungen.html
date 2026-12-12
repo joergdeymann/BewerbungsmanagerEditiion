@@ -171,9 +171,23 @@
                     <li>Mailserver: <code>mxe91d.netcup.net</code></li>
                     <li>Port: 465</li>
                     <li>Benutzer: die Adresse des Postfachs</li>
-                    <li>Absender: <code>Bewerbungsmanager &lt;bewerbungsmanager@dd-office.de&gt;</code></li>
+                    <li>Absender: <code>Bewerbungsmanager - Jörg Deymann &lt;bewerbungsmanager@dd-office.de&gt;</code> (immer die Adresse des Postfachs)</li>
+                    <li>Unterschrift (optional): leer lassen ergibt "Ihr Bewerbungsmanager-Team / Jörg Deymann / bewerbungsmanager.dd-office.de"</li>
                 </ul></li>
             <li>"Testmail senden". Das Feld "Zertifikat (PEM-Datei)" bleibt auf dem Webhosting leer.</li>
+        </ol>
+        <h3>Damit Mails nicht im Spam landen</h3>
+        <p>WEB.DE und GMX verlangen eine <strong>DKIM-Signatur</strong>; SPF allein reicht nicht. Die Einträge gehören zur Domain <code>dd-office.de</code>:</p>
+        <ol>
+            <li>netcup CCP &rarr; <strong>Domains</strong> &rarr; Lupe bei <code>dd-office.de</code> &rarr; <strong>DNS</strong>. Prüfen bzw. anlegen:
+                <div class="guide-code"><pre data-copy>@                TXT    v=spf1 mx a include:_spf.webhosting.systems ~all
+key1._domainkey  CNAME  key1._domainkey.webhosting.systems
+key2._domainkey  CNAME  key2._domainkey.webhosting.systems
+_dmarc           TXT    v=DMARC1; p=none; rua=mailto:postmaster@dd-office.de</pre></div>
+                Gibt es schon einen SPF-Eintrag (<code>v=spf1 ...</code>), keinen zweiten anlegen, sondern den vorhandenen anpassen.</li>
+            <li>Plesk &rarr; <strong>E-Mail</strong> &rarr; <strong>Mail-Einstellungen</strong>: falls angeboten, "DKIM zum Signieren ausgehender E-Mails verwenden" einschalten.</li>
+            <li>Ein paar Stunden warten (DNS), dann Adminbereich &rarr; Einrichtung &rarr; E-Mail-Versand &rarr; <strong>"Spam-Schutz prüfen"</strong>.</li>
+            <li>Testmail an eine WEB.DE-Adresse schicken, dort "Quelltext anzeigen": es sollte <code>dkim=pass</code>, <code>spf=pass</code> und <code>dmarc=pass</code> stehen. Liegt sie trotzdem im Spam: einmal "Kein Spam" klicken - das lernt der Filter.</li>
         </ol>
     </section>
 

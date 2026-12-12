@@ -1,6 +1,8 @@
 // server/admin/AdminHandler.js
 import { AccessControl } from "../AccessControl.js";
 import { SETTINGS } from "./SettingsDefinitions.js";
+import { MailLayout } from "../account/MailLayout.js";
+import dns from "node:dns/promises";
 
 /**
  * Routen /api/admin/... (nur Admin): Einstellungen lesen und speichern, Haken der Einrichtungsanleitung,
@@ -89,6 +91,7 @@ export class AdminHandler {
                 return send(200, { ok: true, checklist: this.settings.checklist });
             }
             if (route === "POST /test-mail") return send(200, await this.testMail(body.to));
+            if (route === "POST /mail-dns") return send(200, await this.mailDns());
             if (route === "POST /check") return send(200, await this.check(body.target));
             return send(404, { error: "Unbekannte Anfrage." });
         } catch (error) {
@@ -138,6 +141,45 @@ export class AdminHandler {
         };
     }
 
+    /**
+     * Prüft die DNS-Einträge der Absender-Domain, die über "Posteingang oder Spam" entscheiden:
+     * SPF (TXT v=spf1), DKIM (key1/key2 bei netcup-Webhosting, default bei Plesk), DMARC (_dmarc TXT).
+     * WEB.DE verlangt DKIM, SPF allein reicht nicht.
+     * @param {Function} [resolveTxt] DNS-Abfrage (Tests).
+     */
+    async mailDns(resolveTxt = name => dns.resolveTxt(name)) {
+        const from = String(process.env.SMTP_FROM || process.env.SMTP_USER || "").trim();
+        const address = (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
+        const domain = address.split("@")[1]?.toLowerCase();
+        if (!domain) throw Object.assign(new Error("Bitte zuerst den Absender (SMTP_FROM) eintragen."), { status: 400 });
+        const lookup = async name => {
+            try {
+                const records = await Promise.race([
+                    resolveTxt(name),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error("Zeitüberschreitung")), 5000))
+                ]);
+                return records.map(parts => parts.join(""));
+            } catch {
+                return [];
+            }
+        };
+        const spf = (await lookup(domain)).find(record => /^v=spf1\b/i.test(record)) ?? null;
+        const dkim = [];
+        for (const selector of ["key1", "key2", "default"]) {
+            if ((await lookup(`${selector}._domainkey.${domain}`)).some(record => /(^|;)\s*p=[A-Za-z0-9+/]/.test(record) || /v=DKIM1/i.test(record))) dkim.push(selector);
+        }
+        const dmarc = (await lookup(`_dmarc.${domain}`)).find(record => /^v=DMARC1/i.test(record)) ?? null;
+        const user = String(process.env.SMTP_USER ?? "").split("@")[1]?.toLowerCase();
+        const lines = [`Absender-Domain: ${domain}`];
+        lines.push(spf ? `✓ SPF vorhanden: ${spf}` : "✗ SPF fehlt - TXT-Eintrag für die Domain anlegen (netcup-Webhosting: v=spf1 mx a include:_spf.webhosting.systems ~all).");
+        lines.push(dkim.length ? `✓ DKIM-Schlüssel gefunden (${dkim.join(", ")})` : "✗ DKIM fehlt - WEB.DE verlangt DKIM. netcup-Webhosting: CNAME key1._domainkey -> key1._domainkey.webhosting.systems und key2._domainkey -> key2._domainkey.webhosting.systems; in Plesk unter E-Mail -> Mail-Einstellungen DKIM einschalten.");
+        lines.push(dmarc ? `✓ DMARC vorhanden: ${dmarc}` : "✗ DMARC fehlt - TXT-Eintrag _dmarc anlegen, z.B. v=DMARC1; p=none; rua=mailto:postmaster@" + domain);
+        if (user && user !== domain) lines.push(`✗ Absender (${domain}) und Postfach (${user}) haben verschiedene Domains - der Absender sollte die Adresse des Postfachs sein.`);
+        lines.push("Ob die Signatur wirklich passt, zeigt eine empfangene Mail: bei WEB.DE \"Quelltext anzeigen\" -> dkim=pass, spf=pass, dmarc=pass.");
+        const ok = Boolean(spf && dkim.length && dmarc) && !(user && user !== domain);
+        return { ok, spf, dkim, dmarc, domain, message: lines.join("\n") };
+    }
+
     async testMail(to) {
         const address = String(to ?? "").trim();
         if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(address)) throw Object.assign(new Error("Bitte eine gültige E-Mail-Adresse eingeben."), { status: 400 });
@@ -145,7 +187,12 @@ export class AdminHandler {
         const result = await mailer.send({
             to: address,
             subject: "Testmail - Bewerbungsmanager",
-            text: "Hallo,\n\ndiese Testmail kommt aus dem Adminbereich des Bewerbungsmanagers. Der Mailversand funktioniert.\n\nBewerbungsmanager"
+            // So sehen die Mails an Kunden aus (Anrede, Unterschrift, Fußzeile, HTML)
+            ...MailLayout.compose({ lines: [
+                "diese Testmail kommt aus dem Adminbereich des Bewerbungsmanagers. Der Mailversand funktioniert.",
+                "",
+                "So sehen auch die Mails an Ihre Kunden aus: Anrede, Grußformel, Unterschrift und Ihre Anbieterangaben unten."
+            ] })
         });
         return result.sent
             ? { ok: true, message: `Testmail an ${address} verschickt. Bitte auch im Spam-Ordner nachsehen.` }

@@ -14,6 +14,7 @@ import { AccessControl } from "../AccessControl.js";
 import { Cookies } from "../Cookies.js";
 import { RateLimiter } from "../RateLimiter.js";
 import { Logger } from "../Logger.js";
+import { MailLayout } from "./MailLayout.js";
 
 /**
  * Anmeldung und Abgleich (Routen /api/account/... und /api/sync).
@@ -110,8 +111,10 @@ export class AccountHandler {
             const cancelled = account.cancelled && account.cancelled.accessUntil === account.paidUntil ? account.cancelled : null;
             if (cancelled?.deleteData) {
                 await this.removeAccountData(account);
-                await this.mailTo(account.email, options.baseUrl, "Konto gelöscht - Bewerbungsmanager", [
-                    `Wie bei der Kündigung gewünscht haben wir dein Konto zum ${AccountHandler.formatDay(paidUntil)} mit allen Daten gelöscht.`
+                await this.mailTo(account.email, options.baseUrl, "Ihr Konto wurde gelöscht - Bewerbungsmanager", [
+                    `wie bei der Kündigung gewünscht, haben wir Ihr Konto zum ${AccountHandler.formatDay(paidUntil)} mit allen Daten gelöscht.`,
+                    "",
+                    "Vielen Dank, dass Sie den Bewerbungsmanager genutzt haben."
                 ]);
                 removed.push(account.email);
                 continue;
@@ -120,9 +123,11 @@ export class AccountHandler {
             const deleteAt = paidUntil + AccountConstants.PAYMENT_GRACE_DAYS * day;
             if (now >= deleteAt) {
                 await this.removeAccountData(account);
-                await this.mailTo(account.email, options.baseUrl, "Konto gelöscht - Bewerbungsmanager", [
-                    `Die Zahlung für dein Konto ist seit dem ${AccountHandler.formatDay(paidUntil)} abgelaufen.`,
-                    "Wie angekündigt haben wir dein Konto mit allen Bewerbungen und Dateien gelöscht."
+                await this.mailTo(account.email, options.baseUrl, "Ihr Konto wurde gelöscht - Bewerbungsmanager", [
+                    `die Laufzeit Ihres Kontos ist am ${AccountHandler.formatDay(paidUntil)} abgelaufen.`,
+                    "Wie angekündigt, haben wir Ihr Konto mit allen Bewerbungen und Dateien gelöscht.",
+                    "",
+                    "Vielen Dank, dass Sie den Bewerbungsmanager genutzt haben."
                 ]);
                 removed.push(account.email);
                 continue;
@@ -140,11 +145,12 @@ export class AccountHandler {
         if (now < deleteAt - AccountConstants.FINAL_REMINDER_DAYS_BEFORE * day) return;
         if (account.paymentNotice?.paidUntil === account.paidUntil && account.paymentNotice.cancelledNotice) return;
         await this.accounts.update(account.id, data => { data.paymentNotice = { paidUntil: account.paidUntil, sent: 99, cancelledNotice: true }; });
-        await this.mailTo(account.email, baseUrl, "Hinweis: Dein gekündigtes Konto wird in 2 Tagen gelöscht - Bewerbungsmanager", [
-            `Dein Konto ist gekündigt und läuft seit dem ${AccountHandler.formatDay(paidUntil)} nicht mehr.`,
+        await this.mailTo(account.email, baseUrl, "Hinweis: Ihr gekündigtes Konto wird in 2 Tagen gelöscht - Bewerbungsmanager", [
+            `Ihr Konto ist gekündigt und seit dem ${AccountHandler.formatDay(paidUntil)} nicht mehr aktiv.`,
             `Am ${AccountHandler.formatDay(deleteAt)} löschen wir es mit allen Bewerbungen und Dateien.`,
-            "Möchtest du weitermachen, kannst du auf der Konto-Seite wieder eine Laufzeit kaufen.",
-            "Tipp: Unter \"Daten\" kannst du vorher eine Sicherung herunterladen."
+            "",
+            "Möchten Sie weitermachen, können Sie auf der Konto-Seite wieder eine Laufzeit buchen.",
+            "Tipp: Unter \"Daten\" können Sie vorher eine Sicherung herunterladen."
         ]);
     }
 
@@ -163,16 +169,17 @@ export class AccountHandler {
         });
         const until = AccountHandler.formatDay(accessUntil);
         const endsNow = deleteNow || Date.parse(accessUntil) <= now + 60 * 1000;
-        await this.mailTo(account.email, null, "Kündigung bestätigt - Bewerbungsmanager", [
-            withdrawal ? "Wir haben deinen Widerruf bzw. deine Kündigung erhalten." : "Wir haben deine Kündigung erhalten.",
-            endsNow ? "Die bezahlte Nutzung endet sofort." : `Du kannst dein Konto noch bis zum ${until} nutzen.`,
+        await this.mailTo(account.email, null, "Ihre Kündigung ist bestätigt - Bewerbungsmanager", [
+            withdrawal ? "wir haben Ihren Widerruf bzw. Ihre Kündigung erhalten und bestätigen sie hiermit." : "wir haben Ihre Kündigung erhalten und bestätigen sie hiermit.",
+            "",
+            endsNow ? "Die bezahlte Nutzung endet sofort." : `Sie können Ihr Konto noch bis zum ${until} nutzen.`,
             deleteData
-                ? (endsNow ? "Wie gewünscht wird dein Konto mit allen Daten jetzt gelöscht." : `Wie gewünscht löschen wir dein Konto mit allen Daten zum ${until}.`)
-                : "Deine Daten heben wir danach noch 60 Tage auf. In der Zeit kannst du dein Konto mit einer neuen Laufzeit wieder aktivieren; danach wird es gelöscht.",
+                ? (endsNow ? "Wie gewünscht, wird Ihr Konto mit allen Daten jetzt gelöscht." : `Wie gewünscht, löschen wir Ihr Konto mit allen Daten zum ${until}.`)
+                : "Ihre Daten bewahren wir danach noch 60 Tage auf. In dieser Zeit können Sie Ihr Konto mit einer neuen Laufzeit wieder aktivieren; danach wird es gelöscht.",
             waivedCents > 0
-                ? `Du hast keine Kontoangaben gemacht. Ohne Kontoinhaber und IBAN können wir dir ${new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(waivedCents / 100)} nicht zurückzahlen und der ${withdrawal ? "gesetzlichen Pflicht zur Rückzahlung nach deinem Widerruf" : "Pflicht zur Erstattung"} nicht nachkommen.`
+                ? `Sie haben keine Kontoangaben gemacht. Ohne Kontoinhaber und IBAN können wir Ihnen ${new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(waivedCents / 100)} nicht zurückzahlen und der ${withdrawal ? "gesetzlichen Pflicht zur Rückzahlung nach Ihrem Widerruf" : "Pflicht zur Erstattung"} nicht nachkommen.`
                 : "",
-            refundCents === 0 ? "" : "Zur Erstattung bekommst du eine eigene E-Mail."
+            refundCents === 0 ? "" : "Zur Erstattung erhalten Sie eine gesonderte E-Mail."
         ].filter(Boolean));
         // Beim "Vertrag kündigen und Konto löschen" löscht die Konto-Route gleich danach (mit Abmelden)
         if (deleteData && endsNow && !deleteNow) await this.removeAccountData(await this.accounts.get(account.id));
@@ -209,23 +216,26 @@ export class AccountHandler {
         const daysLeft = Math.max(1, Math.ceil((deleteAt - now) / (24 * 60 * 60 * 1000)));
         await this.accounts.update(account.id, data => { data.paymentNotice = { paidUntil: account.paidUntil, sent: due }; });
         await this.mailTo(account.email, baseUrl,
-            last ? "Letzte Erinnerung: Konto wird in 2 Tagen gelöscht - Bewerbungsmanager" : "Erinnerung: Zahlung für dein Konto - Bewerbungsmanager",
+            last ? "Letzte Erinnerung: Ihr Konto wird in 2 Tagen gelöscht - Bewerbungsmanager" : "Erinnerung: Laufzeit Ihres Kontos abgelaufen - Bewerbungsmanager",
             [
-                `Die Zahlung für dein Konto ist seit dem ${AccountHandler.formatDay(paidUntil)} abgelaufen.`,
-                `Ohne Zahlung wird dein Konto am ${AccountHandler.formatDay(deleteAt)} (in ${daysLeft} Tagen) mit allen`,
-                "Bewerbungen und Dateien gelöscht.",
+                `die Laufzeit Ihres Kontos ist am ${AccountHandler.formatDay(paidUntil)} abgelaufen.`,
+                `Ohne Verlängerung wird Ihr Konto am ${AccountHandler.formatDay(deleteAt)} (in ${daysLeft} Tagen) mit allen Bewerbungen und Dateien gelöscht.`,
                 "",
-                process.env.PAYMENT_INFO || "Verlängern kannst du auf der Konto-Seite unter \"Laufzeit kaufen\" - per PayPal, Kreditkarte oder Überweisung.",
+                process.env.PAYMENT_INFO || "Verlängern können Sie auf der Konto-Seite unter \"Laufzeit verlängern\" - per PayPal, Kreditkarte oder Überweisung.",
                 "",
-                "Tipp: Unter \"Daten\" kannst du jederzeit eine Sicherung herunterladen."
+                "Tipp: Unter \"Daten\" können Sie jederzeit eine Sicherung herunterladen."
             ]);
     }
 
-    /** Mail außerhalb einer Anfrage (Aufräumen); Fehler beim Versand verhindern den Ablauf nicht. */
-    async mailTo(email, baseUrl, subject, lines, attachments = []) {
+    /**
+     * Mail außerhalb einer Anfrage (Aufräumen, Zahlungen); Fehler beim Versand verhindern den Ablauf nicht.
+     * Aufbau (Anrede, Gruß, Unterschrift, Fußzeile, HTML) aus MailLayout; audience "owner" für Mails an den Betreiber.
+     */
+    async mailTo(email, baseUrl, subject, lines, attachments = [], audience = "customer") {
         const origin = baseUrl || process.env.APP_URL || "";
         try {
-            await this.mailer.send({ to: email, subject, attachments, text: ["Hallo,", "", ...lines, "", origin, "", "Bewerbungsmanager"].filter((line, index, all) => line !== "" || all[index - 1] !== "").join("\n") });
+            const { text, html } = MailLayout.compose({ lines, audience, origin });
+            await this.mailer.send({ to: email, subject, attachments, text, html });
         } catch (error) {
             Logger.logError("AccountHandler.mailTo", error);
         }
@@ -296,11 +306,11 @@ export class AccountHandler {
             `  Zahlungsart:  ${{ paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[payment.method] ?? payment.method}`,
             `  Bestellt am:  ${ordered.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" })} Uhr, Kennung ${payment.reference}`,
             "",
-            "Du hast die AGB akzeptiert und ausdrücklich verlangt, dass wir vor Ablauf der Widerrufsfrist mit der",
-            "Leistung beginnen. Dir ist bekannt, dass du bei einem Widerruf einen anteiligen Betrag (Wertersatz) für die",
-            "bis dahin bereitgestellte Zeit zahlst.",
-            `Widerrufen kannst du online: ${app}/#/widerrufen (Schaltfläche "Vertrag widerrufen" unten auf jeder Seite).`,
-            "AGB und Widerrufsbelehrung hängen an dieser E-Mail."
+            "Sie haben die AGB akzeptiert und ausdrücklich verlangt, dass wir vor Ablauf der Widerrufsfrist mit der",
+            "Leistung beginnen. Ihnen ist bekannt, dass Sie bei einem Widerruf einen anteiligen Betrag (Wertersatz) für",
+            "die bis dahin bereitgestellte Zeit zahlen.",
+            `Widerrufen können Sie online: ${app}/#/widerrufen (Schaltfläche "Vertrag widerrufen" unten auf jeder Seite).`,
+            "AGB und Widerrufsbelehrung finden Sie im Anhang dieser E-Mail."
         ];
     }
 
@@ -336,7 +346,7 @@ export class AccountHandler {
         if (type === "bank-pending" && details.bank) {
             const bank = details.bank;
             await this.mailTo(payment.customerEmail, null, `Bestellung und Überweisung für ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`} - Bewerbungsmanager`, [
-                "Danke für deine Bestellung. Bitte überweise:",
+                "vielen Dank für Ihre Bestellung. Bitte überweisen Sie den Betrag auf folgendes Konto:",
                 "",
                 `Empfänger:        ${bank.holder}`,
                 `IBAN:             ${bank.iban}`,
@@ -344,7 +354,7 @@ export class AccountHandler {
                 `Betrag:           ${amount}`,
                 `Verwendungszweck: ${bank.purpose}`,
                 "",
-                "Sobald das Geld eingegangen ist, schalten wir die Laufzeit frei und schicken dir die Rechnung.",
+                "Sobald der Betrag eingegangen ist, schalten wir die Laufzeit frei und senden Ihnen die Rechnung.",
                 "",
                 ...AccountHandler.contractLines(payment, amount)
             ].filter(line => line !== null), await this.legalAttachments());
@@ -359,10 +369,11 @@ export class AccountHandler {
             // Bei PayPal/Karte ist das die erste Mail zur Bestellung - mit Vertragstext und AGB
             const confirmation = payment.method !== "bank" && payment.consent;
             await this.mailTo(payment.customerEmail, null, `Zahlung erhalten${invoice ? ` - Rechnung ${invoice.number}` : ""} - Bewerbungsmanager`, [
-                `Danke! Deine Zahlung über ${amount} (${payment.reference}) ist eingegangen.`,
-                until ? `Dein Konto ist jetzt bezahlt bis zum ${AccountHandler.formatDay(until)}.` : "",
-                invoice ? `Die Rechnung ${invoice.number} hängt an dieser E-Mail - als PDF und als E-Rechnung (XML nach EN 16931${invoice.xrechnung ? ", XRechnung" : ""}).` : "",
-                invoice ? "Beides findest du auch auf der Konto-Seite." : "",
+                `vielen Dank - Ihre Zahlung über ${amount} (${payment.reference}) ist eingegangen.`,
+                until ? `Ihr Konto ist jetzt bezahlt bis zum ${AccountHandler.formatDay(until)}.` : "",
+                "",
+                invoice ? `Die Rechnung ${invoice.number} finden Sie im Anhang - als PDF und als E-Rechnung (XML nach EN 16931${invoice.xrechnung ? ", XRechnung" : ""}).` : "",
+                invoice ? "Beides steht Ihnen auch auf der Konto-Seite zur Verfügung." : "",
                 ...(confirmation ? ["", ...AccountHandler.contractLines(payment, amount)] : [])
             ].filter((line, index, all) => line !== "" || (all[index - 1] !== "" && index > 0)), [...files, ...(confirmation ? await this.legalAttachments() : [])]);
 
@@ -373,13 +384,13 @@ export class AccountHandler {
                     `Betrag: ${amount}, Zahlungsart: ${payment.method}, bezahlt am ${AccountHandler.formatDay(payment.paidAt ?? Date.now())}.`,
                     invoice.missing?.length ? `Für XRechnung fehlt noch: ${invoice.missing.join(", ")}.` : "E-Rechnung im Format XRechnung 3.0.",
                     "Die Dateien liegen auch auf dem Server unter invoices/."
-                ], files);
+                ], files, "owner");
             }
         }
         if (type === "rejected") {
-            await this.mailTo(payment.customerEmail, null, "Überweisung nicht zugeordnet - Bewerbungsmanager", [
-                `Wir konnten zu deiner Überweisung ${payment.reference} (${amount}) keinen Geldeingang zuordnen.`,
-                "Bitte melde dich bei uns, falls du bereits überwiesen hast."
+            await this.mailTo(payment.customerEmail, null, "Ihre Überweisung konnte nicht zugeordnet werden - Bewerbungsmanager", [
+                `zu Ihrer Bestellung ${payment.reference} (${amount}) konnten wir leider keinen Geldeingang zuordnen.`,
+                "Falls Sie bereits überwiesen haben, antworten Sie bitte kurz auf diese E-Mail - wir kümmern uns darum."
             ]);
         }
     }
@@ -392,7 +403,7 @@ export class AccountHandler {
         const refund = details.refund ?? payment?.refund;
         if (!payment || !refund) return;
         const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(refund.amountCents / 100);
-        const target = payment.provider === "bank" ? (refund.iban ? `dein Bankkonto (IBAN …${refund.iban.slice(-4)})` : "das Konto, von dem du überwiesen hast") : payment.method === "card" ? "deine Kreditkarte" : "dein PayPal-Konto";
+        const target = payment.provider === "bank" ? (refund.iban ? `Ihr Bankkonto (IBAN …${refund.iban.slice(-4)})` : "das Konto, von dem Sie überwiesen haben") : payment.method === "card" ? "Ihre Kreditkarte" : "Ihr PayPal-Konto";
         const correction = details.correction;
         const files = correction ? [
             { filename: `${correction.number}.pdf`, content: correction.pdf, contentType: "application/pdf" },
@@ -401,23 +412,24 @@ export class AccountHandler {
         const owner = AccountHandler.ownerEmail();
 
         if (refund.status === "done") {
-            await this.mailTo(payment.customerEmail, null, `Erstattung ${amount} - Bewerbungsmanager`, [
-                `Wir haben dir ${amount} zu ${payment.reference} erstattet - zurück auf ${target}.`,
-                payment.provider === "bank" ? "Die Überweisung kann je nach Bank 1-2 Werktage dauern." : "Je nach Anbieter siehst du die Gutschrift nach wenigen Tagen.",
-                correction ? `Die Rechnungskorrektur ${correction.number} hängt an (PDF und E-Rechnung).` : ""
+            await this.mailTo(payment.customerEmail, null, `Erstattung über ${amount} - Bewerbungsmanager`, [
+                `wir haben Ihnen ${amount} zu ${payment.reference} erstattet - zurück auf ${target}.`,
+                payment.provider === "bank" ? "Die Gutschrift kann je nach Bank 1-2 Werktage dauern." : "Je nach Anbieter sehen Sie die Gutschrift nach wenigen Tagen.",
+                "",
+                correction ? `Die Rechnungskorrektur ${correction.number} finden Sie im Anhang (PDF und E-Rechnung).` : ""
             ], files);
             if (owner && correction) {
                 await this.mailTo(owner, null, `Rechnungskorrektur ${correction.number} - Bewerbungsmanager`, [
                     `Erstattung ${amount} an ${payment.customerEmail} (${payment.reference}, ${refund.type === "withdrawal" ? "Widerruf" : "Kündigung"}).`,
                     `Rechnungskorrektur ${correction.number} zur Rechnung ${payment.invoice?.number ?? "-"}.`
-                ], files);
+                ], files, "owner");
             }
             return;
         }
         if (refund.status === "open") {
-            await this.mailTo(payment.customerEmail, null, `Erstattung ${amount} wird überwiesen - Bewerbungsmanager`, [
-                `Wir überweisen dir ${amount} zu ${payment.reference} auf ${target}.`,
-                "Sobald das erledigt ist, bekommst du eine Bestätigung mit der Rechnungskorrektur."
+            await this.mailTo(payment.customerEmail, null, `Ihre Erstattung über ${amount} - Bewerbungsmanager`, [
+                `wir überweisen Ihnen ${amount} zu ${payment.reference} auf ${target}.`,
+                "Sobald die Überweisung erfolgt ist, erhalten Sie eine Bestätigung mit der Rechnungskorrektur."
             ]);
         }
         if (owner && (refund.status === "open" || refund.status === "failed")) {
@@ -428,8 +440,8 @@ export class AccountHandler {
                         ? `Bitte ${amount} an ${refund.holder} überweisen, IBAN ${refund.iban}, Verwendungszweck "Erstattung ${payment.reference}". Im Adminbereich gibt es dafür einen GiroCode zum Scannen mit der Banking-App.`
                         : `Bitte ${amount} auf das Konto zurücküberweisen, von dem die Zahlung ${payment.reference} kam (siehe Kontoauszug), Verwendungszweck "Erstattung ${payment.reference}".`)
                     : `Die automatische Erstattung über ${payment.provider} ist fehlgeschlagen (${refund.error}). Bitte im Konto des Anbieters von Hand erstatten.`,
-                "Danach im Adminbereich unter \"Zahlungen & Rechnungen\" auf \"Erstattet\" klicken (erstellt die Rechnungskorrektur)."
-            ]);
+                "Danach im Adminbereich unter \"Zahlungen & Rechnungen\" auf \"Überwiesen\" bzw. \"Erstattet\" klicken (erstellt die Rechnungskorrektur)."
+            ], [], "owner");
         }
     }
 
@@ -445,14 +457,14 @@ export class AccountHandler {
             `  Vertrag:  ${withdrawal.contract}`,
             `  E-Mail:   ${withdrawal.email}`
         ];
-        await this.mailTo(withdrawal.email, null, "Eingangsbestätigung deines Widerrufs - Bewerbungsmanager", [
-            `Deine Widerrufserklärung ist am ${received} Uhr bei uns eingegangen.`,
+        await this.mailTo(withdrawal.email, null, "Eingangsbestätigung Ihres Widerrufs - Bewerbungsmanager", [
+            `Ihre Widerrufserklärung ist am ${received} Uhr bei uns eingegangen.`,
             "",
-            "Inhalt deiner Erklärung:",
+            "Inhalt Ihrer Erklärung:",
             "  Hiermit widerrufe ich den folgenden Vertrag.",
             ...content,
             "",
-            "Diese E-Mail bestätigt nur den Eingang. Wir prüfen den Widerruf und melden uns."
+            "Diese E-Mail bestätigt den Eingang. Wir prüfen den Widerruf und melden uns bei Ihnen."
         ]);
         const owner = AccountHandler.ownerEmail();
         if (owner) {
@@ -461,7 +473,7 @@ export class AccountHandler {
                 ...content,
                 payment ? `Zugeordnete Zahlung: ${payment.reference}, ${payment.months} Monat(e), Status ${payment.status}, Kunde ${payment.customerEmail}${withdrawal.emailMatches ? "" : " (E-Mail weicht ab - bitte prüfen)"}.` : "Keine Zahlung automatisch zugeordnet - bitte prüfen.",
                 "Erstattung (abzüglich anteiligem Wertersatz) innerhalb von 14 Tagen über dieselbe Zahlungsart; im Adminbereich unter \"Zahlungen & Rechnungen\" als erledigt markieren."
-            ]);
+            ], [], "owner");
         }
     }
 
@@ -616,21 +628,20 @@ export class AccountHandler {
 
         const result = await this.mailer.send({
             to: email,
-            subject: account ? "Anmeldung beim Bewerbungsmanager" : "E-Mail bestätigen - Bewerbungsmanager",
-            text: [
-                "Hallo,",
-                "",
-                account
-                    ? "mit diesem Link meldest du dich beim Bewerbungsmanager an:"
-                    : "mit diesem Link bestätigst du deine E-Mail-Adresse und richtest dein Konto beim Bewerbungsmanager ein:",
-                "",
-                link,
-                "",
-                `Der Link gilt ${minutes} Minuten und nur einmal.`,
-                "Wenn du das nicht angefordert hast, kannst du diese E-Mail ignorieren.",
-                "",
-                "Bewerbungsmanager"
-            ].join("\n")
+            subject: account ? "Ihr Anmeldelink - Bewerbungsmanager" : "Bitte bestätigen Sie Ihre E-Mail-Adresse - Bewerbungsmanager",
+            ...MailLayout.compose({
+                origin,
+                lines: [
+                    account
+                        ? "mit diesem Link melden Sie sich beim Bewerbungsmanager an:"
+                        : "mit diesem Link bestätigen Sie Ihre E-Mail-Adresse und richten Ihr Konto beim Bewerbungsmanager ein:",
+                    "",
+                    link,
+                    "",
+                    `Der Link ist ${minutes} Minuten gültig und kann nur einmal verwendet werden.`,
+                    "Falls Sie diese E-Mail nicht angefordert haben, können Sie sie einfach ignorieren."
+                ]
+            })
         });
 
         // Gleiche Antwort für bekannte und neue Adressen (verrät nicht, wer ein Konto hat)
@@ -690,14 +701,14 @@ export class AccountHandler {
             data.accessRecovery = { requestedAt: new Date(now).toISOString(), readyAt };
         });
 
-        await this.notify(req, account, "Zugang wird wiederhergestellt - Bewerbungsmanager", [
-            "Für dein Konto wurde angefordert, den Zugang zurückzusetzen (Passkey, Code-App und",
-            "Wiederherstellungscodes werden entfernt, deine Daten bleiben erhalten).",
+        await this.notify(req, account, "Ihr Zugang wird wiederhergestellt - Bewerbungsmanager", [
+            "für Ihr Konto wurde angefordert, den Zugang zurückzusetzen (Passkey, Code-App und",
+            "Wiederherstellungscodes werden entfernt, Ihre Daten bleiben erhalten).",
             "",
-            `Ab ${AccountHandler.formatDate(readyAt)} kannst du mit einem neuen Link aus der Anmeldung`,
+            `Ab ${AccountHandler.formatDate(readyAt)} können Sie mit einem neuen Link aus der Anmeldung`,
             "einen neuen Passkey oder eine Code-App einrichten.",
             "",
-            "Warst du das nicht? Melde dich einfach wie gewohnt mit Passkey oder Code-App an -",
+            "Waren Sie das nicht? Melden Sie sich einfach wie gewohnt mit Passkey oder Code-App an -",
             "das bricht die Wiederherstellung sofort ab."
         ]);
         return { readyAt };
@@ -711,9 +722,9 @@ export class AccountHandler {
             data.accessRecovery = null;
         });
         await this.sessions.removeAccount(account.id);
-        await this.notify(req, account, "Zugang zurückgesetzt - Bewerbungsmanager", [
-            "Der zweite Schutz deines Kontos wurde wie angefordert zurückgesetzt und alle angemeldeten Geräte",
-            "wurden abgemeldet. Richte jetzt einen neuen Passkey oder eine Code-App ein."
+        await this.notify(req, account, "Ihr Zugang wurde zurückgesetzt - Bewerbungsmanager", [
+            "der zweite Schutz Ihres Kontos wurde wie angefordert zurückgesetzt, und alle angemeldeten Geräte",
+            "wurden abgemeldet. Bitte richten Sie jetzt einen neuen Passkey oder eine Code-App ein."
         ]);
     }
 
@@ -721,7 +732,8 @@ export class AccountHandler {
     async notify(req, account, subject, lines) {
         const { origin } = AccessControl.appOrigin(req);
         try {
-            await this.mailer.send({ to: account.email, subject, text: ["Hallo,", "", ...lines, "", origin, "", "Bewerbungsmanager"].join("\n") });
+            const { text, html } = MailLayout.compose({ lines, origin });
+            await this.mailer.send({ to: account.email, subject, text, html });
         } catch (error) {
             Logger.logError("AccountHandler.notify", error);
         }
@@ -1003,8 +1015,8 @@ export class AccountHandler {
         });
         if (cancelled) {
             await this.notify(req, account, "Wiederherstellung abgebrochen - Bewerbungsmanager", [
-                "Du hast dich mit deinem zweiten Schutz angemeldet. Die angeforderte Wiederherstellung des Zugangs",
-                "wurde deshalb abgebrochen. Passkey und Code-App bleiben wie bisher."
+                "Sie haben sich mit Ihrem zweiten Schutz angemeldet. Die angeforderte Wiederherstellung des Zugangs",
+                "wurde deshalb abgebrochen. Passkey und Code-App bleiben wie bisher bestehen."
             ]);
         }
         req.account = account;

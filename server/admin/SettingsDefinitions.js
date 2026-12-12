@@ -11,7 +11,9 @@ export const SETTINGS = [
     { key: "SMTP_PORT", group: "mail", label: "Port", type: "select", options: [["465", "465 (verschlüsselt, empfohlen)"], ["587", "587 (STARTTLS)"]], placeholder: "465" },
     { key: "SMTP_USER", group: "mail", label: "Benutzer (Postfach)", type: "email", required: true, placeholder: "bewerbung@example.de" },
     { key: "SMTP_PASS", group: "mail", label: "Kennwort des Postfachs", type: "secret", required: true },
-    { key: "SMTP_FROM", group: "mail", label: "Absender", type: "text", required: true, placeholder: "Bewerbungsmanager <bewerbung@example.de>", help: "Name und Adresse, wie sie beim Empfänger erscheinen." },
+    { key: "SMTP_FROM", group: "mail", label: "Absender", type: "text", required: true, placeholder: "Bewerbungsmanager <bewerbung@example.de>", help: "Name und Adresse, wie sie beim Empfänger erscheinen. Die Adresse muss das Postfach oben sein (gleiche Domain) - sonst landen Mails eher im Spam." },
+    { key: "MAIL_SIGNATURE", group: "mail", label: "Unterschrift der Mails", type: "textarea", placeholder: "Ihr Bewerbungsmanager-Team\nJörg Deymann\nbewerbungsmanager.dd-office.de", help: "Steht unter \"Mit freundlichen Grüßen\". Leer = \"Ihr Bewerbungsmanager-Team\", Name/Firma und Adresse der App. Darunter folgen automatisch Anschrift, Kontakt und Impressum." },
+    { key: "MAIL_REPLY_TO", group: "mail", label: "Antworten an (optional)", type: "email", placeholder: "kontakt@example.de", help: "Wohin Antworten der Kunden gehen. Leer = Kontakt-E-Mail (LEGAL_EMAIL)." },
     { key: "SMTP_CA_FILE", group: "mail", label: "Zertifikat (PEM-Datei, optional)", type: "text", placeholder: "C:\\Zertifikate\\virenscanner.pem", help: "Nur nötig, wenn der Test \"Dem Zertifikat wird nicht vertraut\" meldet (z.B. Virenscanner am eigenen PC). Vollständiger Pfad zu einer PEM-Datei. Auf dem Server leer lassen." },
 
     { key: "LEGAL_NAME", group: "legal", label: "Name / Firma", type: "text", required: true, placeholder: "Vorname Nachname", help: "Steht in Impressum, Datenschutz, Footer und auf jeder Rechnung." },

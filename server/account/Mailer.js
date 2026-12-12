@@ -117,22 +117,40 @@ export class Mailer {
         return /^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, "utf-8").toString("base64")}?=`;
     }
 
-    build({ to, subject, text, attachments = [] }) {
-        const domain = Mailer.address(this.from || "app@localhost").split("@")[1];
+    /**
+     * Baut die Mail (RFC 5322/MIME). Mit html: multipart/alternative (Text + HTML), mit Anhängen zusätzlich
+     * multipart/mixed. Reply-To: replyTo oder MAIL_REPLY_TO bzw. LEGAL_EMAIL (wenn sie vom Absender abweicht).
+     */
+    build({ to, subject, text, html = null, attachments = [], replyTo = null }) {
+        const fromAddress = Mailer.address(this.from || "app@localhost");
+        const domain = fromAddress.split("@")[1];
         const base64 = buffer => buffer.toString("base64").replace(/.{1,76}/g, "$&\r\n");
+        const reply = String(replyTo || process.env.MAIL_REPLY_TO || process.env.LEGAL_EMAIL || "").trim();
         const headers = [
             `From: ${this.encodeFrom(this.from || "app@localhost")}`,
             `To: ${Mailer.address(to)}`,
+            ...(reply && /^[^\s@<>]+@[^\s@<>]+$/.test(reply) && reply.toLowerCase() !== fromAddress.toLowerCase() ? [`Reply-To: ${reply}`] : []),
             `Subject: ${Mailer.encodeHeader(subject)}`,
             `Date: ${new Date().toUTCString()}`,
             `Message-ID: <${crypto.randomUUID()}@${domain}>`,
+            "Content-Language: de",
             "MIME-Version: 1.0"
         ];
         const textPart = ["Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64", "", base64(Buffer.from(text, "utf-8"))];
-        if (!attachments.length) return [...headers, ...textPart].join("\r\n");
+        let bodyPart = textPart;
+        if (html) {
+            const alt = `----=_Alt_${crypto.randomBytes(12).toString("hex")}`;
+            bodyPart = [
+                `Content-Type: multipart/alternative; boundary="${alt}"`, "",
+                `--${alt}`, ...textPart,
+                `--${alt}`, "Content-Type: text/html; charset=utf-8", "Content-Transfer-Encoding: base64", "", base64(Buffer.from(html, "utf-8")),
+                `--${alt}--`, ""
+            ];
+        }
+        if (!attachments.length) return [...headers, ...bodyPart].join("\r\n");
 
         const boundary = `----=_Teil_${crypto.randomBytes(12).toString("hex")}`;
-        const parts = [`--${boundary}`, ...textPart];
+        const parts = [`--${boundary}`, ...bodyPart];
         attachments.forEach(attachment => {
             const name = String(attachment.filename).replace(/["\r\n]/g, "");
             parts.push(
@@ -150,7 +168,9 @@ export class Mailer {
 
     encodeFrom(from) {
         const match = /^(.*)<([^>]+)>\s*$/.exec(from);
-        if (!match || !match[1].trim()) return from;
+        // Ohne Namen: "Bewerbungsmanager <adresse>" - eine nackte Adresse wirkt unpersönlich
+        if (!match) return `Bewerbungsmanager <${String(from).trim()}>`;
+        if (!match[1].trim()) return `Bewerbungsmanager <${match[2].trim()}>`;
         return `${Mailer.encodeHeader(match[1].trim())} <${match[2].trim()}>`;
     }
 

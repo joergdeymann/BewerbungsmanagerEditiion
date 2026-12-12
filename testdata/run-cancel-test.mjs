@@ -232,7 +232,7 @@ const account = await handler.accounts.create("konto@example.de");
 await handler.accounts.update(account.id, data => { data.totp = { secret: "X", lastStep: 0 }; data.paidUntil = "2027-06-01T10:00:00.000Z"; });
 await handler.contractCancelled({ customerId: account.id, accessUntil: "2027-04-01T10:00:00.000Z", deleteData: false, withdrawal: false });
 const afterCancel = structuredClone(await handler.accounts.get(account.id));
-const cancelMail = mails.find(mail => mail.subject.startsWith("Kündigung bestätigt"));
+const cancelMail = mails.find(mail => mail.subject.startsWith("Ihre Kündigung ist bestätigt"));
 const meCancelled = handler.me({ account: afterCancel });
 accountClock = Date.parse("2027-04-25T10:00:00.000Z");     // 24 Tage nach Ende: keine Zahlungserinnerung
 const mailsBeforeDay24 = mails.length;

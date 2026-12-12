@@ -136,6 +136,7 @@ export class SetupGuide {
         if (!actions.length) return "";
         const html = actions.map(action => ({
             "test-mail": `<form class="setup-action" data-action="test-mail"><input type="email" name="to" placeholder="deine@adresse.de" required><button type="submit" class="secondary">Testmail senden</button></form>`,
+            "mail-dns": `<button type="button" class="secondary" data-action="mail-dns">Spam-Schutz prüfen (SPF, DKIM, DMARC)</button>`,
             "check-paypal": `<button type="button" class="secondary" data-action="check" data-target="paypal">Verbindung zu PayPal prüfen</button>`,
             "check-stripe": `<button type="button" class="secondary" data-action="check" data-target="stripe">Verbindung zu Stripe prüfen</button>`,
             "invoice-preview": `<a class="button secondary" href="/api/admin/invoice-preview" target="_blank" rel="noopener">Musterrechnung ansehen</a> <a class="button secondary" href="/api/admin/invoice-preview?format=xml" download>Muster-E-Rechnung (XML)</a>`,
@@ -208,6 +209,12 @@ export class SetupGuide {
             event.preventDefault();
             this.run(async () => ["ok", (await this.request("/test-mail", { to: new FormData(mail).get("to") })).message]);
         };
+
+        const mailDns = this.container.querySelector('[data-action="mail-dns"]');
+        if (mailDns) mailDns.onclick = () => this.run(async () => {
+            const result = await this.request("/mail-dns");
+            return [result.ok ? "ok" : "error", result.message];
+        });
 
         const einvoice = this.container.querySelector('[data-action="einvoice-check"]');
         if (einvoice) einvoice.onclick = () => this.run(async () => {
