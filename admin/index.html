@@ -130,6 +130,46 @@
             if (!response.ok) throw new Error(data.error || `Fehler ${response.status}`);
             return data;
         };
+        // Erklärung des stündlichen Aufräumens (Fristen kommen vom Server, damit sie immer stimmen)
+        const CRON_SOURCE = { intern: "vom Server selbst", aufruf: "Aufruf über die Adresse (Plesk)", admin: "Knopf \"Aufräumen jetzt ausführen\"" };
+        function cronHelp(info) {
+            const rules = info.cronRules;
+            const state = info.cron ?? {};
+            if (!rules) return "";
+            const days = rules.reminderDays;
+            const reminders = days.length ? `${days.slice(0, -1).join(", ")}${days.length > 1 ? " und " : ""}${days[days.length - 1]}` : "-";
+            const result = state.result ? `${state.result.users ?? 0} Benutzer-Ordner, ${state.result.accounts ?? 0} Konten gelöscht` : "-";
+            return `
+                <details class="admin-help" id="cronHelp">
+                    <summary>Was passiert beim stündlichen Aufräumen?</summary>
+                    <p><strong>Letzter Lauf:</strong> ${esc(state.lastRun ? new Date(state.lastRun).toLocaleString("de-DE") : "noch nie")}
+                        ${state.source ? `· ausgelöst ${esc(CRON_SOURCE[state.source] ?? state.source)}` : ""} · Ergebnis: ${esc(result)}${state.error ? ` · <strong>Fehler:</strong> ${esc(state.error)}` : ""}</p>
+                    <h4>Wann läuft es?</h4>
+                    <ul>
+                        <li>Höchstens <strong>einmal je Stunde</strong> - egal, wie oft es angestoßen wird; bei mehreren Server-Prozessen arbeitet nur einer.</li>
+                        <li>${info.hosted
+                            ? "Webhosting: über die <strong>Adresse für Plesk</strong> (Geplante Aufgabe, stündlich). Ohne diese Aufgabe läuft es nur, solange die App gerade gestartet ist."
+                            : `Eigener Server: beim Start und danach alle ${esc(rules.internalHours)} Stunden von selbst; die Adresse für Plesk ist hier nicht nötig.`}</li>
+                        <li>"Aufräumen jetzt ausführen" startet es sofort (auch innerhalb der Stunde).</li>
+                    </ul>
+                    <h4>Was wird gemacht?</h4>
+                    <ol>
+                        <li><strong>Benutzer ohne Konto:</strong> Ihr Ordner mit hochgeladenen Dateien (Bilder, Dokumente) auf dem Server wird gelöscht, wenn er <strong>${esc(rules.userMaxAgeDays)} Tage</strong> nicht benutzt wurde. Die Daten im Browser des Benutzers bleiben.</li>
+                        <li><strong>Angefangene Konten</strong> (E-Mail bestätigt, aber nie Passkey oder Code-App eingerichtet): nach <strong>${esc(rules.unfinishedAccountDays)} Tagen</strong> ohne Nutzung ohne Rückfrage gelöscht.</li>
+                        <li><strong>Laufzeit abgelaufen</strong> (nicht gekündigt): Erinnerungsmails am Tag <strong>${esc(reminders)}</strong> nach dem Ablauf (jede nur einmal; war der Server länger aus, geht nur die letzte fällige raus). Am Tag <strong>${esc(rules.graceDays)}</strong> wird das Konto mit allen Bewerbungen und Dateien gelöscht, der Kunde bekommt die Mail "Konto gelöscht".</li>
+                        <li><strong>Gekündigte Konten:</strong> keine Zahlungserinnerungen, nur ein Hinweis <strong>${esc(rules.finalReminderDaysBefore)} Tage</strong> vor dem Löschen; nach ${esc(rules.graceDays)} Tagen gelöscht (mit Mail). Wurde beim Kündigen das Löschen gewählt, wird zum Ende der Laufzeit gelöscht.</li>
+                        <li>Verlängert der Kunde vorher (neue Laufzeit), entfällt das - Erinnerungen und Löschung beginnen erst nach dem neuen Ablauf.</li>
+                        <li>Fertig eingerichtete Konten ohne erfasste Zahlung (z.B. von dir freigeschaltet ohne Enddatum) werden nicht angefasst.</li>
+                    </ol>
+                    <h4>Was macht es nicht?</h4>
+                    <ul>
+                        <li>Keine Zahlungen und Erstattungen: PayPal und Karte werden sofort beim Kündigen erstattet, Überweisungen machst du selbst (Reiter Zahlungen).</li>
+                        <li>Keine Rechnungen, keine Datensicherung des Servers.</li>
+                        <li>Unbestätigte Überweisungen bleiben offen, bis du sie bestätigst oder ablehnst.</li>
+                    </ul>
+                </details>`;
+        }
+
         async function showSystem() {
             const response = await fetch("/api/admin/system", { cache: "no-store" });
             if (!response.ok) return;
@@ -138,6 +178,7 @@
                 ? "Bewerbungsmanager · Webhosting (Plesk) · Anmeldung mit Admin-Schlüssel"
                 : "Bewerbungsmanager · nur direkt am Server erreichbar (localhost / SSH-Tunnel)";
             const last = info.cron?.lastRun ? new Date(info.cron.lastRun).toLocaleString("de-DE") : "noch nie";
+            const helpOpen = document.getElementById("cronHelp")?.open ?? false;
             document.getElementById("systemInfo").innerHTML = `
                 <table class="admin-table">
                     <tr><th>Betriebsart</th><td>${esc(info.mode)}</td></tr>
@@ -149,7 +190,9 @@
                     <tr><th>Adresse für Plesk<br><small>"Geplante Aufgaben" → "URL abrufen", stündlich</small></th>
                         <td><code id="cronUrl">${esc(info.cronUrl)}</code> <button type="button" class="secondary" id="cronCopy">Kopieren</button></td></tr>
                 </table>
-                <p class="admin-hint">Die Adresse enthält einen geheimen Schlüssel - nicht weitergeben. Sie löst nur das Aufräumen aus (Erinnerungen, Löschfristen), höchstens einmal je Stunde.</p>`;
+                <p class="admin-hint">Die Adresse enthält einen geheimen Schlüssel - nicht weitergeben. Sie löst nur das Aufräumen aus (Erinnerungen, Löschfristen), höchstens einmal je Stunde.</p>
+                ${cronHelp(info)}`;
+            if (helpOpen) document.getElementById("cronHelp").open = true;
             document.getElementById("cronCopy").onclick = () => navigator.clipboard.writeText(info.cronUrl).then(() => toolMessage("Adresse kopiert."));
         }
         fetch("/api/admin/whoami", { cache: "no-store" }).then(response => response.ok ? response.json() : null).then(data => {

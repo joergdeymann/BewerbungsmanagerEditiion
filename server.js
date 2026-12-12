@@ -15,6 +15,7 @@ import { UserSession } from "./server/UserSession.js";
 import { UserStore } from "./server/UserStore.js";
 import { SecurityConstants } from "./server/SecurityConstants.js";
 import { AccountHandler } from "./server/account/AccountHandler.js";
+import { AccountConstants } from "./server/account/AccountConstants.js";
 import { LegalHandler } from "./server/LegalHandler.js";
 import { PaymentModule } from "./payment/server/PaymentModule.js";
 import { SettingsStore } from "./server/admin/SettingsStore.js";
@@ -64,7 +65,17 @@ const adminHandler = new AdminHandler({
     hosted: HOSTED,
     cronUrl: async req => `${AccessControl.appOrigin(req).origin}${CronHandler.PATH}?key=${await cron.key()}`,
     cronState: () => cron.state(),
-    cronRun: () => cron.run("admin", true)
+    cronRun: () => cron.run("admin", true),
+    // Für die Erklärung im Adminbereich: Fristen des Aufräumens (immer aus den echten Einstellungen)
+    cronRules: () => ({
+        intervalHours: 1,
+        internalHours: SecurityConstants.USER_CLEANUP_INTERVAL_MS / (60 * 60 * 1000),
+        userMaxAgeDays: SecurityConstants.USER_MAX_AGE_DAYS,
+        unfinishedAccountDays: AccountConstants.UNFINISHED_ACCOUNT_MAX_IDLE_DAYS,
+        graceDays: AccountConstants.PAYMENT_GRACE_DAYS,
+        reminderDays: AccountHandler.paymentSchedule().map(ms => Math.round(ms / (24 * 60 * 60 * 1000))),
+        finalReminderDaysBefore: AccountConstants.FINAL_REMINDER_DAYS_BEFORE
+    })
 });
 
 function rebuildFromSettings() {

@@ -20,6 +20,7 @@ export class AdminHandler {
         this.cronUrl = options.cronUrl ?? null;
         this.cronState = options.cronState ?? null;
         this.cronRun = options.cronRun ?? null;
+        this.cronRules = options.cronRules ?? null;
     }
 
     /**
@@ -39,7 +40,8 @@ export class AdminHandler {
             socket: req.socket?.remoteAddress ?? "(Unix-Socket)",
             headers: Object.fromEntries(headers.map(name => [name, req.headers[name] ?? null])),
             cronUrl: this.cronUrl ? await this.cronUrl(req) : null,
-            cron: this.cronState ? await this.cronState() : null
+            cron: this.cronState ? await this.cronState() : null,
+            cronRules: this.cronRules ? this.cronRules() : null
         };
     }
 
