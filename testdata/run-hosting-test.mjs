@@ -85,6 +85,16 @@ const cronFirst = await call(`/api/cron?key=${cronUrl.searchParams.get("key")}`)
 const cronSecond = await call(`/api/cron?key=${cronUrl.searchParams.get("key")}`);
 const cronForced = await call("/api/admin/cron-run", { method: "POST", body: {}, cookie });
 
+// Passkey-Routen: Verwalten nur angemeldet, Anmelden ohne eingerichteten Passkey abgelehnt
+const pkListAnon = await call("/api/admin/passkeys");
+const pkRegisterAnon = await call("/api/admin/passkey/register-options", { method: "POST", body: {} });
+const pkLoginOptions = await call("/api/admin/passkey/login-options", { method: "POST", body: {} });
+const pkListAdmin = await call("/api/admin/passkeys", { cookie });
+const pkRegisterOptions = await call("/api/admin/passkey/register-options", { method: "POST", body: {}, cookie });
+const pkBadRegister = await call("/api/admin/passkey/register", { method: "POST", body: { challengeId: pkRegisterOptions.json?.challengeId, credential: { id: "x", response: {} } }, cookie });
+const pkReuse = await call("/api/admin/passkey/register", { method: "POST", body: { challengeId: pkRegisterOptions.json?.challengeId, credential: {} }, cookie });
+const pkWhoami = await call("/api/admin/whoami");
+
 // Zweite Sitzung, dann Schlüssel erneuern: alter Schlüssel ungültig, andere Sitzung beendet
 const second = await call("/api/admin/login", { method: "POST", body: { key }, ip: "203.0.113.7" });
 const secondCookie = (second.setCookie ?? "").split(";")[0];
@@ -149,6 +159,7 @@ const results = [
     ["Anmeldeseite öffentlich", loginPage.status === 200 && loginPage.text.includes("Admin-Schlüssel") && loginJs.status === 200],
     ["Falscher Schlüssel abgelehnt, fremde Seite abgelehnt", wrong.status === 401 && crossSite.status === 403],
     ["Fehlversuche je IP begrenzt (IP aus X-Real-IP), andere IP nicht betroffen", limited.slice(0, 10).every(status => status === 401) && limited[10] === 429 && login.status === 200],
+    ["Admin-Passkeys: Verwalten nur angemeldet, ohne Passkey keine Anmeldung, Challenge nur einmal gültig", pkListAnon.status === 404 && pkRegisterAnon.status === 404 && pkLoginOptions.status === 400 && pkListAdmin.status === 200 && Array.isArray(pkListAdmin.json?.passkeys) && pkRegisterOptions.json?.options?.authenticatorSelection?.userVerification === "required" && pkBadRegister.status === 400 && pkReuse.status === 400 && /abgelaufen/.test(pkReuse.json?.error) && pkWhoami.json?.passkeys === false],
     ["Anmeldung: Sitzungs-Cookie HttpOnly und SameSite=Strict, danach Adminbereich und Routen erreichbar", /HttpOnly/.test(login.setCookie) && /SameSite=Strict/.test(login.setCookie) && adminAfter.status === 200 && settingsAfter.status === 200 && whoamiAfter.json?.admin === true],
     ["Adminbereich: Fristen des Aufräumens für die Erklärung (30 Tage, 60 Tage, Erinnerungen 20/40/58)", system.json?.cronRules?.userMaxAgeDays === 30 && system.json.cronRules.graceDays === 60 && system.json.cronRules.reminderDays.join(",") === "20,40,58" && system.json.cronRules.finalReminderDaysBefore === 2],
     ["Server sieht die IP aus X-Real-IP und die Adresse aus APP_URL", system.json?.clientIp === "203.0.113.5" && system.json?.origin === base],

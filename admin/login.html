@@ -11,11 +11,17 @@
 <body class="admin-login-page">
     <main class="admin-login">
         <h1>Adminbereich</h1>
-        <p>Bitte mit dem Admin-Schlüssel anmelden. Er steht in der Datei <code>data/admin-key.txt</code> im Ordner des
-           Programms (z.B. im Plesk-Dateimanager öffnen).</p>
-        <form id="adminLoginForm">
+        <div id="adminPasskeyBlock" hidden>
+            <button type="button" id="adminPasskeyButton" class="admin-passkey-button">&#128273; Mit Passkey anmelden</button>
+            <p class="admin-login-or">oder mit dem Admin-Schlüssel</p>
+        </div>
+        <p>Der Admin-Schlüssel steht in der Datei <code>data/admin-key.txt</code> im Ordner des Programms (z.B. im
+           Plesk-Dateimanager öffnen). Chrome bzw. dein Passwort-Manager bietet nach der Anmeldung an, ihn zu speichern.</p>
+        <form id="adminLoginForm" method="post" action="/admin/login.html">
+            <!-- Benutzername nur für den Passwort-Manager (Chrome/Google speichert Schlüssel so als "admin") -->
+            <input id="adminUser" name="username" type="text" autocomplete="username" value="admin" readonly hidden>
             <label for="adminKey">Admin-Schlüssel</label>
-            <input id="adminKey" name="key" type="password" autocomplete="current-password" required spellcheck="false">
+            <input id="adminKey" name="password" type="password" autocomplete="current-password" required spellcheck="false">
             <button type="submit">Anmelden</button>
         </form>
         <p id="adminLoginMessage" class="admin-message" role="status" hidden></p>

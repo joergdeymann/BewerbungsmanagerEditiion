@@ -75,11 +75,22 @@
                 <button type="button" class="danger" id="newKeyButton" hidden>Admin-Schlüssel erneuern</button>
             </div>
             <div id="toolMessage"></div>
+
+            <div id="adminPasskeys" class="admin-passkeys" hidden>
+                <h2>Anmeldung mit Passkey</h2>
+                <p class="admin-hint">Statt den Admin-Schlüssel einzutippen: mit Fingerabdruck, Gesicht oder Geräte-PIN anmelden. Der Passkey wird auf dem Gerät bzw. im Google-Passwortmanager gespeichert und funktioniert nur auf dieser Adresse. Der Admin-Schlüssel bleibt als Notzugang. "Admin-Schlüssel erneuern" löscht auch alle Passkeys.</p>
+                <div id="adminPasskeyList"></div>
+                <div class="admin-passkeys-add">
+                    <input id="adminPasskeyName" maxlength="40" placeholder="Name, z.B. PC Büro oder Handy">
+                    <button type="button" class="primary" id="adminPasskeyAdd">Passkey einrichten</button>
+                </div>
+            </div>
         </section>
     </main>
 
     <script type="module">
         import { seed, clear, backup, listAccounts, setPaidUntil } from "/admin/admin.js";
+        import { PasskeyClient } from "/js/api/PasskeyClient.js";
         import { PaymentAdmin } from "/payment/client/PaymentAdmin.js";
         import { SetupGuide } from "/admin/SetupGuide.js";
         import { QrCode } from "/js/utils/QrCode.js";
@@ -124,8 +135,8 @@
         // Betriebsart, Anmeldung mit Schlüssel, Aufruf für Plesk ("Geplante Aufgaben")
         const esc = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
         const toolMessage = (text, type = "ok") => { document.getElementById("toolMessage").innerHTML = `<p class="admin-message admin-message--${type}">${esc(text)}</p>`; };
-        const post = async path => {
-            const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        const post = async (path, body = {}) => {
+            const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.error || `Fehler ${response.status}`);
             return data;
@@ -204,7 +215,54 @@
             if (!data?.webLogin) return;
             document.getElementById("logoutButton").hidden = false;
             document.getElementById("newKeyButton").hidden = false;
+            document.getElementById("adminPasskeys").hidden = false;
+            showPasskeys();
         }).catch(() => {});
+
+        // Passkeys für den Adminbereich
+        async function showPasskeys() {
+            const target = document.getElementById("adminPasskeyList");
+            try {
+                const { passkeys } = await (await fetch("/api/admin/passkeys", { cache: "no-store" })).json();
+                const date = value => value ? new Date(value).toLocaleString("de-DE") : "-";
+                target.innerHTML = passkeys.length
+                    ? `<table class="admin-table"><thead><tr><th>Name</th><th>Eingerichtet</th><th>Zuletzt benutzt</th><th></th></tr></thead><tbody>
+                        ${passkeys.map(item => `<tr><td>${esc(item.name)}</td><td>${esc(date(item.createdAt))}</td><td>${esc(date(item.lastUsedAt))}</td>
+                            <td><button type="button" class="danger" data-passkey-delete="${esc(item.id)}">Löschen</button></td></tr>`).join("")}
+                       </tbody></table>`
+                    : "<p>Noch kein Passkey eingerichtet.</p>";
+                target.querySelectorAll("[data-passkey-delete]").forEach(button => {
+                    button.onclick = async () => {
+                        if (!confirm("Diesen Passkey löschen? Mit ihm ist dann keine Anmeldung mehr möglich.")) return;
+                        try {
+                            await post("/api/admin/passkey/delete", { id: button.dataset.passkeyDelete });
+                            toolMessage("Passkey gelöscht.");
+                            showPasskeys();
+                        } catch (error) { toolMessage(error.message, "error"); }
+                    };
+                });
+            } catch (error) {
+                target.innerHTML = `<p>${esc(error.message)}</p>`;
+            }
+        }
+        document.getElementById("adminPasskeyAdd").onclick = async () => {
+            if (!PasskeyClient.isSupported()) return toolMessage("Dieser Browser unterstützt keine Passkeys.", "error");
+            const button = document.getElementById("adminPasskeyAdd");
+            button.disabled = true;
+            try {
+                const { challengeId, options } = await post("/api/admin/passkey/register-options");
+                const credential = await PasskeyClient.create(options);
+                const name = document.getElementById("adminPasskeyName").value.trim();
+                const result = await post("/api/admin/passkey/register", { challengeId, credential, name });
+                document.getElementById("adminPasskeyName").value = "";
+                toolMessage(`Passkey "${result.name}" eingerichtet - ab jetzt auf der Anmeldeseite "Mit Passkey anmelden".`);
+                showPasskeys();
+            } catch (error) {
+                toolMessage(error.message, "error");
+            } finally {
+                button.disabled = false;
+            }
+        };
         document.getElementById("logoutButton").onclick = async () => { await post("/api/admin/logout").catch(() => {}); location.replace("/admin/login.html"); };
         document.getElementById("cronButton").onclick = async () => {
             try {
@@ -214,10 +272,11 @@
             } catch (error) { toolMessage(error.message, "error"); }
         };
         document.getElementById("newKeyButton").onclick = async () => {
-            if (!confirm("Neuen Admin-Schlüssel erzeugen? Der alte gilt dann nicht mehr, andere Admin-Sitzungen werden beendet.")) return;
+            if (!confirm("Neuen Admin-Schlüssel erzeugen? Der alte gilt dann nicht mehr, andere Admin-Sitzungen werden beendet und alle Admin-Passkeys gelöscht. Den neuen Schlüssel danach im Passwort-Manager aktualisieren.")) return;
             try {
                 const result = await post("/api/admin/new-key");
                 toolMessage(`Neuer Admin-Schlüssel (steht auch in data/admin-key.txt): ${result.key}`, "info");
+                showPasskeys();
             } catch (error) { toolMessage(error.message, "error"); }
         };
         showSystem().catch(() => {});

@@ -142,7 +142,7 @@ AI/
 
 - `plesk-start.cjs`: Startdatei für Passenger (lädt server.js nach, setzt HOSTING_MODE=plesk).
 - `public/`: leerer Dokumentstamm für Plesk; alles andere liefert server.js mit Zugriffsprüfung.
-- `server/admin/AdminAuth.js`: Admin-Anmeldung mit Schlüssel (data/admin-key.txt), Sitzungen data/admin-sessions.json,
+- `server/admin/AdminAuth.js`: Admin-Anmeldung mit Schlüssel (data/admin-key.txt) oder Passkey (data/admin-passkeys.json), Sitzungen data/admin-sessions.json,
   Routen /api/admin/login|logout|whoami|new-key; Seite `admin/login.html` + `admin/login.js` (öffentlich).
 - `server/CronHandler.js`: regelmäßige Aufgaben einmal für alle Prozesse (data/cron.json), Aufruf /api/cron?key=… (data/cron-key.txt).
 - `server/account/LoginState.js`: Anmeldezustände (angefangene Anmeldungen, Challenges) in data/login-state.json statt im Speicher.
