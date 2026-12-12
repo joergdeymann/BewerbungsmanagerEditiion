@@ -36,7 +36,7 @@ export class InvoiceService {
     /**
      * Nächste Rechnungsnummer (je Jahr fortlaufend, in <invoiceDir>/counter.json).
      */
-    async nextNumber(year) {
+    async nextNumber(year, prefix = "RE") {
         const file = path.join(this.dir, "counter.json");
         let counters = {};
         try {
@@ -44,12 +44,13 @@ export class InvoiceService {
         } catch (error) {
             if (error.code !== "ENOENT") throw error;
         }
-        counters[year] = (counters[year] ?? 0) + 1;
+        const key = prefix === "RE" ? String(year) : `${prefix}-${year}`;
+        counters[key] = (counters[key] ?? 0) + 1;
         await fs.mkdir(this.dir, { recursive: true });
         const temp = `${file}.${process.pid}.tmp`;
         await fs.writeFile(temp, JSON.stringify(counters), { mode: 0o600 });
         await fs.rename(temp, file);
-        return `RE-${year}-${String(counters[year]).padStart(5, "0")}`;
+        return `${prefix}-${year}-${String(counters[key]).padStart(5, "0")}`;
     }
 
     static money(cents) {
@@ -94,6 +95,56 @@ export class InvoiceService {
         await fs.writeFile(file, buffer, { mode: 0o600 });
         await fs.writeFile(path.join(this.dir, xmlPath), einvoice.xml, { mode: 0o600 });
         return { number, file, relativePath, xmlPath, pdf: buffer, xml: Buffer.from(einvoice.xml, "utf-8"), xrechnung: einvoice.xrechnung, missing: einvoice.missing, net, tax, rate };
+    }
+
+    /**
+     * Rechnungskorrektur zu einer Erstattung (Kündigung oder Widerruf): eigene fortlaufende Nummer RK-<Jahr>-00001,
+     * Bezug auf die ursprüngliche Rechnung, PDF und E-Rechnung (UBL CreditNote). Ablage wie Rechnungen.
+     * @param {object} payment Zahlung mit invoice { number } (Originalrechnung).
+     * @param {{amountCents: number, months: number, type: string, at: string, iban?: string, holder?: string}} refund
+     * @param {{productName: string, originalDate?: string}} details
+     */
+    createCorrection(payment, refund, details) {
+        return FileLock.with(path.join(this.dir, "counter.json"), async () => {
+            const issued = new Date(this.now());
+            const year = issued.getFullYear();
+            const number = await this.nextNumber(year, "RK");
+            const doc = {
+                originalNumber: payment.invoice?.number ?? "-",
+                originalDate: details.originalDate ?? payment.paidAt,
+                amountCents: refund.amountCents,
+                months: refund.months,
+                reason: refund.type === "withdrawal"
+                    ? "Widerruf - Erstattung des vollen Betrags"
+                    : `Kündigung - Erstattung für ${refund.months === 1 ? "1 nicht genutzten Monat" : `${refund.months} nicht genutzte Monate`} (je halber Monatspreis)`,
+                refundedAt: refund.at
+            };
+            const { buffer, net, tax, rate } = this.render(payment, details, number, issued, doc);
+            const sums = InvoiceService.split(refund.amountCents, rate);
+            const xml = EInvoiceXml.build({
+                number,
+                issued,
+                currency: payment.currency,
+                seller: this.seller() ?? {},
+                buyer: { ...(payment.billing ?? {}), name: payment.billing?.name || payment.customerName, email: payment.customerEmail },
+                buyerReference: payment.reference,
+                line: { name: `${details.productName} - Erstattung`, description: doc.reason },
+                sums,
+                rate,
+                paymentMeans: payment.method,
+                iban: refund.iban,
+                bankHolder: refund.holder,
+                paymentId: payment.reference,
+                paidAt: refund.at,
+                credit: { originalNumber: doc.originalNumber, originalDate: doc.originalDate, reason: doc.reason }
+            });
+            const relativePath = `${year}/${number}.pdf`;
+            const xmlPath = `${year}/${number}.xml`;
+            await fs.mkdir(path.join(this.dir, String(year)), { recursive: true });
+            await fs.writeFile(path.join(this.dir, relativePath), buffer, { mode: 0o600 });
+            await fs.writeFile(path.join(this.dir, xmlPath), xml.xml, { mode: 0o600 });
+            return { number, relativePath, xmlPath, pdf: buffer, xml: Buffer.from(xml.xml, "utf-8"), net, tax, rate };
+        });
     }
 
     /**
@@ -156,12 +207,18 @@ export class InvoiceService {
         return this.render(payment, details, "RE-MUSTER", now).buffer;
     }
 
-    render(payment, details, number, issued) {
+    /**
+     * @param {object} [doc] Rechnungskorrektur: { originalNumber, originalDate, amountCents, months, reason, refundedAt }.
+     */
+    render(payment, details, number, issued, doc = null) {
         const seller = this.seller() ?? {};
         const rate = Number(this.vatRate()) || 0;
-        const sums = InvoiceService.split(payment.amountCents, rate);
-        const months = payment.months;
-        const unit = Math.round(payment.amountCents / months);
+        const amountCents = doc ? doc.amountCents : payment.amountCents;
+        const sums = InvoiceService.split(amountCents, rate);
+        const months = doc ? doc.months : payment.months;
+        const unit = doc ? amountCents : Math.round(payment.amountCents / months);
+        const sign = doc ? "-" : "";
+        const money = cents => `${sign}${InvoiceService.money(cents)}`;
         const method = { paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[payment.method] ?? payment.method;
 
         const pdf = new InvoicePdf();
@@ -173,7 +230,7 @@ export class InvoiceService {
         pdf.text(left, 78, [seller.street, seller.city].filter(Boolean).join(", ") || "[Anschrift fehlt]", { size: 9, gray: true });
         pdf.text(left, 91, [seller.email, seller.vatId ? `USt-IdNr. ${seller.vatId}` : seller.taxId ? `Steuernummer ${seller.taxId}` : ""].filter(Boolean).join(" · "), { size: 9, gray: true });
 
-        pdf.text(left, 150, "Rechnung", { size: 20, bold: true });
+        pdf.text(left, 150, doc ? "Rechnungskorrektur" : "Rechnung", { size: 20, bold: true });
         pdf.text(left, 178, "Rechnung an:", { size: 9, gray: true });
         const billing = payment.billing ?? null;
         const recipient = billing
@@ -183,7 +240,13 @@ export class InvoiceService {
             : [payment.customerName || payment.customerEmail || "", payment.customerEmail !== payment.customerName ? payment.customerEmail : ""];
         recipient.filter(Boolean).slice(0, 7).forEach((line, index) => pdf.text(left, 192 + index * 13, line, { size: index === 0 ? 11 : 10 }));
 
-        const info = [
+        const info = doc ? [
+            ["Nummer", number],
+            ["Datum", InvoiceService.date(issued)],
+            ["Zur Rechnung", `${doc.originalNumber} vom ${InvoiceService.date(doc.originalDate ?? issued)}`],
+            ["Zahlungskennung", payment.reference],
+            ["E-Rechnung", "zusätzlich als XML (EN 16931)"]
+        ] : [
             ["Rechnungsnummer", number],
             ["Rechnungsdatum", InvoiceService.date(issued)],
             ["Leistungszeitraum", details.periodStart && details.periodEnd ? `${InvoiceService.date(details.periodStart)} - ${InvoiceService.date(details.periodEnd)}` : `${months} Monat(e)`],
@@ -205,30 +268,35 @@ export class InvoiceService {
         pdf.text(right - 6, top, "Gesamt", { size: 9, bold: true, align: "right" });
 
         pdf.text(left + 6, top + 24, "1", { size: 10 });
-        pdf.text(left + 40, top + 24, `${details.productName} - Nutzung mit Konto`, { size: 10 });
-        pdf.text(left + 40, top + 38, `Laufzeit ${months === 1 ? "1 Monat" : `${months} Monate`}`, { size: 9, gray: true });
-        pdf.text(380, top + 24, `${months} Monat${months === 1 ? "" : "e"}`, { size: 10, align: "right" });
-        pdf.text(460, top + 24, InvoiceService.money(unit), { size: 10, align: "right" });
-        pdf.text(right - 6, top + 24, InvoiceService.money(payment.amountCents), { size: 10, align: "right" });
+        pdf.text(left + 40, top + 24, doc ? `${details.productName} - Erstattung` : `${details.productName} - Nutzung mit Konto`, { size: 10 });
+        pdf.text(left + 40, top + 38, doc ? doc.reason : `Laufzeit ${months === 1 ? "1 Monat" : `${months} Monate`}`, { size: 9, gray: true });
+        pdf.text(380, top + 24, doc ? "1" : `${months} Monat${months === 1 ? "" : "e"}`, { size: 10, align: "right" });
+        pdf.text(460, top + 24, money(unit), { size: 10, align: "right" });
+        pdf.text(right - 6, top + 24, money(amountCents), { size: 10, align: "right" });
         pdf.line(left, top + 52, right, top + 52);
 
         // Summen
         let y = top + 72;
         if (rate) {
             pdf.text(460, y, "Nettobetrag", { size: 10, align: "right" });
-            pdf.text(right - 6, y, InvoiceService.money(sums.net), { size: 10, align: "right" });
+            pdf.text(right - 6, y, money(sums.net), { size: 10, align: "right" });
             y += 16;
             pdf.text(460, y, `Umsatzsteuer ${rate} %`, { size: 10, align: "right" });
-            pdf.text(right - 6, y, InvoiceService.money(sums.tax), { size: 10, align: "right" });
+            pdf.text(right - 6, y, money(sums.tax), { size: 10, align: "right" });
             y += 8;
             pdf.line(330, y, right, y);
             y += 16;
         }
-        pdf.text(460, y, "Rechnungsbetrag", { size: 11, bold: true, align: "right" });
-        pdf.text(right - 6, y, InvoiceService.money(sums.gross), { size: 11, bold: true, align: "right" });
+        pdf.text(460, y, doc ? "Erstattungsbetrag" : "Rechnungsbetrag", { size: 11, bold: true, align: "right" });
+        pdf.text(right - 6, y, money(sums.gross), { size: 11, bold: true, align: "right" });
 
         y += 40;
-        const notes = [
+        const notes = doc ? [
+            `Erstattet am ${InvoiceService.date(doc.refundedAt ?? issued)} über ${method}${payment.method === "bank" ? " (Überweisung auf das angegebene Konto)" : ""}.`,
+            rate ? `Die Umsatzsteuer verringert sich um ${InvoiceService.money(sums.tax)} (${rate} %).`
+                : "Kein Ausweis der Umsatzsteuer gemäß § 19 UStG (Kleinunternehmerregelung).",
+            `Diese Rechnungskorrektur ändert die Rechnung ${doc.originalNumber}.`
+        ] : [
             `Bezahlt am ${InvoiceService.date(payment.paidAt ?? issued)} per ${method}. Vielen Dank!`,
             rate ? `Im Rechnungsbetrag sind ${InvoiceService.money(sums.tax)} Umsatzsteuer (${rate} %) enthalten.`
                 : "Kein Ausweis der Umsatzsteuer gemäß § 19 UStG (Kleinunternehmerregelung).",
@@ -239,7 +307,7 @@ export class InvoiceService {
         pdf.line(left, 790, right, 790);
         pdf.text(left, 805, [seller.name, seller.street, seller.city, seller.email].filter(Boolean).join(" · "), { size: 8, gray: true });
 
-        const buffer = pdf.toBuffer({ title: `Rechnung ${number}`, author: seller.name ?? "" });
+        const buffer = pdf.toBuffer({ title: `${doc ? "Rechnungskorrektur" : "Rechnung"} ${number}`, author: seller.name ?? "" });
         return { buffer, net: sums.net, tax: sums.tax, rate };
     }
 
@@ -248,7 +316,7 @@ export class InvoiceService {
      * @returns {Promise<Buffer|null>}
      */
     async read(relativePath) {
-        if (!/^\d{4}\/RE-\d{4}-\d{5}\.(pdf|xml)$/.test(String(relativePath))) return null;
+        if (!/^\d{4}\/(RE|RK)-\d{4}-\d{5}\.(pdf|xml)$/.test(String(relativePath))) return null;
         return fs.readFile(path.join(this.dir, relativePath)).catch(() => null);
     }
 }

@@ -1,6 +1,7 @@
 import { AccountTemplate } from "../../templates/account/AccountTemplate.js";
 import { AccountEvent } from "../../events/account/AccountEvent.js";
 import { PasskeyClient } from "../../api/PasskeyClient.js";
+import { CancelWidget } from "../../../payment/client/CancelWidget.js";
 import { PaymentWidget } from "../../../payment/client/PaymentWidget.js";
 import { QrCode } from "../../utils/QrCode.js";
 
@@ -103,5 +104,16 @@ export class AccountView {
         this.paymentWidget.container = element;
         if (this.paymentWidget.config) this.paymentWidget.draw();
         else this.paymentWidget.render();
+
+        // Kündigen mit Erstattung (nur sichtbar, wenn eine bezahlte Zeit läuft)
+        const cancelElement = this.root.querySelector("#cancelBlock");
+        if (cancelElement) {
+            new CancelWidget(cancelElement, {
+                onDone: () => setTimeout(() => {
+                    this.paymentWidget = null;
+                    this.showLoggedIn({ message: "Gekündigt - die Bestätigung kommt per E-Mail.", messageType: "ok" });
+                }, 1500)
+            }).render();
+        }
     }
 }

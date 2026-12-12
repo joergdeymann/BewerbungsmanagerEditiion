@@ -180,3 +180,12 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - `data/login-state.json`: { "p:<id>": angefangene Anmeldung {accountId, stage, attempts, expires, registerChallenge?, totpSecret?},
   "c:<id>": Passkey-Challenge {challenge, pending, expires}, "s:<hash>": Einrichtung bei bestehender Sitzung }.
 - `<Datei>.lock/`: kurzzeitige Sperrordner (FileLock), verwaist nach 15 s.
+
+## Kündigung und Erstattung (Stand 2026-12-12)
+
+- `data/payments.json`, je Zahlung zusätzlich: `period` ({start, end} der freigeschalteten Zeit), `refund`
+  ({id, type: "withdrawal"|"cancel", months, amountCents, status: "none"|"processing"|"open"|"failed"|"done", at,
+  doneAt?, iban?, holder?, providerRefundId?, error?, manual?, correction?: {number, path, xmlPath}}).
+- Konto (`data/accounts/...`): `cancelled` ({at, accessUntil, deleteData, withdrawal}) - gilt, solange
+  `cancelled.accessUntil === paidUntil`; eine neue Laufzeit setzt es auf null.
+- `invoices/<Jahr>/RK-<Jahr>-00001.pdf|.xml`: Rechnungskorrekturen; Zähler in counter.json unter "RK-<Jahr>".

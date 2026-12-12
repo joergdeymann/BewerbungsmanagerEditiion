@@ -85,7 +85,8 @@ function buildPaymentModule() {
         clientIp: req => AccessControl.clientIp(req),
         baseUrl: req => AccessControl.appOrigin(req).origin,
         onPaid: info => accountHandler.extendPaid(info),
-        onEvent: (type, payment, details) => accountHandler.paymentEvent(type, payment, details)
+        onEvent: (type, payment, details) => accountHandler.paymentEvent(type, payment, details),
+        onCancel: info => accountHandler.contractCancelled(info)
     });
 }
 const browserSession = new BrowserSession(__dirname, { log: message => console.log(`[Browser] ${message}`) });

@@ -21,6 +21,7 @@
     "test:payment": "node testdata/run-payment-test.mjs",
     "test:admin": "node testdata/run-admin-test.mjs",
     "test:hosting": "node testdata/run-hosting-test.mjs",
+    "test:cancel": "node testdata/run-cancel-test.mjs",
     "browser:check": "node server/BrowserCheck.js"
   },
   "devDependencies": {

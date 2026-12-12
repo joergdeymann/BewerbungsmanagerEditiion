@@ -128,6 +128,29 @@ export class PayPalProvider {
      * Webhook prüfen (über die PayPal-API) und auswerten.
      * @returns {Promise<{type: "approved"|"completed"|null, paymentId?: string, orderId?: string, amount?: object}>}
      */
+    /**
+     * Betrag zurückzahlen (Erstattung auf das PayPal-Konto bzw. die Karte des Käufers).
+     * @param {string} captureId Abbuchung.
+     * @param {number} amountCents Betrag in Cent.
+     * @param {string} currency z.B. EUR.
+     * @param {string} requestId Eindeutig je Erstattung (doppelte Anfragen werden von PayPal erkannt).
+     * @returns {Promise<{refundId: string, status: string}>} status: COMPLETED oder PENDING.
+     */
+    async refund(captureId, amountCents, currency, requestId, note = "") {
+        const result = await this.api(`/v2/payments/captures/${encodeURIComponent(captureId)}/refund`, {
+            method: "POST",
+            requestId,
+            body: {
+                amount: { value: (amountCents / 100).toFixed(2), currency_code: currency },
+                ...(note ? { note_to_payer: note.slice(0, 255) } : {})
+            }
+        });
+        if (!result.ok || !result.data?.id) {
+            throw new PaymentError(502, `PayPal hat die Erstattung abgelehnt (${result.data?.name ?? result.status}).`);
+        }
+        return { refundId: result.data.id, status: result.data.status };
+    }
+
     async parseWebhook(headers, rawBody) {
         if (!this.webhookId) throw new PaymentError(400, "PayPal-Webhook nicht eingerichtet (PAYPAL_WEBHOOK_ID).");
         let event;

@@ -6,6 +6,9 @@
  * von § 14 UStG). check() nennt, was für XRechnung fehlt.
  *
  * Die Rechnung ist bereits bezahlt (Vorkasse): Gezahlter Betrag = Rechnungsbetrag, offener Betrag 0.
+ *
+ * Rechnungskorrektur (Erstattung): invoice.credit = { originalNumber, originalDate } erzeugt ein UBL-"CreditNote"
+ * (Art 381) mit Bezug auf die ursprüngliche Rechnung; Beträge positiv, bereits erstattet (offen 0).
  */
 export class EInvoiceXml {
     static XRECHNUNG = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
@@ -107,6 +110,10 @@ export class EInvoiceXml {
             <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
         </cac:${tag}>`;
         const sums = invoice.sums;
+        const credit = invoice.credit ?? null;
+        const root = credit ? "CreditNote" : "Invoice";
+        const lineTag = credit ? "CreditNoteLine" : "InvoiceLine";
+        const quantityTag = credit ? "CreditedQuantity" : "InvoicedQuantity";
         const country = (value) => String(value || "DE").trim().toUpperCase().slice(0, 2);
         const buyerName = buyer.company || buyer.name || buyer.email || "Kunde";
         const paidDay = EInvoiceXml.day(invoice.paidAt ?? invoice.issued);
@@ -140,22 +147,30 @@ export class EInvoiceXml {
         ].join("");
 
         const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+<${root} xmlns="urn:oasis:names:specification:ubl:schema:xsd:${root}-2"
          xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
          xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
     <cbc:CustomizationID>${isXRechnung ? EInvoiceXml.XRECHNUNG : EInvoiceXml.EN16931}</cbc:CustomizationID>
     <cbc:ProfileID>${EInvoiceXml.PROFILE}</cbc:ProfileID>
     <cbc:ID>${esc(invoice.number)}</cbc:ID>
     <cbc:IssueDate>${EInvoiceXml.day(invoice.issued)}</cbc:IssueDate>
-    <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
-    <cbc:Note>Bereits bezahlt am ${esc(paidDay.split("-").reverse().join("."))} (Zahlungskennung ${esc(invoice.paymentId)}).</cbc:Note>${rate > 0 ? "" : `
+    ${credit ? "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>" : "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>"}
+    <cbc:Note>${credit
+        ? `Rechnungskorrektur zu Rechnung ${esc(credit.originalNumber)}: ${esc(credit.reason ?? "Erstattung")}. Erstattet am ${esc(paidDay.split("-").reverse().join("."))} (Zahlungskennung ${esc(invoice.paymentId)}).`
+        : `Bereits bezahlt am ${esc(paidDay.split("-").reverse().join("."))} (Zahlungskennung ${esc(invoice.paymentId)}).`}</cbc:Note>${rate > 0 ? "" : `
     <cbc:Note>${esc(EInvoiceXml.EXEMPTION_REASON)}.</cbc:Note>`}
     <cbc:DocumentCurrencyCode>${esc(currency)}</cbc:DocumentCurrencyCode>
     <cbc:BuyerReference>${esc(invoice.buyerReference || invoice.paymentId)}</cbc:BuyerReference>${invoice.periodStart && invoice.periodEnd ? `
     <cac:InvoicePeriod>
         <cbc:StartDate>${EInvoiceXml.day(invoice.periodStart)}</cbc:StartDate>
         <cbc:EndDate>${EInvoiceXml.day(invoice.periodEnd)}</cbc:EndDate>
-    </cac:InvoicePeriod>` : ""}
+    </cac:InvoicePeriod>` : ""}${credit ? `
+    <cac:BillingReference>
+        <cac:InvoiceDocumentReference>
+            <cbc:ID>${esc(credit.originalNumber)}</cbc:ID>${credit.originalDate ? `
+            <cbc:IssueDate>${EInvoiceXml.day(credit.originalDate)}</cbc:IssueDate>` : ""}
+        </cac:InvoiceDocumentReference>
+    </cac:BillingReference>` : ""}
     <cac:AccountingSupplierParty>
         <cac:Party>${seller.email ? `
             <cbc:EndpointID schemeID="EM">${esc(seller.email)}</cbc:EndpointID>` : ""}
@@ -193,7 +208,7 @@ export class EInvoiceXml {
         </cac:Party>
     </cac:AccountingCustomerParty>${means}
     <cac:PaymentTerms>
-        <cbc:Note>Vorkasse - der Betrag wurde am ${esc(paidDay.split("-").reverse().join("."))} bezahlt.</cbc:Note>
+        <cbc:Note>${credit ? `Der Betrag wurde am ${esc(paidDay.split("-").reverse().join("."))} erstattet.` : `Vorkasse - der Betrag wurde am ${esc(paidDay.split("-").reverse().join("."))} bezahlt.`}</cbc:Note>
     </cac:PaymentTerms>
     <cac:TaxTotal>
         <cbc:TaxAmount ${cur}>${money(sums.tax)}</cbc:TaxAmount>
@@ -209,9 +224,9 @@ export class EInvoiceXml {
         <cbc:PrepaidAmount ${cur}>${money(sums.gross)}</cbc:PrepaidAmount>
         <cbc:PayableAmount ${cur}>${money(0)}</cbc:PayableAmount>
     </cac:LegalMonetaryTotal>
-    <cac:InvoiceLine>
+    <cac:${lineTag}>
         <cbc:ID>1</cbc:ID>
-        <cbc:InvoicedQuantity unitCode="C62">1</cbc:InvoicedQuantity>
+        <cbc:${quantityTag} unitCode="C62">1</cbc:${quantityTag}>
         <cbc:LineExtensionAmount ${cur}>${money(sums.net)}</cbc:LineExtensionAmount>${invoice.periodStart && invoice.periodEnd ? `
         <cac:InvoicePeriod>
             <cbc:StartDate>${EInvoiceXml.day(invoice.periodStart)}</cbc:StartDate>
@@ -224,8 +239,8 @@ export class EInvoiceXml {
         <cac:Price>
             <cbc:PriceAmount ${cur}>${money(sums.net)}</cbc:PriceAmount>
         </cac:Price>
-    </cac:InvoiceLine>
-</Invoice>
+    </cac:${lineTag}>
+</${root}>
 `;
         return { xml, xrechnung: isXRechnung, missing: [...errors, ...xrechnung] };
     }

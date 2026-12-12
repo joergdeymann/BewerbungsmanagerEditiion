@@ -187,8 +187,13 @@ export class AccountTemplate {
                 <label>Angemeldet als</label>
                 <p>${esc(me.email)}</p>
             </div>
-            ${this.payment(me)}
+            <div class="field account-contract">
+                <label>Vertrag</label>
+                ${this.payment(me)}
+                <p class="muted"><a href="#/agb">AGB</a> · <a href="#/widerruf">Widerrufsbelehrung</a></p>
+            </div>
             <div class="field"><div id="paymentBlock"></div></div>
+            <div class="field"><div id="cancelBlock"></div></div>
             <div class="field">
                 <label>Abgleich mit dem Server</label>
                 <p>${sync.error ? `Fehler: ${esc(sync.error)}` : sync.lastSync ? `Zuletzt: ${esc(sync.lastSync)}` : "Noch nicht abgeglichen"}</p>
@@ -228,7 +233,8 @@ export class AccountTemplate {
             </div>
             <div class="field">
                 <label>Konto löschen</label>
-                <p class="muted">Löscht das Konto mit allen Bewerbungen und Dateien auf dem Server und in diesem Browser. Lade vorher bei Bedarf unter "Daten" eine Sicherung herunter.</p>
+                <p class="muted">Löscht das Konto mit allen Bewerbungen und Dateien auf dem Server und in diesem Browser - sofort. Lade vorher bei Bedarf unter "Daten" eine Sicherung herunter.</p>
+                ${me.paidUntil && Date.parse(me.paidUntil) > Date.now() && !me.cancelled ? `<p class="data-status--error account-notice">Du hast noch bezahlte Zeit. Beim Löschen verfällt sie ohne Erstattung - kündige vorher oben unter "Vertrag kündigen", dann bekommst du eine Erstattung.</p>` : ""}
                 <form id="accountDeleteForm" class="url-input-row">
                     <input id="accountDeleteEmail" type="email" autocomplete="off" placeholder="E-Mail zur Bestätigung" required>
                     <button type="submit" class="danger">Konto endgültig löschen</button>
@@ -248,9 +254,17 @@ export class AccountTemplate {
      * @returns {string} HTML.
      */
     payment(me) {
+        if (me.cancelled && me.paidUntil && Date.parse(me.paidUntil) > Date.now()) {
+            return `<p>Gekündigt am ${esc(this.date(me.cancelled.at))} - du kannst dein Konto noch bis <strong>${esc(this.date(me.paidUntil))}</strong> nutzen.
+                Danach heben wir die Daten 60 Tage auf; mit einer neuen Laufzeit ist das Konto wieder aktiv.</p>`;
+        }
+        if (me.cancelled && me.deleteAt) {
+            return `<p class="data-status--error account-notice">Gekündigt. Die Nutzung ist seit dem ${esc(this.date(me.paidUntil))} beendet.
+                Das Konto wird am <strong>${esc(this.date(me.deleteAt))}</strong> mit allen Daten gelöscht - mit einer neuen Laufzeit (unten) ist es wieder aktiv.</p>`;
+        }
         if (me.deleteAt) {
             return `
-                <div class="field">
+                <div>
                     <p class="data-status--error account-notice">
                         Die Zahlung für dein Konto ist seit dem ${esc(this.date(me.paidUntil))} abgelaufen.
                         Ohne Zahlung wird das Konto am <strong>${esc(this.date(me.deleteAt))}</strong> mit allen Daten gelöscht.
@@ -259,9 +273,9 @@ export class AccountTemplate {
                 </div>`;
         }
         if (me.paidUntil) {
-            return `<div class="field"><label>Bezahlt bis</label><p>${esc(this.date(me.paidUntil))}</p></div>`;
+            return `<p>Bezahlt bis <strong>${esc(this.date(me.paidUntil))}</strong>. Verlängern kannst du unten, kündigen darunter.</p>`;
         }
-        return "";
+        return `<p class="muted">Kostenlos ohne Laufzeit - Daten werden nur abgeglichen, solange eine Laufzeit bezahlt ist.</p>`;
     }
 
     date(value) {

@@ -75,6 +75,19 @@ export class StripeProvider {
         return { sessionId };
     }
 
+    /**
+     * Betrag zurückzahlen (auf die Karte). Die Zahlung wird über die Checkout-Sitzung gefunden.
+     * @returns {Promise<{refundId: string, status: string}>} status: succeeded oder pending.
+     */
+    async refund(sessionId, amountCents, requestId) {
+        const session = await this.api(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`);
+        const intent = typeof session.data?.payment_intent === "string" ? session.data.payment_intent : session.data?.payment_intent?.id;
+        if (!session.ok || !intent) throw new PaymentError(502, "Stripe-Zahlung für die Erstattung nicht gefunden.");
+        const result = await this.api("/v1/refunds", { method: "POST", body: { payment_intent: intent, amount: amountCents, reason: "requested_by_customer" }, idempotencyKey: requestId });
+        if (!result.ok || !result.data?.id) throw new PaymentError(502, `Stripe hat die Erstattung abgelehnt (${result.data?.error?.code ?? result.status}).`);
+        return { refundId: result.data.id, status: result.data.status };
+    }
+
     static checkSession(session, payment) {
         if (session.payment_status !== "paid") throw new PaymentError(402, "Die Kartenzahlung wurde nicht abgeschlossen.");
         if (session.client_reference_id !== payment.id && session.metadata?.paymentId !== payment.id) {

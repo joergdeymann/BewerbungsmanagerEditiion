@@ -30,6 +30,13 @@ export class PaymentWidget {
         bank: `<svg class="payment-icon" viewBox="0 0 48 32" aria-hidden="true"><path d="M24 2 4 11h40z" fill="#0f766e"/><rect x="4" y="12" width="40" height="3" fill="#0f766e"/><g fill="#14b8a6"><rect x="8" y="16" width="4" height="10"/><rect x="17" y="16" width="4" height="10"/><rect x="27" y="16" width="4" height="10"/><rect x="36" y="16" width="4" height="10"/></g><rect x="3" y="27" width="42" height="3" fill="#0f766e"/><text x="24" y="11" text-anchor="middle" font-family="Arial,sans-serif" font-size="7" font-weight="bold" fill="#fff">€</text></svg>`
     };
 
+    static REFUND_STATUS = {
+        done: "Erstattet",
+        open: "Erstattung wird überwiesen",
+        processing: "Erstattung in Bearbeitung",
+        failed: "Erstattung wird von Hand erledigt"
+    };
+
     static RESULT = {
         ok: ["ok", "Danke! Die Zahlung ist eingegangen, die Laufzeit ist freigeschaltet."],
         offen: ["info", "Die Zahlung wird noch vom Zahlungsanbieter geprüft. Die Freischaltung folgt automatisch."],
@@ -261,6 +268,15 @@ export class PaymentWidget {
                     ${payment.eInvoice ? `<a class="payment-link" href="${this.apiBase}/invoice?id=${encodeURIComponent(payment.id)}&amp;format=xml" download="${esc(payment.invoiceNumber)}.xml" title="E-Rechnung nach EN 16931 zum Einlesen in Buchhaltungsprogramme">E-Rechnung (XML)</a>` : ""}
                 </span>` : ""}
                 ${payment.withdrawn ? `<span class="payment-withdrawn">Widerruf eingegangen</span>` : ""}
+                ${payment.refund && payment.refund.status !== "none" ? `<span class="payment-refund payment-refund--${esc(payment.refund.status)}">
+                    ${esc(PaymentWidget.REFUND_STATUS[payment.refund.status] ?? payment.refund.status)}: ${this.money(payment.refund.amountCents)}
+                    ${payment.refund.status === "done" ? "zurück auf" : "an"} ${esc(payment.refund.target)}
+                    (${payment.refund.type === "withdrawal" ? "Widerruf" : `Kündigung, ${payment.refund.months} Restmonat${payment.refund.months === 1 ? "" : "e"}`})
+                </span>` : payment.refund ? `<span class="payment-refund">Gekündigt - keine Erstattung (angefangener Monat)</span>` : ""}
+                ${payment.refund?.correctionNumber ? `<span class="payment-history-actions">
+                    <a class="payment-link" href="${this.apiBase}/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction" target="_blank" rel="noopener">Rechnungskorrektur ${esc(payment.refund.correctionNumber)} (PDF)</a>
+                    <a class="payment-link" href="${this.apiBase}/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction&amp;format=xml" download="${esc(payment.refund.correctionNumber)}.xml">E-Rechnung (XML)</a>
+                </span>` : ""}
                 ${payment.status === "pending" ? `
                     <span class="payment-history-actions">
                         <button type="button" class="payment-link" data-payment-show="${esc(payment.id)}">Bankdaten</button>

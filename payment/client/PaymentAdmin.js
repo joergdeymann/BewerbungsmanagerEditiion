@@ -39,6 +39,8 @@ export class PaymentAdmin {
         const money = payment => new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(payment.amountCents / 100);
         const pending = payments.filter(payment => payment.status === "pending");
         const recent = payments.filter(payment => payment.status !== "pending").slice(0, 30);
+        const refunds = payments.filter(payment => payment.refund && ["open", "failed", "processing"].includes(payment.refund.status));
+        const refundMoney = payment => new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(payment.refund.amountCents / 100);
         const row = (payment, actions) => `
             <tr>
                 <td>${new Date(payment.createdAt).toLocaleDateString("de-DE")}</td>
@@ -59,6 +61,23 @@ export class PaymentAdmin {
                         <button type="button" class="primary" data-payment-confirm="${esc(payment.id)}">Eingang bestätigen</button>
                         <button type="button" class="danger" data-payment-reject="${esc(payment.id)}">Ablehnen</button>`)).join("")}
                 </tbody></table>` : "<p>Keine offenen Überweisungen.</p>"}
+                <h3>Offene Erstattungen (Kündigung/Widerruf)</h3>
+                ${refunds.length ? `<table class="admin-table"><thead><tr><th>Gekündigt</th><th>Kunde</th><th>Kennung</th><th>Erstattung</th><th>Wohin / was tun</th><th></th></tr></thead><tbody>
+                    ${refunds.map(payment => `
+                        <tr>
+                            <td>${new Date(payment.refund.at).toLocaleDateString("de-DE")}</td>
+                            <td>${esc(payment.customerEmail)}</td>
+                            <td>${esc(payment.reference)}</td>
+                            <td><strong>${refundMoney(payment)}</strong><br><small>${payment.refund.type === "withdrawal" ? "Widerruf (voll)" : `${payment.refund.months} Restmonat(e) × ½`}</small></td>
+                            <td>${payment.refund.status === "failed"
+                                ? `Automatisch fehlgeschlagen: ${esc(payment.refundAdmin?.error ?? "")}<br>Im Konto bei ${esc(payment.provider)} von Hand erstatten.`
+                                : payment.refundAdmin?.iban
+                                    ? `Überweisen an ${esc(payment.refundAdmin.holder)}<br><code>${esc(payment.refundAdmin.iban)}</code><br>Zweck: Erstattung ${esc(payment.reference)}`
+                                    : `Zurück auf das Absenderkonto der Überweisung ${esc(payment.reference)} (Kontoauszug)<br>Zweck: Erstattung ${esc(payment.reference)}`}</td>
+                            <td>${payment.refund.status === "processing" ? "läuft ..." : `<button type="button" class="primary" data-refund-done="${esc(payment.id)}">Erstattet</button>`}</td>
+                        </tr>`).join("")}
+                </tbody></table>
+                <p class="admin-hint">"Erstattet" erstellt die Rechnungskorrektur und schickt sie dem Kunden und dir.</p>` : "<p>Keine offenen Erstattungen.</p>"}
                 <h3>Widerrufe</h3>
                 ${withdrawals.length ? `<table class="admin-table"><thead><tr><th>Eingang</th><th>Name / E-Mail</th><th>Vertrag</th><th>Zahlung</th><th>Frist</th><th></th></tr></thead><tbody>
                     ${withdrawals.map(item => `
@@ -74,12 +93,15 @@ export class PaymentAdmin {
                 <p class="admin-hint">Erstattung innerhalb von 14 Tagen über dieselbe Zahlungsart (z.B. PayPal &rarr; Rückzahlung); der Anteil für die schon genutzte Zeit darf einbehalten werden. Laufzeit des Kontos bei Bedarf unter "Konten" anpassen.</p>` : "<p>Keine Widerrufe.</p>"}
                 <h3>Letzte Zahlungen</h3>
                 ${recent.length ? `<table class="admin-table"><thead><tr><th>Datum</th><th>Kunde</th><th>Kennung</th><th>Monate</th><th>Betrag</th><th>Art</th><th>Status</th></tr></thead><tbody>
-                    ${recent.map(payment => row(payment, `${esc(payment.status)}${payment.invoiceNumber ? ` - <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}" target="_blank" rel="noopener">${esc(payment.invoiceNumber)}</a>${payment.eInvoice ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;format=xml" download="${esc(payment.invoiceNumber)}.xml">XML</a>` : ""}` : ""}${payment.withdrawn ? " - <strong>Widerruf</strong>" : ""}`)).join("")}
+                    ${recent.map(payment => row(payment, `${esc(payment.status)}${payment.invoiceNumber ? ` - <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}" target="_blank" rel="noopener">${esc(payment.invoiceNumber)}</a>${payment.eInvoice ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;format=xml" download="${esc(payment.invoiceNumber)}.xml">XML</a>` : ""}` : ""}${payment.withdrawn ? " - <strong>Widerruf</strong>" : ""}${payment.refund && payment.refund.status !== "none" ? ` - Erstattung ${refundMoney(payment)} (${esc(payment.refund.status)})${payment.refund.correctionNumber ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction" target="_blank" rel="noopener">${esc(payment.refund.correctionNumber)}</a> · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction&amp;format=xml" download="${esc(payment.refund.correctionNumber)}.xml">XML</a>` : ""}` : ""}`)).join("")}
                 </tbody></table>` : "<p>Noch keine.</p>"}
             </div>`;
 
         this.container.querySelectorAll("[data-payment-confirm]").forEach(button => {
             button.onclick = () => this.action("/admin/confirm", button.dataset.paymentConfirm, "Eingang bestätigt, Laufzeit freigeschaltet, Kunde per Mail informiert.");
+        });
+        this.container.querySelectorAll("[data-refund-done]").forEach(button => {
+            button.onclick = () => this.action("/admin/refund-done", button.dataset.refundDone, "Erstattung erledigt - Rechnungskorrektur verschickt.");
         });
         this.container.querySelectorAll("[data-withdrawal-done]").forEach(button => {
             button.onclick = () => this.action("/admin/withdrawal-done", button.dataset.withdrawalDone, "Widerruf als erledigt markiert.");

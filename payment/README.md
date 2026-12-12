@@ -69,6 +69,21 @@ Rechnungsadresse (`billing`). Keine Rechtsberatung.
 (`LEGAL_PHONE`) als XRechnung 3.0 gekennzeichnet, sonst als EN 16931. Abruf mit `&format=xml`; das Ereignis
 `paid` liefert `details.invoice.xml`. `eInvoiceCheck()` nennt fehlende Angaben.
 
+## Kündigen mit Erstattung
+
+- `GET /contract-preview`, `POST /contract-cancel {confirm, iban?, holder?}`; Berechnung in `server/Cancellation.js`:
+  Bestellung höchstens 14 Tage alt = Widerruf (voller Betrag, Nutzung dieser Bestellung endet sofort); sonst
+  angefangener Monat bleibt, je voller Restmonat halber Monatspreis (auch für noch nicht begonnene Verlängerungen).
+- Erstattung auf demselben Weg: PayPal `POST /v2/payments/captures/{id}/refund`, Stripe `POST /v1/refunds`
+  (payment_intent aus der Checkout-Sitzung), Überweisung: Status `open`, der Admin überweist (an die angegebene IBAN
+  oder das Absenderkonto) und bestätigt mit `POST /admin/refund-done {id}`; fehlgeschlagene automatische
+  Erstattungen ebenso.
+- Danach Rechnungskorrektur `RK-<Jahr>-00001` (PDF + UBL CreditNote 381 mit Bezug auf die Rechnung), Ereignis
+  `refund` (details.refund, details.correction mit pdf/xml) für Mails an Kunde und Betreiber.
+- `options.onCancel({customerId, accessUntil, deleteData, withdrawal})`: Programm kürzt die bezahlte Zeit.
+- Client: `client/CancelWidget.js` (Vorschau, optionale IBAN, Bestätigung); `PaymentWidget` zeigt Erstattungen
+  und Rechnungskorrekturen in der Zahlungsliste.
+
 ## Bestellen und Widerruf
 
 - **Bestellen (§ 312j BGB):** `POST /start` verlangt `acceptTerms: true` (AGB) und gesondert `earlyStart: true`

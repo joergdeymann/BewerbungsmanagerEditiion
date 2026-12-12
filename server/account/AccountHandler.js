@@ -106,6 +106,17 @@ export class AccountHandler {
             const paidUntil = Date.parse(account.paidUntil ?? "");
             if (!Number.isFinite(paidUntil) || paidUntil > now) continue;
 
+            // Gekündigt: auf Wunsch zum Ende löschen, sonst 60 Tage aufheben (nur ein Hinweis vor dem Löschen)
+            const cancelled = account.cancelled && account.cancelled.accessUntil === account.paidUntil ? account.cancelled : null;
+            if (cancelled?.deleteData) {
+                await this.removeAccountData(account);
+                await this.mailTo(account.email, options.baseUrl, "Konto gelöscht - Bewerbungsmanager", [
+                    `Wie bei der Kündigung gewünscht haben wir dein Konto zum ${AccountHandler.formatDay(paidUntil)} mit allen Daten gelöscht.`
+                ]);
+                removed.push(account.email);
+                continue;
+            }
+
             const deleteAt = paidUntil + AccountConstants.PAYMENT_GRACE_DAYS * day;
             if (now >= deleteAt) {
                 await this.removeAccountData(account);
@@ -117,9 +128,50 @@ export class AccountHandler {
                 continue;
             }
 
-            await this.sendPaymentReminder(account, paidUntil, deleteAt, now, options.baseUrl);
+            if (cancelled) await this.sendCancelledNotice(account, paidUntil, deleteAt, now, options.baseUrl);
+            else await this.sendPaymentReminder(account, paidUntil, deleteAt, now, options.baseUrl);
         }
         return removed;
+    }
+
+    /** Gekündigtes Konto: nur ein Hinweis 2 Tage vor dem Löschen (keine Zahlungserinnerungen). */
+    async sendCancelledNotice(account, paidUntil, deleteAt, now, baseUrl) {
+        const day = 24 * 60 * 60 * 1000;
+        if (now < deleteAt - AccountConstants.FINAL_REMINDER_DAYS_BEFORE * day) return;
+        if (account.paymentNotice?.paidUntil === account.paidUntil && account.paymentNotice.cancelledNotice) return;
+        await this.accounts.update(account.id, data => { data.paymentNotice = { paidUntil: account.paidUntil, sent: 99, cancelledNotice: true }; });
+        await this.mailTo(account.email, baseUrl, "Hinweis: Dein gekündigtes Konto wird in 2 Tagen gelöscht - Bewerbungsmanager", [
+            `Dein Konto ist gekündigt und läuft seit dem ${AccountHandler.formatDay(paidUntil)} nicht mehr.`,
+            `Am ${AccountHandler.formatDay(deleteAt)} löschen wir es mit allen Bewerbungen und Dateien.`,
+            "Möchtest du weitermachen, kannst du auf der Konto-Seite wieder eine Laufzeit kaufen.",
+            "Tipp: Unter \"Daten\" kannst du vorher eine Sicherung herunterladen."
+        ]);
+    }
+
+    /**
+     * Bezahlbaustein: Kündigung. Bezahlte Zeit auf accessUntil kürzen und merken, ob die Daten zum Ende gelöscht
+     * werden sollen (sofort, wenn die Zeit schon vorbei ist - z.B. beim Widerruf).
+     */
+    async contractCancelled({ customerId, accessUntil, deleteData, withdrawal }) {
+        const account = await this.accounts.get(customerId).catch(() => null);
+        if (!account) return;
+        const now = this.now();
+        await this.accounts.update(account.id, data => {
+            data.paidUntil = accessUntil;
+            data.cancelled = { at: new Date(now).toISOString(), accessUntil, deleteData: Boolean(deleteData), withdrawal: Boolean(withdrawal) };
+            data.paymentNotice = null;
+        });
+        const until = AccountHandler.formatDay(accessUntil);
+        const endsNow = Date.parse(accessUntil) <= now + 60 * 1000;
+        await this.mailTo(account.email, null, "Kündigung bestätigt - Bewerbungsmanager", [
+            withdrawal ? "Wir haben deinen Widerruf bzw. deine Kündigung erhalten." : "Wir haben deine Kündigung erhalten.",
+            endsNow ? "Die bezahlte Nutzung endet sofort." : `Du kannst dein Konto noch bis zum ${until} nutzen.`,
+            deleteData
+                ? (endsNow ? "Wie gewünscht löschen wir dein Konto mit allen Daten jetzt." : `Wie gewünscht löschen wir dein Konto mit allen Daten zum ${until}.`)
+                : "Deine Daten heben wir danach noch 60 Tage auf. In der Zeit kannst du dein Konto mit einer neuen Laufzeit wieder aktivieren; danach wird es gelöscht.",
+            "Zur Erstattung bekommst du eine eigene E-Mail."
+        ]);
+        if (deleteData && endsNow) await this.removeAccountData(await this.accounts.get(account.id));
     }
 
     /**
@@ -220,6 +272,7 @@ export class AccountHandler {
         await this.accounts.update(account.id, data => {
             data.paidUntil = until.toISOString();
             data.paymentNotice = null;
+            data.cancelled = null;  // neu gekauft: Kündigung ist erledigt
         });
         return { periodStart: start.toISOString(), periodEnd: until.toISOString() };
     }
@@ -273,6 +326,7 @@ export class AccountHandler {
      */
     async paymentEvent(type, payment, details = {}) {
         if (type === "withdrawal") return this.withdrawalEvent(payment, details.withdrawal);
+        if (type === "refund") return this.refundEvent(payment, details);
         if (!payment?.customerEmail) return;
         const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(payment.amountCents / 100);
         if (type === "bank-pending" && details.bank) {
@@ -322,6 +376,55 @@ export class AccountHandler {
             await this.mailTo(payment.customerEmail, null, "Überweisung nicht zugeordnet - Bewerbungsmanager", [
                 `Wir konnten zu deiner Überweisung ${payment.reference} (${amount}) keinen Geldeingang zuordnen.`,
                 "Bitte melde dich bei uns, falls du bereits überwiesen hast."
+            ]);
+        }
+    }
+
+    /**
+     * Erstattung (Kündigung/Widerruf): Kunde erfährt Betrag, Ziel und Stand; bei Erfolg mit Rechnungskorrektur
+     * (PDF + XML), Kopie an den Betreiber. Offene oder fehlgeschlagene Erstattungen: Hinweis an den Betreiber.
+     */
+    async refundEvent(payment, details) {
+        const refund = details.refund ?? payment?.refund;
+        if (!payment || !refund) return;
+        const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(refund.amountCents / 100);
+        const target = payment.provider === "bank" ? (refund.iban ? `dein Bankkonto (IBAN …${refund.iban.slice(-4)})` : "das Konto, von dem du überwiesen hast") : payment.method === "card" ? "deine Kreditkarte" : "dein PayPal-Konto";
+        const correction = details.correction;
+        const files = correction ? [
+            { filename: `${correction.number}.pdf`, content: correction.pdf, contentType: "application/pdf" },
+            { filename: `${correction.number}.xml`, content: correction.xml, contentType: "application/xml" }
+        ] : [];
+        const owner = AccountHandler.ownerEmail();
+
+        if (refund.status === "done") {
+            await this.mailTo(payment.customerEmail, null, `Erstattung ${amount} - Bewerbungsmanager`, [
+                `Wir haben dir ${amount} zu ${payment.reference} erstattet - zurück auf ${target}.`,
+                payment.provider === "bank" ? "Die Überweisung kann je nach Bank 1-2 Werktage dauern." : "Je nach Anbieter siehst du die Gutschrift nach wenigen Tagen.",
+                correction ? `Die Rechnungskorrektur ${correction.number} hängt an (PDF und E-Rechnung).` : ""
+            ], files);
+            if (owner && correction) {
+                await this.mailTo(owner, null, `Rechnungskorrektur ${correction.number} - Bewerbungsmanager`, [
+                    `Erstattung ${amount} an ${payment.customerEmail} (${payment.reference}, ${refund.type === "withdrawal" ? "Widerruf" : "Kündigung"}).`,
+                    `Rechnungskorrektur ${correction.number} zur Rechnung ${payment.invoice?.number ?? "-"}.`
+                ], files);
+            }
+            return;
+        }
+        if (refund.status === "open") {
+            await this.mailTo(payment.customerEmail, null, `Erstattung ${amount} wird überwiesen - Bewerbungsmanager`, [
+                `Wir überweisen dir ${amount} zu ${payment.reference} auf ${target}.`,
+                "Sobald das erledigt ist, bekommst du eine Bestätigung mit der Rechnungskorrektur."
+            ]);
+        }
+        if (owner && (refund.status === "open" || refund.status === "failed")) {
+            await this.mailTo(owner, null, `Erstattung offen: ${amount} (${payment.reference}) - Bewerbungsmanager`, [
+                `${payment.customerEmail} hat gekündigt (${refund.type === "withdrawal" ? "Widerruf, voller Betrag" : `${refund.months} Restmonat(e), halber Monatspreis`}).`,
+                refund.status === "open"
+                    ? (refund.iban
+                        ? `Bitte ${amount} an ${refund.holder} überweisen, IBAN ${refund.iban}, Verwendungszweck "Erstattung ${payment.reference}".`
+                        : `Bitte ${amount} auf das Konto zurücküberweisen, von dem die Zahlung ${payment.reference} kam (siehe Kontoauszug), Verwendungszweck "Erstattung ${payment.reference}".`)
+                    : `Die automatische Erstattung über ${payment.provider} ist fehlgeschlagen (${refund.error}). Bitte im Konto des Anbieters von Hand erstatten.`,
+                "Danach im Adminbereich unter \"Zahlungen & Rechnungen\" auf \"Erstattet\" klicken (erstellt die Rechnungskorrektur)."
             ]);
         }
     }
@@ -379,6 +482,7 @@ export class AccountHandler {
     paymentDeleteAt(account) {
         const paidUntil = Date.parse(account.paidUntil ?? "");
         if (!Number.isFinite(paidUntil) || paidUntil > this.now()) return null;
+        if (account.cancelled?.deleteData && account.cancelled.accessUntil === account.paidUntil) return account.paidUntil;
         return new Date(paidUntil + AccountConstants.PAYMENT_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString();
     }
 
@@ -478,7 +582,9 @@ export class AccountHandler {
             totp: Boolean(account.totp),
             recoveryCodesLeft: account.recoveryCodes.length,
             paidUntil: account.paidUntil ?? null,
-            deleteAt: this.paymentDeleteAt(account)
+            deleteAt: this.paymentDeleteAt(account),
+            cancelled: account.cancelled && account.cancelled.accessUntil === account.paidUntil
+                ? { at: account.cancelled.at, deleteData: account.cancelled.deleteData } : null
         };
     }
 
