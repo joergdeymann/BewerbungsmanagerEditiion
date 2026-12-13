@@ -9,8 +9,15 @@
  *   const widget = new PaymentWidget(document.querySelector("#paymentBlock"), {
  *       apiBase: "/api/payment",
  *       qrSvg: text => QrCode.encode(text).toSvg(),   // optional: GiroCode für Überweisungen
- *       onPaid: () => { ... }                          // optional: z.B. Kontostand neu laden
+ *       onPaid: () => { ... },                         // optional: z.B. Kontostand neu laden
+ *       account: () => ({ paidUntil }),                // optional: bezahlt bis (für "Neu bezahlt bis")
+ *       offers: { paid: [...], free: [...], freeHref },  // optional: Angebotskarten vor dem ersten Kauf
+ *       onView: view => { ... }                        // optional: "overview" | "buy" | "extend"
  *   });
+ *
+ * Ansichten: "overview" (vor dem ersten Kauf zwei Angebotskarten "Konto mit Laufzeit" / "Kostenlos"),
+ * "buy" (Formular mit Zusammenfassung) und "extend" (Laufzeit verlängern, Angaben der letzten Bestellung
+ * vorbelegt und aufklappbar). Von außen: widget.show("extend"). "Deine Zahlungen" ist aufklappbar.
  *   widget.render();
  */
 export class PaymentWidget {
@@ -54,6 +61,12 @@ export class PaymentWidget {
         this.qrSvg = options.qrSvg ?? null;
         this.onPaid = options.onPaid ?? (() => {});
         this.title = options.title ?? "Laufzeit kaufen";
+        this.account = options.account ?? (() => ({}));
+        this.offers = options.offers ?? null;
+        this.onView = options.onView ?? (() => {});
+        this.view = "overview";
+        this.detailsOpen = false;
+        this.historyOpen = false;
         this.config = null;
         this.payments = [];
         this.months = null;
@@ -61,7 +74,6 @@ export class PaymentWidget {
         this.acceptTerms = false;
         this.earlyStart = false;
         this.billing = {};
-        this.billingOpen = false;
         this.bank = null;
         this.message = null;
         this.busy = false;
@@ -108,7 +120,6 @@ export class PaymentWidget {
             const config = this.config;
             if (config && mine.last.months >= config.minMonths && mine.last.months <= config.maxMonths) this.months = mine.last.months;
             if (config?.methods?.[mine.last.method]) this.method = mine.last.method;
-            this.compact = Boolean(this.method);
         }
     }
 
@@ -142,60 +153,41 @@ export class PaymentWidget {
         if (result === "ok") this.onPaid();
     }
 
+    /** Ansicht wechseln ("overview", "buy", "extend"). */
+    show(view) {
+        this.view = view;
+        this.message = null;
+        if (view !== "overview") this.bank = null;
+        this.draw();
+        this.onView(view);
+        this.container.querySelector(".payment-form")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
+
+    /** Schon einmal gekauft (bezahlt bis gesetzt oder letzte Bestellung bekannt)? Dann gibt es nur "Verlängern". */
+    hasBought() {
+        return Boolean(this.account()?.paidUntil || this.last);
+    }
+
     draw() {
-        const esc = PaymentWidget.escape;
         const config = this.config;
         if (!config) {
             this.container.innerHTML = `<div class="payment-block">${this.messageHtml()}</div>`;
             return;
         }
-
         const methods = config.methods;
         const none = !methods.paypal && !methods.card && !methods.bank;
-        const options = [];
-        for (let months = config.minMonths; months <= config.maxMonths; months++) {
-            options.push(`<option value="${months}" ${months === this.months ? "selected" : ""}>${months === 1 ? "1 Monat" : `${months} Monate`} - ${this.money(months * config.priceCentsPerMonth)}</option>`);
-        }
-        const disabled = this.busy ? "disabled" : "";
-        const links = config.links ?? {};
-        const label = this.months === 1 ? "1 Monat" : `${this.months} Monate`;
+        const view = none ? "overview" : this.view;
+        const main = view === "buy" ? this.buyHtml()
+            : view === "extend" ? this.extendHtml()
+            : !this.hasBought() ? this.offersHtml(none) : "";
 
         this.container.innerHTML = `
             <div class="payment-block">
                 ${this.testHtml()}
                 ${this.resultHtml()}
                 ${this.statusHtml()}
-                <h3>${esc(this.last ? "Laufzeit verlängern" : this.title)}</h3>
-                <p class="payment-price">${this.money(config.priceCentsPerMonth)} je Monat. Die Laufzeit verlängert sich ab heute bzw. ab dem Ende der bezahlten Zeit und endet automatisch - kein Abo, keine Kündigung nötig.</p>
-                ${none ? `<p class="payment-message payment-message--info">Zahlungen sind noch nicht eingerichtet.</p>` : `
-                    ${this.compact ? this.compactHtml(label) : `
-                    <label class="payment-row">
-                        <span>Laufzeit</span>
-                        <select data-payment-months ${disabled}>${options.join("")}</select>
-                    </label>
-                    <fieldset class="payment-methods" ${disabled}>
-                        <legend>Zahlungsart</legend>
-                        ${methods.paypal ? this.methodHtml("paypal", `<img class="payment-logo" src="${PaymentWidget.PAYPAL_LOGO}" alt="PayPal" width="100" height="26" referrerpolicy="no-referrer" onerror="this.remove()">`, "PayPal") : ""}
-                        ${methods.card ? this.methodHtml("card", PaymentWidget.ICONS.card, `Kreditkarte${methods.cardVia === "paypal" ? " <small>(über PayPal, ohne Konto)</small>" : ""}`) : ""}
-                        ${methods.bank ? this.methodHtml("bank", PaymentWidget.ICONS.bank, "Überweisung <small>(Freischaltung nach Eingang)</small>") : ""}
-                    </fieldset>
-                    ${this.billingHtml()}`}
-                    <div class="payment-summary">
-                        <p><strong>Deine Bestellung:</strong> ${esc(config.productName)} - Nutzung mit Konto, Laufzeit ${label}, endet automatisch.</p>
-                        <p class="payment-total">Gesamtpreis: <strong>${this.money(this.total())}</strong> ${esc(this.vatText())}</p>
-                    </div>
-                    <label class="payment-check">
-                        <input type="checkbox" data-payment-terms ${this.acceptTerms ? "checked" : ""} ${disabled}>
-                        <span>Ich akzeptiere die <a href="${esc(links.terms)}" target="_blank" rel="noopener">AGB</a>. Die <a href="${esc(links.withdrawal)}" target="_blank" rel="noopener">Widerrufsbelehrung</a> habe ich zur Kenntnis genommen.</span>
-                    </label>
-                    <label class="payment-check">
-                        <input type="checkbox" data-payment-early ${this.earlyStart ? "checked" : ""} ${disabled}>
-                        <span>Ich verlange ausdrücklich, dass die Leistung sofort - vor Ende der Widerrufsfrist - beginnt. Mir ist bekannt, dass ich bei einem Widerruf einen anteiligen Betrag für die bis dahin genutzte Zeit zahle (Wertersatz).</span>
-                    </label>
-                    <div class="payment-order">
-                        <button type="button" class="payment-button payment-button--order" data-payment-order ${disabled}>Zahlungspflichtig bestellen</button>
-                    </div>`}
-                ${this.messageHtml()}
+                ${main}
+                ${view === "overview" ? this.messageHtml() : ""}
                 ${this.bank ? this.bankHtml(this.bank) : ""}
                 ${this.historyHtml()}
             </div>
@@ -203,23 +195,181 @@ export class PaymentWidget {
         this.bind();
     }
 
-    /** Verlängern wie beim letzten Mal: kurze Übersicht mit "Ändern". */
-    compactHtml(label) {
+    /** Monatsangabe als Text. */
+    monthsLabel(months) {
+        return months === 1 ? "1 Monat" : `${months} Monate`;
+    }
+
+    /** Bezahlt bis nach dieser Bestellung (wie der Server: ab Ende der bezahlten Zeit, sonst ab heute). */
+    untilAfter(months) {
+        const current = Date.parse(this.account()?.paidUntil ?? "");
+        const start = new Date(Number.isFinite(current) && current > Date.now() ? current : Date.now());
+        const until = new Date(start);
+        until.setMonth(until.getMonth() + months);
+        if (until.getDate() !== start.getDate()) until.setDate(0);
+        return until.toLocaleDateString("de-DE");
+    }
+
+    /** Darin enthaltene Umsatzsteuer als Text ("darin 19 % USt. 0,96 €") oder der Hinweis ohne Steuer. */
+    vatLine() {
+        const rate = this.config.vatRate;
+        if (rate === null || rate === undefined) return "";
+        if (rate <= 0) return this.vatText();
+        return `darin ${rate} % USt. ${this.money(Math.round(this.total() * rate / (100 + rate)))}`;
+    }
+
+    methodName(method) {
+        return { paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[method] ?? method ?? "";
+    }
+
+    /** Angebotskarten vor dem ersten Kauf: "Konto mit Laufzeit" (Vorteile, Kaufen) und "Kostenlos". */
+    offersHtml(none) {
         const esc = PaymentWidget.escape;
-        const methodName = { paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[this.method] ?? this.method;
-        const icon = this.method === "paypal"
-            ? `<img class="payment-logo" src="${PaymentWidget.PAYPAL_LOGO}" alt="PayPal" width="100" height="26" referrerpolicy="no-referrer" onerror="this.remove()">`
-            : PaymentWidget.ICONS[this.method] ?? "";
+        const config = this.config;
+        const offers = this.offers ?? {};
+        const check = `<svg class="payment-offer-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+        const minus = `<svg class="payment-offer-check payment-offer-check--no" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>`;
+        const list = items => (items ?? []).map(item => {
+            const missing = typeof item === "object" && item.missing;
+            const text = typeof item === "object" ? item.text : item;
+            return `<li class="${missing ? "payment-offer-missing" : ""}">${missing ? minus : check}<span>${esc(text)}</span></li>`;
+        }).join("");
+        const rate = config.vatRate;
+        const vat = rate > 0 ? `inkl. ${rate} % USt.` : rate === 0 ? "ohne USt. (§ 19 UStG)" : "";
+        return `
+            <div class="payment-offers">
+                <h3 class="payment-offers-title">Was passt zu dir?</h3>
+                <div class="payment-offers-grid">
+                    <section class="payment-offer payment-offer--main">
+                        <div class="payment-offer-head"><h4>${esc(config.productName || "Konto mit Laufzeit")}</h4><span class="payment-offer-tag">Empfohlen</span></div>
+                        <p class="payment-offer-price"><strong>${this.money(config.priceCentsPerMonth)}</strong> <span>pro Monat${vat ? ` · ${vat}` : ""}</span></p>
+                        <ul class="payment-offer-list">${list(offers.paid)}</ul>
+                        ${none
+                            ? `<p class="payment-message payment-message--info">Zahlungen sind noch nicht eingerichtet.</p>`
+                            : `<button type="button" class="primary payment-offer-action" data-payment-view="buy">Laufzeit kaufen</button>`}
+                    </section>
+                    <section class="payment-offer">
+                        <div class="payment-offer-head"><h4>Kostenlos</h4></div>
+                        <p class="payment-offer-price"><strong>${this.money(0)}</strong> <span>ohne Laufzeit</span></p>
+                        <ul class="payment-offer-list">${list(offers.free)}</ul>
+                        ${offers.freeHref ? `<a class="payment-offer-action payment-offer-link" href="${esc(offers.freeHref)}">Kostenlos weiter nutzen</a>` : ""}
+                    </section>
+                </div>
+            </div>`;
+    }
+
+    monthsSelect(id) {
+        const config = this.config;
+        const options = [];
+        for (let months = config.minMonths; months <= config.maxMonths; months++) {
+            options.push(`<option value="${months}" ${months === this.months ? "selected" : ""}>${this.monthsLabel(months)} - ${this.money(months * config.priceCentsPerMonth)}</option>`);
+        }
+        return `<select id="${id}" data-payment-months ${this.busy ? "disabled" : ""}>${options.join("")}</select>`;
+    }
+
+    methodsHtml() {
+        const methods = this.config.methods;
+        return `
+            <fieldset class="payment-methods" ${this.busy ? "disabled" : ""}>
+                <legend>Zahlungsart</legend>
+                <div class="payment-method-grid">
+                ${methods.paypal ? this.methodHtml("paypal", `<img class="payment-logo" src="${PaymentWidget.PAYPAL_LOGO}" alt="PayPal" width="100" height="26" referrerpolicy="no-referrer" onerror="this.remove()">`, "PayPal") : ""}
+                ${methods.card ? this.methodHtml("card", PaymentWidget.ICONS.card, `Kreditkarte${methods.cardVia === "paypal" ? " <small>(über PayPal, ohne Konto)</small>" : ""}`) : ""}
+                ${methods.bank ? this.methodHtml("bank", PaymentWidget.ICONS.bank, "Überweisung <small>(Freischaltung nach Eingang)</small>") : ""}
+                </div>
+            </fieldset>`;
+    }
+
+    checksHtml() {
+        const esc = PaymentWidget.escape;
+        const links = this.config.links ?? {};
+        const disabled = this.busy ? "disabled" : "";
+        return `
+            <div class="payment-checks">
+                <label class="payment-check">
+                    <input type="checkbox" data-payment-terms ${this.acceptTerms ? "checked" : ""} ${disabled}>
+                    <span>Ich akzeptiere die <a href="${esc(links.terms)}" target="_blank" rel="noopener">AGB</a>. Die <a href="${esc(links.withdrawal)}" target="_blank" rel="noopener">Widerrufsbelehrung</a> habe ich zur Kenntnis genommen.</span>
+                </label>
+                <label class="payment-check">
+                    <input type="checkbox" data-payment-early ${this.earlyStart ? "checked" : ""} ${disabled}>
+                    <span>Ich verlange ausdrücklich, dass die Leistung sofort - vor Ende der Widerrufsfrist - beginnt. Mir ist bekannt, dass ich bei einem Widerruf einen anteiligen Betrag für die bis dahin genutzte Zeit zahle (Wertersatz).</span>
+                </label>
+            </div>`;
+    }
+
+    /** Was nach dem Klick passiert (je Zahlungsart). */
+    nextHint() {
+        if (this.method === "bank") return "Die Bankdaten bekommst du gleich hier und per E-Mail. Freigeschaltet wird nach Eingang des Geldes.";
+        if (this.method === "paypal" || this.method === "card") return `Du wirst zu ${this.method === "paypal" ? "PayPal" : "der Kartenzahlung"} weitergeleitet und kommst danach hierher zurück. Die Rechnung kommt per E-Mail.`;
+        return "Bitte eine Zahlungsart wählen.";
+    }
+
+    backHtml() {
+        return `<button type="button" class="payment-back" data-payment-view="overview">← Zurück</button>`;
+    }
+
+    /** Erster Kauf: Formular links, Zusammenfassung mit Bestellknopf rechts. */
+    buyHtml() {
+        const esc = PaymentWidget.escape;
+        const label = this.monthsLabel(this.months);
+        return `
+            <div class="payment-form">
+                ${this.backHtml()}
+                <div class="payment-buy">
+                    <section class="payment-card payment-buy-main">
+                        <h3>${esc(this.title)}</h3>
+                        <div class="payment-field payment-field--select"><label for="paymentMonths">Laufzeit</label>${this.monthsSelect("paymentMonths")}</div>
+                        ${this.methodsHtml()}
+                        ${this.billingHtml(true)}
+                        ${this.checksHtml()}
+                    </section>
+                    <aside class="payment-card payment-summary">
+                        <h4>Zusammenfassung</h4>
+                        <p class="payment-sum-row"><span>${esc(label)} × ${this.money(this.config.priceCentsPerMonth)}</span><span>${this.money(this.total())}</span></p>
+                        ${this.vatLine() ? `<p class="payment-sum-row payment-sum-row--muted"><span>${esc(this.vatLine())}</span></p>` : ""}
+                        <p class="payment-sum-row payment-sum-total"><span>Gesamt</span><span>${this.money(this.total())}</span></p>
+                        <p class="payment-sum-note">${esc(this.config.productName || "Konto")}, bezahlt bis ${esc(this.untilAfter(this.months))}${this.method ? ` · ${esc(this.methodName(this.method))}` : ""}. Endet automatisch, kein Abo.</p>
+                        <button type="button" class="primary payment-button--order" data-payment-order ${this.busy ? "disabled" : ""}>Zahlungspflichtig bestellen</button>
+                        <p class="payment-hint">${esc(this.nextHint())}</p>
+                        ${this.messageHtml()}
+                    </aside>
+                </div>
+            </div>`;
+    }
+
+    /** Verlängern: Dauer wählen, Angaben der letzten Bestellung vorbelegt und aufklappbar. */
+    extendHtml() {
+        const esc = PaymentWidget.escape;
         const b = this.billing ?? {};
         const address = [b.company, b.name, b.street, [b.zip, b.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+        const summary = this.method
+            ? `${this.last ? "Angaben wie beim letzten Kauf" : "Zahlungsart und Rechnungsadresse"} <small>- ${esc(this.methodName(this.method))}${address ? ` · ${esc(address)}` : ""}</small>`
+            : "Zahlungsart und Rechnungsadresse wählen";
+        const open = this.detailsOpen || !this.method || this.addressRequired();
         return `
-            <div class="payment-compact">
-                <p class="payment-hint">Wie bei deiner letzten Bestellung - du kannst alles ändern:</p>
-                <div class="payment-compact-row">
-                    <span class="payment-method-icon">${icon}</span>
-                    <span><strong>${esc(label)}</strong> per <strong>${esc(methodName)}</strong>${address ? `<br><small>Rechnungsadresse: ${esc(address)}</small>` : ""}</span>
-                    <button type="button" class="payment-button" data-payment-edit>Ändern</button>
-                </div>
+            <div class="payment-form">
+                ${this.backHtml()}
+                <section class="payment-card payment-extend">
+                    <h3>Laufzeit verlängern</h3>
+                    <div class="payment-extend-top">
+                        <div class="payment-field payment-field--select"><label for="paymentMonths">Um wie lange?</label>${this.monthsSelect("paymentMonths")}</div>
+                        <p class="payment-until">Neu bezahlt bis <strong>${esc(this.untilAfter(this.months))}</strong></p>
+                    </div>
+                    <details class="payment-details" data-payment-details ${open ? "open" : ""}>
+                        <summary>${summary}</summary>
+                        <div class="payment-details-body">
+                            ${this.methodsHtml()}
+                            ${this.billingHtml(false)}
+                        </div>
+                    </details>
+                    ${this.checksHtml()}
+                    <div class="payment-extend-foot">
+                        <p class="payment-sum-total"><span>Gesamt ${this.money(this.total())}</span> <small>${esc(this.vatLine())}</small></p>
+                        <button type="button" class="primary payment-button--order" data-payment-order ${this.busy ? "disabled" : ""}>Zahlungspflichtig verlängern</button>
+                    </div>
+                    <p class="payment-hint">${esc(this.nextHint())}</p>
+                    ${this.messageHtml()}
+                </section>
             </div>`;
     }
 
@@ -232,16 +382,17 @@ export class PaymentWidget {
             </label>`;
     }
 
-    billingHtml() {
+    /** Rechnungsadresse (Felder); mit Überschrift im Kaufformular, im Verlängern-Bereich ohne. */
+    billingHtml(heading = true) {
         const esc = PaymentWidget.escape;
         const required = this.addressRequired();
         const value = key => esc(this.billing[key] ?? "");
         const field = (key, label, attrs = "") => `
             <label class="payment-field"><span>${label}</span><input data-billing="${key}" value="${value(key)}" ${attrs}></label>`;
         return `
-            <details class="payment-billing" ${this.billingOpen || required ? "open" : ""}>
-                <summary>Rechnungsadresse ${required ? "<strong>(Pflicht bei über 250 €)</strong>" : "(freiwillig)"}</summary>
-                <p class="payment-hint">Steht auf der Rechnung und in der E-Rechnung. Ohne Angabe enthält die Rechnung deinen Namen bzw. deine E-Mail-Adresse.</p>
+            <fieldset class="payment-billing">
+                <legend>Rechnungsadresse ${required ? "<strong>(Pflicht bei über 250 €)</strong>" : "<small>(freiwillig)</small>"}</legend>
+                ${heading ? `<p class="payment-hint">Steht auf der Rechnung. Ohne Angabe enthält die Rechnung deinen Namen bzw. deine E-Mail-Adresse.</p>` : ""}
                 <div class="payment-billing-grid">
                     ${field("name", "Name", 'maxlength="80" autocomplete="name"')}
                     ${field("company", "Firma (optional)", 'maxlength="80" autocomplete="organization"')}
@@ -251,7 +402,7 @@ export class PaymentWidget {
                     ${field("country", "Land (Kürzel)", 'maxlength="2" placeholder="DE" autocomplete="country"')}
                     ${field("vatId", "USt-IdNr. (nur Firmen, optional)", 'maxlength="20"')}
                 </div>
-            </details>`;
+            </fieldset>`;
     }
 
     /** Bestätigung nach der Rückkehr vom Zahlungsanbieter - mit Betrag und Kennung der Zahlung. */
@@ -278,7 +429,8 @@ export class PaymentWidget {
     statusHtml() {
         const esc = PaymentWidget.escape;
         const latest = (this.payments ?? []).find(payment => payment.status !== "created");
-        if (!latest) return "";
+        // Erledigte Zahlungen stehen unter "Deine Zahlungen"; oben nur, was noch offen ist
+        if (!latest || !["redirected", "pending"].includes(latest.status)) return "";
         const method = { paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[latest.method] ?? latest.method;
         const date = value => value ? new Date(value).toLocaleDateString("de-DE") : "";
         const state = {
@@ -362,7 +514,14 @@ export class PaymentWidget {
                         <button type="button" class="payment-link" data-payment-cancel="${esc(payment.id)}">Zurückziehen</button>
                     </span>` : ""}
             </li>`).join("");
-        return `<div class="payment-history"><h4>Deine Zahlungen</h4><ul>${rows}</ul></div>`;
+        const latest = this.payments.find(payment => payment.status !== "created") ?? this.payments[0];
+        const count = this.payments.length;
+        const last = latest ? `letzte: ${this.money(latest.amountCents)} ${PaymentWidget.STATUS[latest.status] ?? latest.status}${latest.status === "paid" && latest.paidAt ? ` am ${new Date(latest.paidAt).toLocaleDateString("de-DE")}` : ""}` : "";
+        return `
+            <details class="payment-fold payment-history" data-payment-history ${this.historyOpen ? "open" : ""}>
+                <summary><span>Deine Zahlungen</span><small>${count} ${count === 1 ? "Zahlung" : "Zahlungen"}${last ? ` · ${esc(last)}` : ""}</small></summary>
+                <ul>${rows}</ul>
+            </details>`;
     }
 
     bind() {
@@ -392,13 +551,16 @@ export class PaymentWidget {
         if (terms) terms.onchange = () => { this.acceptTerms = terms.checked; };
         const early = this.container.querySelector("[data-payment-early]");
         if (early) early.onchange = () => { this.earlyStart = early.checked; };
-        const billing = this.container.querySelector(".payment-billing");
-        if (billing) billing.ontoggle = () => { this.billingOpen = billing.open; };
+        const details = this.container.querySelector("[data-payment-details]");
+        if (details) details.ontoggle = () => { this.detailsOpen = details.open; };
+        const history = this.container.querySelector("[data-payment-history]");
+        if (history) history.ontoggle = () => { this.historyOpen = history.open; };
+        this.container.querySelectorAll("[data-payment-view]").forEach(button => {
+            button.onclick = () => this.show(button.dataset.paymentView);
+        });
         this.container.querySelectorAll("[data-billing]").forEach(input => {
             input.oninput = () => { this.billing[input.dataset.billing] = input.value; };
         });
-        const edit = this.container.querySelector("[data-payment-edit]");
-        if (edit) edit.onclick = () => { this.compact = false; this.draw(); };
         const order = this.container.querySelector("[data-payment-order]");
         if (order) order.onclick = () => this.order();
 
@@ -475,6 +637,8 @@ export class PaymentWidget {
                 return;
             }
             this.bank = result.bank;
+            this.view = "overview";
+            this.onView("overview");
             this.acceptTerms = false;
             this.earlyStart = false;
             this.message = ["ok", "Danke für deine Bestellung! Bitte überweise den Betrag - die Bankdaten und die Bestellbestätigung haben wir dir auch per E-Mail geschickt."];

@@ -496,3 +496,461 @@
 
 .payment-status--ok { border-left-color: #2e7d32; background: #e8f5e9; }
 .payment-status--error { border-left-color: #d32f2f; background: #fdecea; }
+
+/* ============================================================
+   Aufgeräumte Ansicht: Angebote, Kaufen, Verlängern, Klappbereiche
+   (Knöpfe nutzen die Klassen des Programms .primary/.secondary)
+============================================================ */
+.payment-block.payment-block {
+   gap: 16px;
+}
+
+.payment-card {
+   display: flex;
+   flex-direction: column;
+   gap: 18px;
+   padding: 22px 24px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-md, 12px);
+   background: #ffffff;
+}
+
+.payment-card h3,
+.payment-offers-title {
+   margin: 0;
+   font-size: 18px;
+   color: var(--text-main, #0f172a);
+}
+
+.payment-card h4 {
+   margin: 0;
+   font-size: 15px;
+}
+
+/* Angebotskarten */
+.payment-offers-grid {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: 16px;
+   margin-top: 12px;
+}
+
+.payment-offer {
+   display: flex;
+   flex-direction: column;
+   gap: 14px;
+   padding: 22px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: 14px;
+   background: #ffffff;
+}
+
+.payment-offer--main {
+   border: 2px solid var(--primary, #4f46e5);
+}
+
+.payment-offer-head {
+   display: flex;
+   align-items: baseline;
+   justify-content: space-between;
+   gap: 8px;
+}
+
+.payment-offer-head h4 {
+   margin: 0;
+   font-size: 18px;
+}
+
+.payment-offer-tag {
+   font-size: 13px;
+   font-weight: 600;
+   color: var(--primary-hover, #4338ca);
+}
+
+.payment-block .payment-offer-price {
+   margin: 0;
+   color: #475569;
+   font-size: 14px;
+}
+
+.payment-offer-price strong {
+   margin-right: 4px;
+   font-size: 28px;
+   color: var(--text-main, #0f172a);
+}
+
+.payment-offer-list {
+   display: flex;
+   flex-direction: column;
+   gap: 9px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+   font-size: 14px;
+   line-height: 1.45;
+}
+
+.payment-offer-list li {
+   display: flex;
+   gap: 10px;
+}
+
+.payment-offer-missing {
+   color: var(--text-muted, #64748b);
+}
+
+.payment-offer-check {
+   flex: none;
+   width: 18px;
+   height: 18px;
+   margin-top: 1px;
+   fill: none;
+   stroke: var(--primary, #4f46e5);
+   stroke-width: 2.5;
+   stroke-linecap: round;
+   stroke-linejoin: round;
+}
+
+.payment-offer:not(.payment-offer--main) .payment-offer-check { stroke: #64748b; }
+.payment-offer-check--no { stroke: #94a3b8 !important; }
+
+.payment-offer-action {
+   margin-top: auto;
+   width: 100%;
+   font-weight: 600;
+}
+
+a.payment-offer-link {
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   box-sizing: border-box;
+   height: var(--button-std-height, 2.5rem);
+   border: 1px solid #cbd5e1;
+   border-radius: 7px;
+   color: #334155;
+   text-decoration: none;
+}
+
+a.payment-offer-link:hover {
+   border-color: var(--primary, #4f46e5);
+   color: var(--primary-hover, #4338ca);
+}
+
+/* Zurück (als Textlink, ohne Knopf-Stil des Programms) */
+.payment-block button.payment-back {
+   align-self: flex-start;
+   height: auto;
+   min-width: 0;
+   margin: 0 0 10px;
+   padding: 2px 0;
+   background: none;
+   box-shadow: none;
+   color: #475569;
+   font-size: 14px;
+}
+
+.payment-block button.payment-back:hover {
+   transform: none;
+   filter: none;
+   color: var(--primary-hover, #4338ca);
+}
+
+.payment-form {
+   display: flex;
+   flex-direction: column;
+}
+
+/* Kaufen: Formular links, Zusammenfassung rechts */
+.payment-buy {
+   display: grid;
+   grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr);
+   gap: 16px;
+   align-items: start;
+}
+
+.payment-block .payment-summary {
+   gap: 10px;
+   padding: 22px;
+   background: #ffffff;
+}
+
+.payment-block .payment-sum-row {
+   display: flex;
+   justify-content: space-between;
+   gap: 8px;
+   margin: 0;
+   font-size: 14px;
+   color: var(--text-main, #0f172a);
+}
+
+.payment-block .payment-sum-row--muted {
+   color: var(--text-muted, #64748b);
+   font-size: 13px;
+}
+
+.payment-block .payment-sum-total {
+   display: flex;
+   justify-content: space-between;
+   align-items: baseline;
+   flex-wrap: wrap;
+   gap: 4px 8px;
+   margin: 0;
+   font-size: 17px;
+   font-weight: 700;
+   color: var(--text-main, #0f172a);
+}
+
+.payment-summary .payment-sum-total {
+   padding-top: 10px;
+   border-top: 1px solid var(--border-color, #e2e8f0);
+}
+
+.payment-sum-total small {
+   font-size: 13px;
+   font-weight: 400;
+   color: var(--text-muted, #64748b);
+}
+
+.payment-block .payment-sum-note {
+   margin: 0;
+   font-size: 13px;
+   line-height: 1.45;
+   color: #475569;
+}
+
+.payment-block.payment-block .payment-button--order {
+   width: 100%;
+   padding: 0 1.25rem;
+   border: 0;
+   font-weight: 600;
+}
+
+.payment-extend-foot .payment-button--order {
+   width: auto !important;
+}
+
+/* Felder */
+.payment-block .payment-field--select {
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+}
+
+.payment-block .payment-field--select label,
+.payment-block .payment-methods legend,
+.payment-block .payment-billing legend {
+   margin: 0 0 6px;
+   padding: 0;
+   font-size: 14px;
+   font-weight: 600;
+   color: var(--text-main, #0f172a);
+}
+
+.payment-block select,
+.payment-block .payment-field input {
+   box-sizing: border-box;
+   width: 100%;
+   min-width: 0;
+   padding: 9px 11px;
+   border: 1px solid #cbd5e1;
+   border-radius: 8px;
+   background: #ffffff;
+   color: var(--text-main, #0f172a);
+   font: inherit;
+   font-size: 14px;
+}
+
+.payment-block select:focus,
+.payment-block .payment-field input:focus {
+   outline: none;
+   border-color: var(--primary, #4f46e5);
+   box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+}
+
+.payment-block .payment-field {
+   gap: 4px;
+   min-width: 0;
+   font-size: 13px;
+   color: #475569;
+}
+
+.payment-block .payment-methods {
+   display: block;
+}
+
+.payment-method-grid {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+   gap: 10px;
+}
+
+.payment-block .payment-method {
+   min-width: 0;
+   border-width: 1px;
+   border-color: #cbd5e1;
+   border-radius: 10px;
+}
+
+.payment-block .payment-method--active {
+   border-color: var(--primary, #4f46e5);
+   background: #eef2ff;
+   box-shadow: 0 0 0 1px var(--primary, #4f46e5);
+}
+
+.payment-block .payment-method-icon {
+   width: auto;
+   min-width: 48px;
+}
+
+.payment-block .payment-billing {
+   margin: 0;
+   padding: 0;
+   border: 0;
+}
+
+.payment-block .payment-billing legend strong,
+.payment-block .payment-billing legend small {
+   font-weight: 400;
+   color: var(--text-muted, #64748b);
+}
+
+.payment-block .payment-billing-grid {
+   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+   gap: 10px 12px;
+}
+
+.payment-checks {
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+   padding-top: 14px;
+   border-top: 1px solid var(--border-color, #e2e8f0);
+}
+
+.payment-block .payment-hint {
+   margin: 0;
+   line-height: 1.45;
+}
+
+/* Verlängern */
+.payment-extend-top {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: 16px;
+   align-items: end;
+}
+
+.payment-block .payment-until {
+   margin: 0;
+   padding: 10px 14px;
+   border-radius: 10px;
+   background: #eef2ff;
+   font-size: 14px;
+   color: var(--text-main, #0f172a);
+}
+
+.payment-details {
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: 10px;
+}
+
+.payment-details > summary {
+   padding: 12px 16px;
+   font-size: 14px;
+   font-weight: 600;
+}
+
+.payment-details > summary small {
+   font-weight: 400;
+   color: var(--text-muted, #64748b);
+}
+
+.payment-details-body {
+   display: flex;
+   flex-direction: column;
+   gap: 16px;
+   padding: 4px 16px 16px;
+}
+
+.payment-extend-foot {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 12px 20px;
+   padding-top: 16px;
+   border-top: 1px solid var(--border-color, #e2e8f0);
+}
+
+/* Klappbereiche: Deine Zahlungen, Vertrag kündigen */
+.payment-fold {
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-md, 12px);
+   background: #ffffff;
+}
+
+.payment-fold > summary {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: baseline;
+   justify-content: space-between;
+   gap: 4px 12px;
+   padding: 14px 20px;
+   font-size: 15px;
+   font-weight: 600;
+   color: var(--text-main, #0f172a);
+   list-style: none;
+}
+
+.payment-fold > summary::-webkit-details-marker { display: none; }
+
+.payment-fold > summary > span::before {
+   content: "›";
+   display: inline-block;
+   width: 1em;
+   color: var(--text-muted, #64748b);
+   transition: transform 0.15s ease-in-out;
+}
+
+.payment-fold[open] > summary > span::before {
+   transform: rotate(90deg);
+}
+
+.payment-fold > summary small {
+   font-size: 13px;
+   font-weight: 400;
+   color: var(--text-muted, #64748b);
+}
+
+.payment-fold > :not(summary) {
+   margin: 0 20px 18px;
+}
+
+.payment-fold.payment-history ul {
+   margin: 0 20px 14px;
+   padding: 0;
+   list-style: none;
+}
+
+.payment-fold .payment-history-item {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 4px 12px;
+   margin: 0;
+   padding: 10px 0;
+   border-top: 1px solid #f1f5f9;
+   font-size: 14px;
+}
+
+.payment-history-item > span:first-child {
+   flex: 1 1 320px;
+}
+
+@media (max-width: 720px) {
+   .payment-buy,
+   .payment-offers-grid,
+   .payment-extend-top {
+      grid-template-columns: 1fr;
+   }
+}

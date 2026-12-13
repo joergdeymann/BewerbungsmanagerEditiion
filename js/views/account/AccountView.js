@@ -121,6 +121,29 @@ export class AccountView {
         this.mountPayment();
     }
 
+    /** Was die Angebotskarten vor dem ersten Kauf zeigen. */
+    static OFFERS = {
+        paid: [
+            "Bewerbungen und Kontakte auf allen Geräten - automatisch abgeglichen",
+            "Lebenslauf, Anschreiben und Dateien verschlüsselt auf dem Server, nur für dich lesbar",
+            "Nichts geht verloren, wenn der Browser geleert wird",
+            "Kein Abo - die Laufzeit endet automatisch"
+        ],
+        free: [
+            "Alle Funktionen: Bewerbungen, Import, Kontakte, Notizen",
+            "Daten nur in diesem Browser auf diesem Gerät",
+            "Sicherung selbst als Datei unter \"Daten\"",
+            { text: "Kein Abgleich zwischen Geräten", missing: true }
+        ],
+        freeHref: "#/"
+    };
+
+    /** "Laufzeit verlängern" nur zeigen, solange kein Formular offen ist. */
+    showExtendButton(view) {
+        const button = this.root?.querySelector("[data-account-extend]");
+        if (button) button.hidden = view !== "overview";
+    }
+
     /**
      * Bezahlblock (Bezahlbaustein payment/) für angemeldete Nutzer; bleibt beim Neuzeichnen erhalten.
      */
@@ -129,11 +152,19 @@ export class AccountView {
         if (!element) return;
         this.paymentWidget ??= new PaymentWidget(element, {
             qrSvg: text => QrCode.encode(text, "M").toSvg(),
-            onPaid: () => setTimeout(() => this.showLoggedIn({ message: "Zahlung erhalten, Laufzeit freigeschaltet.", messageType: "ok" }), 0)
+            onPaid: () => setTimeout(() => this.showLoggedIn({ message: "Zahlung erhalten, Laufzeit freigeschaltet.", messageType: "ok" }), 0),
+            account: () => ({ paidUntil: this.me?.paidUntil ?? null }),
+            offers: AccountView.OFFERS,
+            onView: view => this.showExtendButton(view)
         });
         this.paymentWidget.container = element;
         if (this.paymentWidget.config) this.paymentWidget.draw();
         else this.paymentWidget.render();
+
+        // Vertragskarte: einziger Knopf nach dem ersten Kauf
+        const extend = this.root.querySelector("[data-account-extend]");
+        if (extend) extend.onclick = () => this.paymentWidget.show("extend");
+        this.showExtendButton(this.paymentWidget.view);
 
         // Konto löschen: mit laufendem Vertrag zusammen mit der Kündigung (Erstattung)
         const deleteElement = this.root.querySelector("#deleteBlock");
@@ -157,6 +188,7 @@ export class AccountView {
         const cancelElement = this.root.querySelector("#cancelBlock");
         if (cancelElement) {
             new CancelWidget(cancelElement, {
+                showTitle: false,
                 onDone: () => setTimeout(() => {
                     this.paymentWidget = null;
                     this.showLoggedIn({ message: "Gekündigt - die Bestätigung kommt per E-Mail.", messageType: "ok" });
