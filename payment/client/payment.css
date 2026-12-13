@@ -512,7 +512,7 @@
    padding: 22px 24px;
    border: 1px solid var(--border-color, #e2e8f0);
    border-radius: var(--radius-md, 12px);
-   background: var(--account-card-bg, rgba(255, 255, 255, 0.9));
+   background: var(--account-card-bg, rgba(255, 255, 255, 0.5));
 }
 
 .payment-card h3,
@@ -542,7 +542,7 @@
    padding: 22px;
    border: 1px solid var(--border-color, #e2e8f0);
    border-radius: 14px;
-   background: var(--account-card-bg, rgba(255, 255, 255, 0.9));
+   background: var(--account-card-bg, rgba(255, 255, 255, 0.5));
 }
 
 .payment-offer--main {
@@ -623,7 +623,7 @@
 a.payment-offer-link {
    display: flex;
    padding: 0 0.75rem;
-   background: var(--account-card-bg, rgba(255, 255, 255, 0.9));
+   background: var(--account-card-bg, rgba(255, 255, 255, 0.5));
    align-items: center;
    justify-content: center;
    box-sizing: border-box;
@@ -675,7 +675,7 @@ a.payment-offer-link:hover {
 .payment-block .payment-summary {
    gap: 10px;
    padding: 22px;
-   background: var(--account-card-bg, rgba(255, 255, 255, 0.9));
+   background: var(--account-card-bg, rgba(255, 255, 255, 0.5));
 }
 
 .payment-block .payment-sum-row {
@@ -897,7 +897,7 @@ a.payment-offer-link:hover {
 .payment-fold {
    border: 1px solid var(--border-color, #e2e8f0);
    border-radius: var(--radius-md, 12px);
-   background: var(--account-card-bg, rgba(255, 255, 255, 0.9));
+   background: var(--account-card-bg, rgba(255, 255, 255, 0.5));
 }
 
 .payment-fold > summary {

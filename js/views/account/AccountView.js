@@ -148,10 +148,10 @@ export class AccountView {
         cell.textContent = `${amount} · ${method}`;
     }
 
-    /** "Laufzeit verlängern" nur zeigen, solange kein Formular offen ist. */
+    /** Kaufen/Verlängern stehen allein: Vertragskarte, "Vertrag kündigen" und Rechtliches ausblenden, solange das Formular offen ist. */
     showExtendButton(view) {
-        const button = this.root?.querySelector("[data-account-extend]");
-        if (button) button.hidden = view !== "overview";
+        const form = view !== "overview";
+        this.root?.querySelectorAll(".account-contract-card, .account-cancel-fold, .account-legal").forEach(element => { element.hidden = form; });
     }
 
     /**

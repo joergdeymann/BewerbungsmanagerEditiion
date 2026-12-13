@@ -131,8 +131,8 @@
 /* ---------- Zahlung: Vertragskarte ---------- */
 .account-page {
    /* Karten leicht durchscheinend: der Seitenhintergrund schimmert durch, Text bleibt gut lesbar */
-   --account-card-bg: rgba(255, 255, 255, 0.9);
-   --account-tile-bg: rgba(241, 245, 249, 0.7);
+   --account-card-bg: rgba(255, 255, 255, 0.5);
+   --account-tile-bg: rgba(241, 245, 249, 0.6);
 }
 
 .account-contract-card,
@@ -455,4 +455,8 @@
       flex-basis: 100%;
       padding-left: 52px;
    }
+}
+
+.account-area [hidden] {
+   display: none !important;
 }
