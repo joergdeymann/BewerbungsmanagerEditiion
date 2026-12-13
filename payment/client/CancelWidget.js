@@ -20,6 +20,7 @@ export class CancelWidget {
         this.apiBase = options.apiBase ?? "/api/payment";
         this.onDone = options.onDone ?? (() => {});
         this.mode = options.mode ?? "cancel";
+        this.showTitle = options.showTitle ?? true;   // false: Überschrift steht schon außen (z.B. Klappbereich)
         this.email = String(options.email ?? "").toLowerCase();
         this.onDelete = options.onDelete ?? (async () => {});
         this.confirmEmail = "";
@@ -168,7 +169,7 @@ export class CancelWidget {
 
         this.container.innerHTML = `
             <div class="payment-block payment-block--cancel">
-                <h3>Vertrag kündigen</h3>
+                ${this.showTitle ? "<h3>Vertrag kündigen</h3>" : ""}
                 ${!this.open ? `
                     <p>Du kannst jederzeit kündigen. Innerhalb von ${quote.withdrawalDays} Tagen nach der Bestellung bekommst du den vollen Betrag zurück,
                        danach für jeden vollen Restmonat den halben Monatspreis. Der angefangene Monat bleibt nutzbar.

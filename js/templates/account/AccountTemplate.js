@@ -199,13 +199,14 @@ export class AccountTemplate {
             </nav>
 
             <div ${open("zahlung")}>
-                <div class="field account-contract">
-                    <label>Vertrag</label>
-                    ${this.payment(me)}
-                    <p class="muted"><a href="#/agb">AGB</a> · <a href="#/widerruf">Widerrufsbelehrung</a></p>
-                </div>
-                <div class="field"><div id="paymentBlock"></div></div>
-                <div class="field"><div id="cancelBlock"></div></div>
+                ${this.contract(me)}
+                <div id="paymentBlock" class="account-payment"></div>
+                ${this.cancellable(me) ? `
+                    <details class="payment-fold account-cancel-fold">
+                        <summary><span>Vertrag kündigen</span><small>Erstattung für volle Restmonate</small></summary>
+                        <div id="cancelBlock"></div>
+                    </details>` : ""}
+                <p class="account-legal"><a href="#/agb">AGB</a> · <a href="#/widerruf">Widerrufsbelehrung</a></p>
             </div>
 
             <div ${open("daten")}>
@@ -277,34 +278,61 @@ export class AccountTemplate {
         return Number.isNaN(date.getTime()) ? "" : `${date.toLocaleString("de-DE", { dateStyle: "long", timeStyle: "short" })} Uhr`;
     }
 
+    /** Läuft gerade eine bezahlte, nicht gekündigte Zeit (dann kann gekündigt werden)? */
+    cancellable(me) {
+        return Boolean(me.paidUntil && Date.parse(me.paidUntil) > Date.now() && !me.cancelled);
+    }
+
     /**
-     * Stand der Zahlung: bezahlt bis, oder abgelaufen mit Löschdatum.
-     * @param {{paidUntil: string|null, deleteAt: string|null}} me Kontostand.
+     * Vertragskarte: Art (Kostenlos / Konto mit Laufzeit), Zustand, Kennzahlen und - nach dem ersten Kauf -
+     * der einzige Knopf "Laufzeit verlängern".
+     * @param {{paidUntil: string|null, deleteAt: string|null, cancelled: object|null}} me Kontostand.
      * @returns {string} HTML.
      */
-    payment(me) {
-        if (me.cancelled && me.paidUntil && Date.parse(me.paidUntil) > Date.now()) {
-            return `<p>Gekündigt am ${esc(this.date(me.cancelled.at))} - du kannst dein Konto noch bis <strong>${esc(this.date(me.paidUntil))}</strong> nutzen.
-                Danach heben wir die Daten 60 Tage auf; mit einer neuen Laufzeit ist das Konto wieder aktiv.</p>`;
+    contract(me) {
+        const paidUntil = Date.parse(me.paidUntil ?? "");
+        const bought = Number.isFinite(paidUntil);
+        const running = bought && paidUntil > Date.now();
+        const days = running ? Math.ceil((paidUntil - Date.now()) / 86400000) : 0;
+
+        let badge = ["neutral", "Aktiv"];
+        let text = "Ohne Laufzeit und ohne Kosten. Deine Daten bleiben in diesem Browser; mit dem Server abgeglichen wird nur, solange eine Laufzeit bezahlt ist.";
+        let tone = "";
+        if (running && me.cancelled) {
+            badge = ["warn", "Gekündigt"];
+            text = `Gekündigt am ${this.date(me.cancelled.at)}. Du kannst dein Konto noch bis ${this.date(me.paidUntil)} nutzen. Danach heben wir die Daten 60 Tage auf; mit einer neuen Laufzeit ist das Konto wieder aktiv.`;
+        } else if (running) {
+            badge = ["ok", "Aktiv"];
+            text = "Kein Abo - die Laufzeit endet automatisch. Du entscheidest selbst, ob es weitergeht.";
+        } else if (bought) {
+            badge = ["error", me.cancelled ? "Gekündigt" : "Abgelaufen"];
+            tone = "error";
+            text = me.deleteAt
+                ? `Die bezahlte Zeit ist seit dem ${this.date(me.paidUntil)} abgelaufen. Ohne neue Laufzeit wird das Konto am ${this.date(me.deleteAt)} mit allen Daten gelöscht. Lade vorher bei Bedarf unter "Daten" eine Sicherung herunter.`
+                : `Die bezahlte Zeit ist seit dem ${this.date(me.paidUntil)} abgelaufen. Mit einer neuen Laufzeit ist das Konto wieder aktiv.`;
         }
-        if (me.cancelled && me.deleteAt) {
-            return `<p class="data-status--error account-notice">Gekündigt. Die Nutzung ist seit dem ${esc(this.date(me.paidUntil))} beendet.
-                Das Konto wird am <strong>${esc(this.date(me.deleteAt))}</strong> mit allen Daten gelöscht - mit einer neuen Laufzeit (unten) ist es wieder aktiv.</p>`;
-        }
-        if (me.deleteAt) {
-            return `
-                <div>
-                    <p class="data-status--error account-notice">
-                        Die Zahlung für dein Konto ist seit dem ${esc(this.date(me.paidUntil))} abgelaufen.
-                        Ohne Zahlung wird das Konto am <strong>${esc(this.date(me.deleteAt))}</strong> mit allen Daten gelöscht.
-                        Lade vorher bei Bedarf unter "Daten" eine Sicherung herunter.
-                    </p>
-                </div>`;
-        }
-        if (me.paidUntil) {
-            return `<p>Bezahlt bis <strong>${esc(this.date(me.paidUntil))}</strong>. Verlängern kannst du unten, kündigen darunter.</p>`;
-        }
-        return `<p class="muted">Kostenlos ohne Laufzeit - Daten werden nur abgeglichen, solange eine Laufzeit bezahlt ist.</p>`;
+
+        const stat = (label, value) => `<div class="account-stat"><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
+        return `
+            <section class="account-contract-card">
+                <div class="account-contract-head">
+                    <div>
+                        <div class="account-eyebrow">Dein Vertrag</div>
+                        <h3>${bought ? "Konto mit Laufzeit" : "Kostenlos"}</h3>
+                    </div>
+                    <span class="account-badge account-badge--${badge[0]}">${badge[1]}</span>
+                </div>
+                ${bought ? `
+                    <dl class="account-stats">
+                        ${stat(running ? "Bezahlt bis" : "Bezahlt bis (abgelaufen)", this.date(me.paidUntil))}
+                        ${stat("Restlaufzeit", running ? `${days} ${days === 1 ? "Tag" : "Tage"}` : "-")}
+                        ${stat(me.deleteAt && !running ? "Löschung am" : "Verlängerung", me.deleteAt && !running ? this.date(me.deleteAt) : "nur durch dich")}
+                    </dl>` : ""}
+                <div class="account-contract-foot">
+                    <p class="${tone ? `account-contract-text--${tone}` : ""}">${esc(text)}</p>
+                    ${bought ? `<button type="button" class="primary" data-account-extend>Laufzeit verlängern</button>` : ""}
+                </div>
+            </section>`;
     }
 
     date(value) {
