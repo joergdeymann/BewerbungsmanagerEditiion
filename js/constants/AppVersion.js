@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0038";
+    static VERSION = "1.00.0039";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,11 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0039", date: "2026-12-14", changes: [
+                "Kontoseite heißt \"Mein Konto\"; die angemeldete E-Mail-Adresse steht rechts im Kopf (schmal darunter)"
+            ]
+        },
         {
             version: "1.00.0038", date: "2026-12-14", changes: [
                 "Konto: Reiter Login, Persönliche Daten und Löschen im gleichen Kartendesign wie \"Zahlung\" (Titel mit Zustand, Text, Knöpfe rechts)",

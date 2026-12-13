@@ -29,10 +29,11 @@ export class AccountTemplate {
                     <div>
                         <span class="section-icon">👤</span>
                         <div>
-                            <h2>Konto</h2>
+                            <h2>Mein Konto</h2>
                             <p>${state.name === "loggedIn" ? "Angemeldet - deine Daten werden mit dem Server abgeglichen" : "Ohne Konto bleiben deine Daten nur in diesem Browser"}</p>
                         </div>
                     </div>
+                    ${state.name === "loggedIn" && state.me?.email ? `<span class="account-header-email" title="Angemeldet als">${esc(state.me.email)}</span>` : ""}
                 </section>
                 <section class="section-body">
                     ${body}

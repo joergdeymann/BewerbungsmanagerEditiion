@@ -436,3 +436,23 @@
    padding-top: 0;
    border-top: 0;
 }
+
+/* Kopf "Mein Konto": angemeldete E-Mail rechts */
+.account-header-email {
+   min-width: 0;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   font-size: 14px;
+   color: #475569;
+}
+
+@media (max-width: 560px) {
+   .account-page .section-header {
+      flex-wrap: wrap;
+   }
+   .account-header-email {
+      flex-basis: 100%;
+      padding-left: 52px;
+   }
+}
