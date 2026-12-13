@@ -183,8 +183,16 @@
                 <div class="guide-code"><pre data-copy>@                TXT    v=spf1 mx a include:_spf.webhosting.systems ~all
 key1._domainkey  CNAME  key1._domainkey.webhosting.systems
 key2._domainkey  CNAME  key2._domainkey.webhosting.systems
-_dmarc           TXT    v=DMARC1; p=none; rua=mailto:postmaster@dd-office.de</pre></div>
+_dmarc           TXT    v=DMARC1; p=none; rua=mailto:dmarc@dd-office.de</pre></div>
                 Gibt es schon einen SPF-Eintrag (<code>v=spf1 ...</code>), keinen zweiten anlegen, sondern den vorhandenen anpassen.</li>
+            <li><strong>Die Adresse hinter <code>rua=mailto:</code></strong> ist frei wählbar (<code>dmarc@</code> bzw. <code>postmaster@</code> sind nur Beispiele). Dorthin schicken WEB.DE, GMX, Google usw. ihre DMARC-Berichte: meist täglich eine Zusammenfassung als XML-Anhang, ob die Mails von <code>dd-office.de</code> SPF und DKIM bestanden haben.
+                <ul>
+                    <li>Die Adresse muss <strong>existieren</strong> (Postfach oder Weiterleitung in Plesk &rarr; E-Mail anlegen), sonst gehen die Berichte ins Leere.</li>
+                    <li>Am einfachsten eine Adresse von <code>@dd-office.de</code> nehmen. Eine Adresse einer anderen Domain (z.B. Gmail) bekommt die Berichte nur, wenn jene Domain das per eigenem DNS-Eintrag erlaubt.</li>
+                    <li>Ein eigenes Postfach bzw. eine eigene Weiterleitung wie <code>dmarc@dd-office.de</code> hält das normale Postfach frei - die Berichte sind eher für Prüfwerkzeuge als zum Lesen gedacht.</li>
+                    <li><code>rua=...</code> ist optional: Ohne Berichte reicht <code>v=DMARC1; p=none</code>.</li>
+                    <li>Laufen die Mails ein paar Wochen sauber (<code>dkim=pass</code>), kann <code>p=none</code> auf <code>p=quarantine</code> verschärft werden - dann landen gefälschte Mails mit deinem Absender beim Empfänger im Spam.</li>
+                </ul></li>
             <li>Plesk &rarr; <strong>E-Mail</strong> &rarr; <strong>Mail-Einstellungen</strong>: falls angeboten, "DKIM zum Signieren ausgehender E-Mails verwenden" einschalten.</li>
             <li>Ein paar Stunden warten (DNS), dann Adminbereich &rarr; Einrichtung &rarr; E-Mail-Versand &rarr; <strong>"Spam-Schutz prüfen"</strong>.</li>
             <li>Testmail an eine WEB.DE-Adresse schicken, dort "Quelltext anzeigen": es sollte <code>dkim=pass</code>, <code>spf=pass</code> und <code>dmarc=pass</code> stehen. Liegt sie trotzdem im Spam: einmal "Kein Spam" klicken - das lernt der Filter.</li>

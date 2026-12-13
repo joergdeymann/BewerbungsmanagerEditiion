@@ -173,7 +173,7 @@ export class AdminHandler {
         const lines = [`Absender-Domain: ${domain}`];
         lines.push(spf ? `✓ SPF vorhanden: ${spf}` : "✗ SPF fehlt - TXT-Eintrag für die Domain anlegen (netcup-Webhosting: v=spf1 mx a include:_spf.webhosting.systems ~all).");
         lines.push(dkim.length ? `✓ DKIM-Schlüssel gefunden (${dkim.join(", ")})` : "✗ DKIM fehlt - WEB.DE verlangt DKIM. netcup-Webhosting: CNAME key1._domainkey -> key1._domainkey.webhosting.systems und key2._domainkey -> key2._domainkey.webhosting.systems; in Plesk unter E-Mail -> Mail-Einstellungen DKIM einschalten.");
-        lines.push(dmarc ? `✓ DMARC vorhanden: ${dmarc}` : "✗ DMARC fehlt - TXT-Eintrag _dmarc anlegen, z.B. v=DMARC1; p=none; rua=mailto:postmaster@" + domain);
+        lines.push(dmarc ? `✓ DMARC vorhanden: ${dmarc}` : "✗ DMARC fehlt - TXT-Eintrag _dmarc anlegen, z.B. v=DMARC1; p=none; rua=mailto:dmarc@" + domain + " (Adresse für die Berichte frei wählbar, muss existieren)");
         if (user && user !== domain) lines.push(`✗ Absender (${domain}) und Postfach (${user}) haben verschiedene Domains - der Absender sollte die Adresse des Postfachs sein.`);
         lines.push("Ob die Signatur wirklich passt, zeigt eine empfangene Mail: bei WEB.DE \"Quelltext anzeigen\" -> dkim=pass, spf=pass, dmarc=pass.");
         const ok = Boolean(spf && dkim.length && dmarc) && !(user && user !== domain);
