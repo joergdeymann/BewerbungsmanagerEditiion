@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0039";
+    static VERSION = "1.00.0040";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,13 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0040", date: "2026-12-14", changes: [
+                "Karten auf der Kontoseite stärker durchscheinend (Weiß mit 50 % Deckkraft)",
+                "Kaufen und Laufzeit verlängern stehen allein: nur \"Zurück\" und das Formular, ohne Vertragskarte, Testhinweis, Zahlungen und Kündigen",
+                "\"Kündigung ansehen\" holt den ganzen Bereich ins Bild; \"Vertrag kündigen\" geht erst mit gesetztem Haken"
+            ]
+        },
         {
             version: "1.00.0039", date: "2026-12-14", changes: [
                 "Kontoseite heißt \"Mein Konto\"; die angemeldete E-Mail-Adresse steht rechts im Kopf (schmal darunter)"

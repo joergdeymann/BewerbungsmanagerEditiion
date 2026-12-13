@@ -178,7 +178,7 @@ export class CancelWidget {
                     <div><button type="button" class="payment-button" data-cancel-open>Kündigung ansehen</button></div>` : `
                     <p class="cancel-summary">${endsNow
                         ? "<strong>Die bezahlte Nutzung endet sofort.</strong>"
-                        : `Du kannst dein Konto noch bis <strong>${esc(until.toLocaleDateString("de-DE"))}</strong> nutzen.`}
+                        : `Du kannst dein Konto noch bis <strong>${esc(until.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }))}</strong> nutzen.`}
                        Erstattung insgesamt: <strong>${this.money(quote.totalCents)}</strong>.</p>
                     <table class="cancel-table">
                         <thead><tr><th>Zahlung</th><th>Berechnung</th><th>Erstattung</th><th>Wohin</th></tr></thead>
@@ -190,7 +190,7 @@ export class CancelWidget {
                         <span>Ich möchte meinen Vertrag kündigen.</span></label>
                     <div class="withdrawal-actions">
                         <button type="button" class="payment-button" data-cancel-close ${this.busy ? "disabled" : ""}>Abbrechen</button>
-                        <button type="button" class="payment-button payment-button--withdraw" data-cancel-submit ${this.busy ? "disabled" : ""}>Vertrag kündigen</button>
+                        <button type="button" class="payment-button payment-button--withdraw" data-cancel-submit ${this.busy || !this.confirmed ? "disabled" : ""}>Vertrag kündigen</button>
                     </div>`}
                 ${this.message ? `<p class="payment-message payment-message--${this.message[0]}" role="status">${esc(this.message[1])}</p>` : ""}
             </div>`;
@@ -257,9 +257,13 @@ export class CancelWidget {
 
     bind() {
         const on = (selector, event, handler) => { const element = this.container.querySelector(selector); if (element) element[event] = handler; };
-        on("[data-cancel-open]", "onclick", () => { this.open = true; this.message = null; this.draw(); });
+        on("[data-cancel-open]", "onclick", () => { this.open = true; this.message = null; this.draw(); this.reveal(); });
         on("[data-cancel-close]", "onclick", () => { this.open = false; this.message = null; this.draw(); });
-        on("[data-cancel-confirm]", "onchange", event => { this.confirmed = event.target.checked; });
+        on("[data-cancel-confirm]", "onchange", event => {
+            this.confirmed = event.target.checked;
+            const submit = this.container.querySelector("[data-cancel-submit]");
+            if (submit) submit.disabled = this.busy || !this.confirmed;
+        });
         on("[data-cancel-iban]", "oninput", event => {
             this.iban = event.target.value;
             const check = CancelWidget.checkIban(this.iban);
@@ -277,6 +281,15 @@ export class CancelWidget {
         });
         on("[data-waive-continue]", "onclick", () => (this.mode === "delete" ? this.submitDelete(true) : this.submit(true)));
         on("[data-cancel-submit]", "onclick", () => this.submit());
+    }
+
+    /** Nach "Kündigung ansehen": den ganzen Bereich (mit Überschrift des Klappbereichs) ins Bild holen. */
+    reveal() {
+        const target = this.container.closest?.("details") ?? this.container;
+        const rect = target.getBoundingClientRect?.();
+        if (!rect || typeof window === "undefined") return;
+        if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
+        target.scrollIntoView({ behavior: "smooth", block: rect.height > window.innerHeight ? "start" : "end" });
     }
 
     async submit(waive = false) {

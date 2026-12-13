@@ -162,7 +162,7 @@ export class PaymentWidget {
         if (view !== "overview") this.bank = null;
         this.draw();
         this.onView(view);
-        this.container.querySelector(".payment-form")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        this.container.scrollIntoView?.({ block: "start" });
     }
 
     /** Schon einmal gekauft (bezahlt bis gesetzt oder letzte Bestellung bekannt)? Dann gibt es nur "Verlängern". */
@@ -183,15 +183,17 @@ export class PaymentWidget {
             : view === "extend" ? this.extendHtml()
             : !this.hasBought() ? this.offersHtml(none) : "";
 
+        // Kaufen/Verlängern stehen allein (nur "Zurück" und das Formular)
+        const overview = view === "overview";
         this.container.innerHTML = `
             <div class="payment-block">
-                ${this.testHtml()}
-                ${this.resultHtml()}
-                ${this.statusHtml()}
+                ${overview ? this.testHtml() : ""}
+                ${overview ? this.resultHtml() : ""}
+                ${overview ? this.statusHtml() : ""}
                 ${main}
-                ${view === "overview" ? this.messageHtml() : ""}
-                ${this.bank ? this.bankHtml(this.bank) : ""}
-                ${this.historyHtml()}
+                ${overview ? this.messageHtml() : ""}
+                ${overview && this.bank ? this.bankHtml(this.bank) : ""}
+                ${overview ? this.historyHtml() : ""}
             </div>
         `;
         this.bind();
