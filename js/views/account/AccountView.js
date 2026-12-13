@@ -138,6 +138,16 @@ export class AccountView {
         freeHref: "#/"
     };
 
+    /** Vertragskarte: letzte bezahlte Zahlung (Betrag und Zahlungsart). */
+    showLastPayment() {
+        const cell = this.root?.querySelector("[data-account-last]");
+        const paid = (this.payments ?? []).find(payment => payment.status === "paid");
+        if (!cell || !paid) return;
+        const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(paid.amountCents / 100);
+        const method = { paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[paid.method] ?? paid.method;
+        cell.textContent = `${amount} · ${method}`;
+    }
+
     /** "Laufzeit verlängern" nur zeigen, solange kein Formular offen ist. */
     showExtendButton(view) {
         const button = this.root?.querySelector("[data-account-extend]");
@@ -155,7 +165,8 @@ export class AccountView {
             onPaid: () => setTimeout(() => this.showLoggedIn({ message: "Zahlung erhalten, Laufzeit freigeschaltet.", messageType: "ok" }), 0),
             account: () => ({ paidUntil: this.me?.paidUntil ?? null }),
             offers: AccountView.OFFERS,
-            onView: view => this.showExtendButton(view)
+            onView: view => this.showExtendButton(view),
+            onPayments: payments => { this.payments = payments; this.showLastPayment(); }
         });
         this.paymentWidget.container = element;
         if (this.paymentWidget.config) this.paymentWidget.draw();
@@ -165,6 +176,7 @@ export class AccountView {
         const extend = this.root.querySelector("[data-account-extend]");
         if (extend) extend.onclick = () => this.paymentWidget.show("extend");
         this.showExtendButton(this.paymentWidget.view);
+        this.showLastPayment();
 
         // Konto löschen: mit laufendem Vertrag zusammen mit der Kündigung (Erstattung)
         const deleteElement = this.root.querySelector("#deleteBlock");

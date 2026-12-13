@@ -89,7 +89,8 @@ const start = new Date(Date.parse(iso(30 * day)));
 const until = new Date(start);
 until.setMonth(until.getMonth() + 3);
 if (until.getDate() !== start.getDate()) until.setDate(0);
-check("Neu bezahlt bis: ab Ende der bezahlten Zeit", widget.untilAfter(3) === until.toLocaleDateString("de-DE"));
+check("Neu bezahlt bis: ab Ende der bezahlten Zeit", widget.untilAfter(3) === until.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }));
+check("Letzte Zahlung: Platz in der Vertragskarte", active.includes("data-account-last"));
 
 widget.payments = [{ id: "p1", status: "paid", method: "paypal", months: 3, amountCents: 600, reference: "BM-1", createdAt: iso(-day), paidAt: iso(-day), invoiceNumber: "RE-2026-00001" }];
 const history = widget.historyHtml();
