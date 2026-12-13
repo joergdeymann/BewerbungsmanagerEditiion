@@ -210,65 +210,73 @@ export class AccountTemplate {
             </div>
 
             <div ${open("daten")}>
-                <div class="field">
-                    <label>Angemeldet als</label>
-                    <p>${esc(me.email)}</p>
-                </div>
-                <div class="field">
-                    <label>Abgleich mit dem Server</label>
-                    <p>${sync.error ? `Fehler: ${esc(sync.error)}` : sync.lastSync ? `Zuletzt: ${esc(sync.lastSync)}` : "Noch nicht abgeglichen"}</p>
-                    <div><button type="button" class="secondary" id="accountSyncNow">Jetzt abgleichen</button></div>
-                </div>
-                <div class="field">
-                    <label>Rechnungsadresse</label>
-                    <p class="muted">Wird bei der nächsten Bestellung unter "Zahlung" angegeben bzw. geändert.</p>
-                </div>
-                <div class="field">
-                    <label>Sicherung</label>
-                    <p class="muted">Alle Bewerbungen und Kontakte kannst du unter <a href="#/data">Daten</a> als Datei herunterladen.</p>
-                </div>
+                ${this.card({
+                    title: "Dein Konto",
+                    badge: sync.error ? ["error", "Abgleich gestört"] : sync.lastSync ? ["ok", "Abgeglichen"] : ["neutral", "Noch nicht abgeglichen"],
+                    body: `
+                        <dl class="account-stats account-stats--two">
+                            <div class="account-stat"><dt>Angemeldet als</dt><dd>${esc(me.email)}</dd></div>
+                            <div class="account-stat"><dt>Letzter Abgleich mit dem Server</dt><dd>${sync.lastSync ? esc(sync.lastSync) : "-"}</dd></div>
+                        </dl>
+                        ${sync.error ? `<p class="account-card-text account-card-text--error">Fehler: ${esc(sync.error)}</p>` : ""}`,
+                    text: "Deine Bewerbungen und Kontakte werden automatisch abgeglichen, solange eine Laufzeit bezahlt ist.",
+                    actions: `<button type="button" class="secondary" id="accountSyncNow">Jetzt abgleichen</button>`
+                })}
+                ${this.card({
+                    title: "Rechnungsadresse",
+                    text: "Gibst du bei der nächsten Bestellung unter \"Zahlung\" an oder änderst sie dort. Sie steht dann auf der Rechnung."
+                })}
+                ${this.card({
+                    title: "Sicherung",
+                    text: "Alle Bewerbungen und Kontakte kannst du jederzeit als Datei herunterladen.",
+                    actions: `<a class="account-button-link" href="#/data">Zu "Daten"</a>`
+                })}
             </div>
 
             <div ${open("login")}>
-            <div class="field">
-                <label>Passkeys</label>
-                ${me.passkeys.length ? `<div class="account-list">${me.passkeys.map(passkey => `
-                    <div class="contact-row">
-                        <span>${esc(passkey.name)}<br><small class="muted">eingerichtet ${esc(this.date(passkey.createdAt))}${passkey.lastUsedAt ? `, zuletzt benutzt ${esc(this.date(passkey.lastUsedAt))}` : ""}</small></span>
-                        <span><button type="button" class="danger" data-remove-passkey="${esc(passkey.id)}">Entfernen</button></span>
-                    </div>`).join("")}</div>` : `<p class="muted">Kein Passkey eingerichtet.</p>`}
-                ${state.passkeySupported ? `<div><button type="button" class="secondary" id="accountAddPasskey">Passkey auf diesem Gerät hinzufügen</button></div>` : ""}
-            </div>
-            <div class="field">
-                <label>Code-App</label>
-                ${me.totp
-                    ? `<p>Eingerichtet.</p><div><button type="button" class="danger" id="accountRemoveTotp">Code-App entfernen</button></div>`
-                    : state.totp ? `
-                        <p>In der Code-App "Konto hinzufügen" wählen, QR-Code scannen und den Code eingeben:</p>
+                ${this.card({
+                    title: "Passkeys",
+                    badge: me.passkeys.length ? ["ok", `${me.passkeys.length} eingerichtet`] : ["neutral", "Keiner eingerichtet"],
+                    body: me.passkeys.length ? `<ul class="account-rows">${me.passkeys.map(passkey => `
+                        <li class="account-row">
+                            <span><strong>${esc(passkey.name)}</strong><small>eingerichtet ${esc(this.date(passkey.createdAt))}${passkey.lastUsedAt ? `, zuletzt benutzt ${esc(this.date(passkey.lastUsedAt))}` : ""}</small></span>
+                            <button type="button" class="danger" data-remove-passkey="${esc(passkey.id)}">Entfernen</button>
+                        </li>`).join("")}</ul>` : "",
+                    text: "Anmelden mit Fingerabdruck, Gesicht oder PIN des Geräts - ohne Kennwort.",
+                    actions: state.passkeySupported ? `<button type="button" class="primary" id="accountAddPasskey">Passkey auf diesem Gerät hinzufügen</button>` : ""
+                })}
+                ${this.card({
+                    title: "Code-App",
+                    badge: me.totp ? ["ok", "Eingerichtet"] : ["neutral", "Nicht eingerichtet"],
+                    body: !me.totp && state.totp ? `
+                        <p class="account-card-text">In der Code-App "Konto hinzufügen" wählen, QR-Code scannen und den Code eingeben:</p>
                         ${this.totpQr(state.totp)}
-                        <form id="accountTotpConfirmForm" class="url-input-row">
+                        <form id="accountTotpConfirmForm" class="url-input-row account-inline-form">
                             <input id="accountTotpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required>
                             <button type="submit" class="primary">Bestätigen</button>
-                        </form>`
-                    : `<p class="muted">Nicht eingerichtet.</p><div><button type="button" class="secondary" id="accountTotpSetup">Code-App einrichten</button></div>`}
-            </div>
-            <div class="field">
-                <label>Wiederherstellungscodes</label>
-                <p>${me.recoveryCodesLeft} von 10 noch nicht benutzt.</p>
-                <div><button type="button" class="secondary" id="accountNewCodes">Neue Codes erzeugen (alte werden ungültig)</button></div>
-            </div>
-            <div class="field">
-                <label>Abmelden</label>
-                <label class="data-option"><input type="checkbox" id="accountLogoutClear" checked> Daten aus diesem Browser entfernen (sie bleiben im Konto)</label>
-                <div><button type="button" class="secondary" id="accountLogout">Abmelden</button></div>
-            </div>
+                        </form>` : "",
+                    text: "Google Authenticator, Microsoft Authenticator, 2FAS und ähnliche - 6-stelliger Code als zweiter Schutz.",
+                    actions: me.totp
+                        ? `<button type="button" class="danger" id="accountRemoveTotp">Code-App entfernen</button>`
+                        : state.totp ? "" : `<button type="button" class="secondary" id="accountTotpSetup">Code-App einrichten</button>`
+                })}
+                ${this.card({
+                    title: "Wiederherstellungscodes",
+                    badge: [me.recoveryCodesLeft > 2 ? "ok" : me.recoveryCodesLeft > 0 ? "warn" : "error", `${me.recoveryCodesLeft} von 10 übrig`],
+                    text: "Damit kommst du in dein Konto, wenn Passkey und Code-App nicht verfügbar sind. Neue Codes machen die alten ungültig.",
+                    actions: `<button type="button" class="secondary" id="accountNewCodes">Neue Codes erzeugen</button>`
+                })}
+                ${this.card({
+                    title: "Abmelden",
+                    body: `<label class="data-option account-check"><input type="checkbox" id="accountLogoutClear" checked> Daten aus diesem Browser entfernen (sie bleiben im Konto)</label>`,
+                    actions: `<button type="button" class="secondary" id="accountLogout">Abmelden</button>`
+                })}
             </div>
 
             <div ${open("loeschen")}>
-                <div class="field">
-                    <label>Konto löschen</label>
+                <section class="account-card account-card--danger">
                     <div id="deleteBlock"></div>
-                </div>
+                </section>
             </div>
         `;
     }
@@ -276,6 +284,27 @@ export class AccountTemplate {
     dateTime(value) {
         const date = new Date(value);
         return Number.isNaN(date.getTime()) ? "" : `${date.toLocaleString("de-DE", { dateStyle: "long", timeStyle: "short" })} Uhr`;
+    }
+
+    /**
+     * Einheitliche Karte der Kontoseite: Titel mit Abzeichen, Inhalt, Fußzeile mit Text und Knöpfen.
+     * @param {{title: string, badge?: [string, string], body?: string, text?: string, actions?: string}} card
+     * @returns {string} HTML.
+     */
+    card({ title, badge = null, body = "", text = "", actions = "" }) {
+        return `
+            <section class="account-card">
+                <div class="account-contract-head">
+                    <h3>${esc(title)}</h3>
+                    ${badge ? `<span class="account-badge account-badge--${badge[0]}">${esc(badge[1])}</span>` : ""}
+                </div>
+                ${body}
+                ${text || actions ? `
+                    <div class="account-contract-foot${body ? "" : " account-contract-foot--plain"}">
+                        ${text ? `<p>${esc(text)}</p>` : "<span></span>"}
+                        ${actions ? `<div class="account-actions">${actions}</div>` : ""}
+                    </div>` : ""}
+            </section>`;
     }
 
     /** Läuft gerade eine bezahlte, nicht gekündigte Zeit (dann kann gekündigt werden)? */
