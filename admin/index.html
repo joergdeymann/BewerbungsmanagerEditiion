@@ -29,6 +29,7 @@
         <button type="button" role="tab" data-tab="konten">Konten</button>
         <button type="button" role="tab" data-tab="zahlungen">Zahlungen &amp; Rechnungen</button>
         <button type="button" role="tab" data-tab="werkzeuge">Werkzeuge</button>
+        <button type="button" role="tab" data-tab="version">Version</button>
     </nav>
 
     <main>
@@ -86,11 +87,19 @@
                 </div>
             </div>
         </section>
+
+        <section class="admin-panel" data-panel="version" role="tabpanel" hidden>
+            <h2>Version</h2>
+            <p>Bewerbungsmanager <strong id="versionNumber"></strong> vom <span id="versionDate"></span>
+               <span class="admin-hint">(Version.Release.Build - der Build entspricht der Nummer der Lieferung)</span></p>
+            <div id="versionHistory"></div>
+        </section>
     </main>
 
     <script type="module">
         import { seed, clear, backup, listAccounts, setPaidUntil } from "/admin/admin.js";
         import { PasskeyClient } from "/js/api/PasskeyClient.js";
+        import { AppVersion } from "/js/constants/AppVersion.js";
         import { PaymentAdmin } from "/payment/client/PaymentAdmin.js";
         import { SetupGuide } from "/admin/SetupGuide.js";
         import { QrCode } from "/js/utils/QrCode.js";
@@ -114,6 +123,19 @@
             if (name === "einrichtung") guide.render();
             if (name === "konten") showAccounts().catch(error => { document.getElementById("accountsTable").textContent = error.message; });
             if (name === "zahlungen") payments.render();
+            if (name === "version") showVersion();
+        }
+
+        // Version und Verlauf je Version (aus js/constants/AppVersion.js)
+        function showVersion() {
+            const esc = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+            document.getElementById("versionNumber").textContent = AppVersion.VERSION;
+            document.getElementById("versionDate").textContent = AppVersion.formatDate();
+            document.getElementById("versionHistory").innerHTML = AppVersion.HISTORY.map(entry => `
+                <div class="admin-version${entry.version === AppVersion.VERSION ? " admin-version--current" : ""}">
+                    <h3>${esc(entry.version)}${entry.date ? ` <small>${esc(AppVersion.formatDate(entry.date))}</small>` : ""}${entry.version === AppVersion.VERSION ? ' <span class="admin-version-badge">aktuell</span>' : ""}</h3>
+                    <ul>${entry.changes.map(change => `<li>${esc(change)}</li>`).join("")}</ul>
+                </div>`).join("");
         }
         document.querySelectorAll("[data-tab]").forEach(tab => { tab.onclick = () => openTab(tab.dataset.tab); });
         openTab(new URLSearchParams(location.hash.slice(1)).get("reiter") || "einrichtung");

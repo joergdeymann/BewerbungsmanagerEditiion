@@ -426,3 +426,12 @@ a.button {
    font-size: 13.5px;
    font-family: inherit;
 }
+
+/* Reiter "Version": Verlauf je Version */
+.admin-version { margin: 0 0 14px; padding: 10px 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
+.admin-version--current { border-color: #6366f1; }
+.admin-version h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.admin-version h3 small { font-weight: normal; color: #64748b; margin-left: 6px; }
+.admin-version ul { margin: 0 0 0 1.2rem; padding: 0; }
+.admin-version li { margin: 2px 0; }
+.admin-version-badge { font-size: 0.75rem; font-weight: bold; color: #fff; background: #6366f1; border-radius: 10px; padding: 1px 8px; vertical-align: middle; }

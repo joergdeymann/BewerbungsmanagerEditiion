@@ -1,4 +1,5 @@
 // server.js
+import { AppVersion } from "./js/constants/AppVersion.js";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -242,8 +243,8 @@ setInterval(runCron, SecurityConstants.USER_CLEANUP_INTERVAL_MS).unref();
 server.listen(PORT, HOST, () => {
     const shownHost = HOST === "0.0.0.0" || HOST === "::" ? "localhost" : HOST;
     console.log(HOSTED
-        ? `Server läuft (Webhosting/Plesk). Adminbereich: ${process.env.APP_URL || "<APP_URL>"}/admin/ - Schlüssel in data/admin-key.txt`
-        : `Server läuft erfolgreich auf http://${shownHost}:${PORT}`);
+        ? `Bewerbungsmanager ${AppVersion.VERSION} - Server läuft (Webhosting/Plesk). Adminbereich: ${process.env.APP_URL || "<APP_URL>"}/admin/ - Schlüssel in data/admin-key.txt`
+        : `Bewerbungsmanager ${AppVersion.VERSION} - Server läuft erfolgreich auf http://${shownHost}:${PORT}`);
 
     browserSession.status().then(status => {
         console.log(status.executable

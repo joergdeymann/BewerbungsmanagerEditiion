@@ -1,0 +1,131 @@
+// js/constants/AppVersion.js
+
+/**
+ * Versionsnummer des Bewerbungsmanagers im Format Version.Release.Build ("1.00.0035").
+ * Der Build entspricht der Nummer der ausgelieferten ZIP (Bewerbungsmanager_v35.zip -> 1.00.0035).
+ * Bei jeder Lieferung: VERSION und DATE anpassen und oben in HISTORY einen Eintrag ergänzen.
+ *
+ * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
+ */
+export class AppVersion {
+    static VERSION = "1.00.0035";
+    static DATE = "2026-12-13";
+
+    /**
+     * Verlauf, neueste zuerst: je Version Datum und Änderungen.
+     * @type {{version: string, date: string, changes: string[]}[]}
+     */
+    static HISTORY = [
+        {
+            version: "1.00.0035", date: "2026-12-13", changes: [
+                "Versionsnummer (Version.Release.Build = Nummer der Lieferung) auf der Seite \"Daten\" und im Adminbereich unter \"Version\" mit Verlauf"
+            ]
+        },
+        {
+            version: "1.00.0034", date: "2026-12-13", changes: [
+                "PayPal und Stripe mit je einem Satz Zugangsdaten für Test (Sandbox) und Live; der Modus schaltet sofort um",
+                "Begonnene Zahlungen laufen nach dem Umschalten mit ihren Zugangsdaten zu Ende",
+                "Testzahlungen mit eigenen Rechnungsnummern TEST-..., Hinweis \"Testbetrieb\" für Kunden, Kennzeichen TEST in den Listen",
+                "Verbindung prüfen zeigt beide Sätze; ältere Einstellungen werden automatisch umgezogen"
+            ]
+        },
+        {
+            version: "1.00.0033", date: "2026-12-13", changes: [
+                "Anfragen an PayPal/Stripe mit Zeitgrenze (20 s), damit niemand auf der Anbieterseite hängen bleibt",
+                "Rückkehr vom Zahlungsanbieter im Server-Protokoll; Adminbereich zeigt, ob der Käufer zurückkam, und den Stand bei PayPal"
+            ]
+        },
+        {
+            version: "1.00.0032", date: "2026-12-13", changes: [
+                "Konto in Bereiche aufgeteilt: Zahlung, Login, Persönliche Daten, Löschen",
+                "Nach der Zahlung: Bestätigung mit Betrag und Rechnung, dauerhafter Zahlungsstatus",
+                "Zahlungen ohne Rückkehr werden beim Anbieter nachgefragt (Konto öffnen, stündlich, Knopf im Adminbereich)",
+                "Anmeldetext umgebrochen, Wiederherstellungscodes im Rahmen, Haken-Zeilen ganz klickbar"
+            ]
+        },
+        {
+            version: "1.00.0031", date: "2026-12-13", changes: [
+                "Klare Meldung, wenn Passkeys am fehlenden SSL-Zertifikat scheitern; Anleitung HTTPS/Let's Encrypt ausführlich"
+            ]
+        },
+        {
+            version: "1.00.0030", date: "2026-12-13", changes: [
+                "Adminbereich: Knöpfe im Kopf gleich groß"
+            ]
+        },
+        {
+            version: "1.00.0029", date: "2026-12-12", changes: [
+                "netcup-Anleitung: Erklärung der DMARC-Berichtsadresse"
+            ]
+        },
+        {
+            version: "1.00.0028", date: "2026-12-12", changes: [
+                "Genauere Fehlermeldungen beim Passkey (mit technischem Grund)",
+                "Meldungen farbig: Fehler rot, Erfolg grün"
+            ]
+        },
+        {
+            version: "1.00.0027", date: "2026-12-12", changes: [
+                "Mails professionell: Anrede \"Sie\", Grußformel, Unterschrift, Anbieterangaben, HTML-Fassung",
+                "Adminbereich: \"Spam-Schutz prüfen\" (SPF, DKIM, DMARC)"
+            ]
+        },
+        {
+            version: "1.00.0026", date: "2026-12-12", changes: [
+                "Adminbereich: Anmeldung per Passkey; Admin-Schlüssel im Passwort-Manager speicherbar"
+            ]
+        },
+        {
+            version: "1.00.0025", date: "2026-12-12", changes: [
+                "Aufräumen löscht Dateien, die sich nicht mehr entschlüsseln lassen (mit Schutz bei falschem Hauptschlüssel)"
+            ]
+        },
+        {
+            version: "1.00.0024", date: "2026-12-12", changes: [
+                "Hochgeladene Dateien mit eigenem Schlüssel je Benutzer verschlüsselt; Hinweise in AGB, Datenschutz und App"
+            ]
+        },
+        {
+            version: "1.00.0023", date: "2026-12-12", changes: [
+                "Hochgeladene Dateien AES-256 verschlüsselt",
+                "Adminbereich: Links im Kopf lesbar"
+            ]
+        },
+        {
+            version: "1.00.0022", date: "2026-12-12", changes: [
+                "Adminbereich: Erklärung \"Was passiert beim stündlichen Aufräumen?\""
+            ]
+        },
+        {
+            version: "1.00.0021", date: "2026-12-12", changes: [
+                "Kündigen ohne Kontoangaben: Hinweis auf die nicht erfüllbare Rückzahlungspflicht"
+            ]
+        },
+        {
+            version: "1.00.0020", date: "2026-12-12", changes: [
+                "IBAN-Prüfung beim Kündigen, Erstattung per GiroCode im Adminbereich"
+            ]
+        },
+        {
+            version: "1.00.0019", date: "2026-12-12", changes: [
+                "\"Vertrag kündigen und Konto löschen\" gekoppelt; Verlängern mit den Daten der letzten Bestellung"
+            ]
+        },
+        {
+            version: "1.00.0018", date: "2026-12-12", changes: [
+                "Kündigen mit anteiliger Erstattung und Rechnungskorrektur"
+            ]
+        },
+        {
+            version: "1.00.0001 - 1.00.0017", date: "", changes: [
+                "Frühere Lieferungen: Bewerbungen, Import, Konten mit Anmeldung, Zahlung, Rechnungen, Webhosting (Plesk) - Einzelheiten in AI/log/log.md"
+            ]
+        }
+    ];
+
+    /** Datum deutsch (13.12.2026). */
+    static formatDate(date = AppVersion.DATE) {
+        const [year, month, day] = String(date).split("-");
+        return year && month && day ? `${day}.${month}.${year}` : "";
+    }
+}

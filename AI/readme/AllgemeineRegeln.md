@@ -74,3 +74,8 @@
 ## Todos
 - Anforderungen die noch nicht erledigt werden konnten, und übersprungen wurden un der der `AI/workflow/todo.md` eintragen.
 - Jeder Punkt der abgearbeiteten todo-Liste in `AI/workflow/todo-done-history.md` eintragen und aus der  `AI/workflow/todo.md` entfernen.
+
+## Versionsnummer
+- Format `Version.Release.Build`, z. B. `1.00.0035`. Der Build entspricht der Nummer der ausgelieferten ZIP (`Bewerbungsmanager_v35.zip` -> `1.00.0035`).
+- Bei jeder Lieferung in `js/constants/AppVersion.js`: `VERSION` und `DATE` anpassen und oben in `HISTORY` einen Eintrag mit den Änderungen (kurz, für den Betreiber verständlich) ergänzen.
+- Angezeigt auf der Seite "Daten" und im Adminbereich unter "Version".

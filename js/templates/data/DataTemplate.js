@@ -1,4 +1,5 @@
 import { HtmlUtils } from "../../utils/HtmlUtils.js";
+import { AppVersion } from "../../constants/AppVersion.js";
 
 /**
  * Seite "Daten": Sichern und Wiederherstellen aller Daten dieses Browsers.
@@ -50,6 +51,15 @@ export class DataTemplate {
 
                     <div class="field">
                         <div id="dataStatus" class="data-status" role="status" aria-live="polite"></div>
+                    </div>
+
+                    <div class="field data-version">
+                        <label>Version</label>
+                        <p>Bewerbungsmanager <strong>${AppVersion.VERSION}</strong> vom ${AppVersion.formatDate()}</p>
+                        <details>
+                            <summary>Was ist neu?</summary>
+                            <ul>${(AppVersion.HISTORY[0]?.changes ?? []).map(change => `<li>${HtmlUtils.escape(change)}</li>`).join("")}</ul>
+                        </details>
                     </div>
                 </section>
             </section>
