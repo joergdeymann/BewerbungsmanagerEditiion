@@ -451,3 +451,48 @@
    background: none;
 }
 .payment-block.payment-block .cancel-iban-status:empty { display: none; }
+
+/* Haken-Zeilen (AGB, sofortiger Beginn, Kündigung bestätigen): ganze Zeile klickbar, Zeiger und Hervorhebung */
+.payment-block.payment-block .payment-check {
+   cursor: pointer;
+   padding: 6px 8px;
+   margin: 2px -8px;
+   border-radius: 6px;
+   transition: background-color 0.15s ease-in-out;
+}
+
+.payment-block.payment-block .payment-check:hover {
+   background: #eef2ff;
+}
+
+.payment-block.payment-block .payment-check input {
+   cursor: pointer;
+}
+
+.payment-block.payment-block .payment-check:has(input:disabled) {
+   cursor: default;
+   background: none;
+}
+
+/* Bestätigung nach der Rückkehr vom Zahlungsanbieter und dauerhafter Zahlungsstatus (oben im Block) */
+.payment-block.payment-block .payment-result {
+   margin: 0 0 12px;
+   font-weight: bold;
+}
+
+.payment-status {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 8px 12px;
+   margin: 0 0 14px;
+   padding: 8px 12px;
+   border-radius: 6px;
+   border-left: 4px solid #94a3b8;
+   background: #f1f5f9;
+   font-size: 0.92em;
+}
+
+.payment-status--ok { border-left-color: #2e7d32; background: #e8f5e9; }
+.payment-status--error { border-left-color: #d32f2f; background: #fdecea; }

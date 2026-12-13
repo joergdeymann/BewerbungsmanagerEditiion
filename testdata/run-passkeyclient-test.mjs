@@ -17,6 +17,7 @@ const instant = await failWith(denied, 0.3, { kind: "create", timeoutMs: 120000,
 const timedOut = await failWith(denied, 119.5, { kind: "create", timeoutMs: 120000 });
 const cancelled = await failWith(denied, 12, { kind: "create", timeoutMs: 120000, excluded: 1 });
 const existing = await failWith(Object.assign(new Error("x"), { name: "InvalidStateError" }), 3, { kind: "create" });
+const tls = await failWith(Object.assign(new Error("WebAuthn is not supported on sites with TLS certificate errors."), { name: "NotAllowedError" }), 0.1, { kind: "create" });
 const other = await failWith(new Error("Netzwerkfehler"), 1, {});
 let ok = null;
 let clock = 0;
@@ -26,6 +27,7 @@ const checks = [
     ["Sofort abgelehnt: Hinweis auf App-Browser, Vordergrund, Passkey-Speicher, technischer Grund", /sofort abgelehnt/.test(instant) && /Browser einer App/.test(instant) && /Technisch: NotAllowedError - The operation/.test(instant) && !/schon einen Passkey/.test(instant)],
     ["Nach Ablauf der Zeit: 'Zeit abgelaufen' mit Dauer", /^Zeit abgelaufen: Das Passkey-Fenster war 2 Minute/.test(timedOut)],
     ["Vom Nutzer abgebrochen, mit Hinweis auf vorhandenen Passkey", /^Abgebrochen: Das Passkey-Fenster wurde geschlossen/.test(cancelled) && /schon einen Passkey/.test(cancelled)],
+    ["Ungültiges Zertifikat: klare Meldung statt 'sofort abgelehnt'", /kein gültiges SSL-Zertifikat/.test(tls) && !/sofort abgelehnt/.test(tls) && /TLS certificate errors/.test(tls)],
     ["Schon eingerichtet und andere Fehler verständlich", /schon ein Passkey/.test(existing) && /InvalidStateError/.test(existing) && other === "Netzwerkfehler" && ok.id === "abc"]
 ];
 let failed = 0;

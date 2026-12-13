@@ -104,7 +104,9 @@ export class PasskeyClient {
         const timeout = (context.timeoutMs ?? 120000) / 1000;
         const create = context.kind === "create";
         let text;
-        if (name === "NotAllowedError") {
+        if (name === "NotAllowedError" && /TLS|certificate|Zertifikat/i.test(error?.message ?? "")) {
+            text = "Die Seite hat kein gültiges SSL-Zertifikat (HTTPS) - Browser erlauben Passkeys nur auf sicher verschlüsselten Seiten. Der Betreiber muss das Zertifikat einrichten (z.B. Let's Encrypt); bis dahin bitte die Code-App verwenden.";
+        } else if (name === "NotAllowedError") {
             if (seconds >= timeout - 3) {
                 text = `Zeit abgelaufen: Das Passkey-Fenster war ${Math.round(seconds / 60) || 1} Minute(n) offen, ohne dass etwas bestätigt wurde. Bitte noch einmal versuchen.`;
             } else if (seconds < 2) {

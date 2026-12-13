@@ -82,7 +82,25 @@
             <li>Kostenloses Zertifikat von <strong>Let's Encrypt</strong> holen (für <code>bewerbungsmanager.dd-office.de</code>).</li>
             <li><strong>HTTP auf HTTPS umleiten</strong> (dauerhafte 301-Weiterleitung) einschalten.</li>
         </ol>
-        <p>Passkeys und die Anmeldung funktionieren nur über HTTPS.</p>
+        <p>Passkeys und die Anmeldung funktionieren nur über HTTPS <strong>mit gültigem Zertifikat</strong>. Chrome meldet sonst
+           beim Einrichten eines Passkeys: <code>WebAuthn is not supported on sites with TLS certificate errors</code>.</p>
+        <h3>So geht es in Plesk</h3>
+        <ol>
+            <li>Plesk &rarr; <strong>Websites &amp; Domains</strong> &rarr; bei <code>bewerbungsmanager.dd-office.de</code> &rarr; <strong>SSL/TLS-Zertifikate</strong>.</li>
+            <li>Bei Let's Encrypt <strong>"Installieren"</strong> bzw. "Holen Sie sich ein kostenloses Zertifikat": Haken bei
+                <code>bewerbungsmanager.dd-office.de</code> setzen, eine E-Mail-Adresse angeben, bestätigen. Das dauert etwa eine Minute;
+                Plesk verlängert das Zertifikat danach selbst (alle 90 Tage).</li>
+            <li>Auf derselben Seite <strong>"Umleitung von HTTP zu HTTPS"</strong> (301) einschalten.</li>
+            <li>Plesk &rarr; <strong>Hosting &amp; DNS</strong> &rarr; <strong>Hosting</strong> (Hosting-Einstellungen): "SSL/TLS-Unterstützung" muss an sein und als Zertifikat das Let's-Encrypt-Zertifikat der Subdomain gewählt sein (nicht "Standardzertifikat" oder eines für eine andere Adresse).</li>
+        </ol>
+        <div class="guide-ok"><strong>Prüfen:</strong> <code>https://bewerbungsmanager.dd-office.de</code> öffnen - das Schloss im Browser zeigt keine Warnung
+            ("Verbindung ist sicher"). Adminbereich &rarr; Werkzeuge zeigt "HTTPS: ja".</div>
+        <h3>Wenn Let's Encrypt nicht klappt</h3>
+        <ul>
+            <li><strong>Domain zeigt noch nicht auf den Server:</strong> Die Subdomain muss per DNS auf netcup zeigen (bei dir über den Eintrag <code>* A 202.61.233.27</code>). Nach neuen DNS-Einträgen einige Stunden warten.</li>
+            <li><strong>Zertifikat für eine falsche Adresse:</strong> Wurde die Subdomain neu angelegt (z.B. vorher unter <code>hosting202580...</code>), gilt ein altes Zertifikat nicht - neu holen wie oben.</li>
+            <li><strong>Browser zeigt weiter "Nicht sicher":</strong> Seite neu laden bzw. den Browser einmal schließen; im Schloss-Symbol unter "Zertifikat" steht, für welche Adresse es ausgestellt ist.</li>
+        </ul>
     </section>
 
     <section class="guide-step" data-step="3" data-title="3. Programm">

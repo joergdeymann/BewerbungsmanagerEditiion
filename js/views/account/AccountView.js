@@ -23,6 +23,33 @@ export class AccountView {
         this.state = { name: "loading" };
         this.me = null;
         this.root = null;
+        // Gewählter Bereich der Kontoseite; nach der Rückkehr vom Zahlungsanbieter "Zahlung"
+        this.area = new URLSearchParams(location.search).has("zahlung") ? "zahlung" : (AccountView.loadArea() ?? "zahlung");
+    }
+
+    static loadArea() {
+        try {
+            return sessionStorage.getItem("bm-account-area");
+        } catch {
+            return null;
+        }
+    }
+
+    /** Bereich wechseln, ohne neu zu zeichnen (Zahlungs- und Kündigungsblock bleiben erhalten). */
+    showArea(id) {
+        this.area = id;
+        this.state.area = id;
+        try {
+            sessionStorage.setItem("bm-account-area", id);
+        } catch {
+            // ohne Speicher gilt der Bereich nur bis zum Neuladen
+        }
+        this.root.querySelectorAll("[data-account-area]").forEach(panel => { panel.hidden = panel.dataset.accountArea !== id; });
+        this.root.querySelectorAll("[data-account-tab]").forEach(tab => {
+            const active = tab.dataset.accountTab === id;
+            tab.classList.toggle("account-tab--active", active);
+            tab.setAttribute("aria-selected", String(active));
+        });
     }
 
     async render(root) {
@@ -58,7 +85,7 @@ export class AccountView {
     }
 
     setState(state) {
-        this.state = { passkeySupported: PasskeyClient.isSupported(), ...state };
+        this.state = { passkeySupported: PasskeyClient.isSupported(), area: this.area, ...state };
         this.draw();
     }
 
@@ -86,8 +113,11 @@ export class AccountView {
     draw() {
         // Nur zeichnen, solange die Seite "Konto" offen ist (Antworten des Servers können später kommen)
         if (!this.root || !location.hash.startsWith("#/konto")) return;
-        this.root.innerHTML = this.template.render(this.state);
+        this.root.innerHTML = this.template.render({ ...this.state, area: this.area });
         this.event.bind(this.root, this);
+        this.root.querySelectorAll("[data-account-tab]").forEach(tab => {
+            tab.onclick = () => this.showArea(tab.dataset.accountTab);
+        });
         this.mountPayment();
     }
 

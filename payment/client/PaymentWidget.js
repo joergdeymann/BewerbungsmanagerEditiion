@@ -38,7 +38,7 @@ export class PaymentWidget {
     };
 
     static RESULT = {
-        ok: ["ok", "Danke! Die Zahlung ist eingegangen, die Laufzeit ist freigeschaltet."],
+        ok: ["ok", "Danke! Deine Zahlung ist eingegangen, die Laufzeit ist freigeschaltet. Die Rechnung kommt per E-Mail."],
         offen: ["info", "Die Zahlung wird noch vom Zahlungsanbieter geprüft. Die Freischaltung folgt automatisch."],
         abgebrochen: ["info", "Die Zahlung wurde abgebrochen. Es wurde nichts abgebucht."],
         fehler: ["error", "Die Zahlung konnte nicht abgeschlossen werden. Bitte erneut versuchen oder eine andere Zahlungsart wählen."]
@@ -126,12 +126,16 @@ export class PaymentWidget {
         return rate > 0 ? `inkl. ${rate} % Umsatzsteuer` : "keine Umsatzsteuer (Kleinunternehmer, § 19 UStG)";
     }
 
-    /** Ergebnis nach der Rückkehr vom Zahlungsanbieter (?zahlung=...) anzeigen und aus der Adresse entfernen. */
+    /**
+     * Ergebnis nach der Rückkehr vom Zahlungsanbieter (?zahlung=...) oben im Block anzeigen (bleibt stehen, bis
+     * die Seite verlassen wird) und aus der Adresse entfernen.
+     */
     readResult() {
         const params = new URLSearchParams(location.search);
         const result = params.get("zahlung");
         if (!result) return;
-        this.message = PaymentWidget.RESULT[result] ?? null;
+        this.result = result;
+        this.resultMessage = PaymentWidget.RESULT[result] ?? null;
         params.delete("zahlung");
         const query = params.toString();
         history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
@@ -158,6 +162,8 @@ export class PaymentWidget {
 
         this.container.innerHTML = `
             <div class="payment-block">
+                ${this.resultHtml()}
+                ${this.statusHtml()}
                 <h3>${esc(this.last ? "Laufzeit verlängern" : this.title)}</h3>
                 <p class="payment-price">${this.money(config.priceCentsPerMonth)} je Monat. Die Laufzeit verlängert sich ab heute bzw. ab dem Ende der bezahlten Zeit und endet automatisch - kein Abo, keine Kündigung nötig.</p>
                 ${none ? `<p class="payment-message payment-message--info">Zahlungen sind noch nicht eingerichtet.</p>` : `
@@ -247,6 +253,40 @@ export class PaymentWidget {
             </details>`;
     }
 
+    /** Bestätigung nach der Rückkehr vom Zahlungsanbieter - mit Betrag und Kennung der Zahlung. */
+    resultHtml() {
+        if (!this.resultMessage) return "";
+        const [type] = this.resultMessage;
+        let text = this.resultMessage[1];
+        const latest = (this.payments ?? [])[0];
+        if (this.result === "ok" && latest?.status === "paid") {
+            text = `Danke! Deine Zahlung über ${this.money(latest.amountCents)} (${latest.reference}) ist eingegangen, die Laufzeit ist freigeschaltet.${latest.invoiceNumber ? ` Die Rechnung ${latest.invoiceNumber} steht unten und kommt per E-Mail.` : ""}`;
+        }
+        return `<p class="payment-message payment-message--${type} payment-result" role="status">${PaymentWidget.escape(text)}</p>`;
+    }
+
+    /** Stand der letzten Zahlung - dauerhaft oben im Zahlungsbereich. */
+    statusHtml() {
+        const esc = PaymentWidget.escape;
+        const latest = (this.payments ?? []).find(payment => payment.status !== "created");
+        if (!latest) return "";
+        const method = { paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[latest.method] ?? latest.method;
+        const date = value => value ? new Date(value).toLocaleDateString("de-DE") : "";
+        const state = {
+            paid: `bezahlt am ${date(latest.paidAt)}`,
+            pending: "offen - wird nach Eingang freigeschaltet",
+            redirected: `bei ${method} begonnen - die Bestätigung des Anbieters steht noch aus`,
+            cancelled: "abgebrochen - es wurde nichts abgebucht",
+            rejected: "abgelehnt"
+        }[latest.status] ?? latest.status;
+        const tone = latest.status === "paid" ? "ok" : latest.status === "cancelled" || latest.status === "rejected" ? "error" : "info";
+        return `
+            <div class="payment-status payment-status--${tone}">
+                <span><strong>Zahlungsstatus:</strong> ${esc(latest.reference)} · ${latest.months === 1 ? "1 Monat" : `${latest.months} Monate`} · ${this.money(latest.amountCents)} per ${esc(method)} - ${esc(state)}</span>
+                ${latest.status === "redirected" ? `<button type="button" class="payment-button" data-payment-refresh>Status aktualisieren</button>` : ""}
+            </div>`;
+    }
+
     messageHtml() {
         if (!this.message) return "";
         const [type, text] = this.message;
@@ -317,6 +357,22 @@ export class PaymentWidget {
     }
 
     bind() {
+        const refresh = this.container.querySelector("[data-payment-refresh]");
+        if (refresh) refresh.onclick = async () => {
+            refresh.disabled = true;
+            const wasOpen = (this.payments ?? []).some(payment => payment.status === "redirected");
+            try {
+                await this.loadMine();
+                if (wasOpen && (this.payments ?? [])[0]?.status === "paid") {
+                    this.result = "ok";
+                    this.resultMessage = PaymentWidget.RESULT.ok;
+                    this.onPaid();
+                }
+            } catch (error) {
+                this.message = ["error", error.message];
+            }
+            this.draw();
+        };
         const select = this.container.querySelector("[data-payment-months]");
         if (select) select.onchange = () => { this.months = Number(select.value); this.bank = null; this.draw(); };
 

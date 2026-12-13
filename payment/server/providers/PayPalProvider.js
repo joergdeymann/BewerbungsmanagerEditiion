@@ -114,6 +114,17 @@ export class PayPalProvider {
         return { captureId: capture.id };
     }
 
+    /**
+     * Stand einer Bestellung lesen (für Zahlungen, bei denen der Käufer nicht zurückkam).
+     * @returns {Promise<string>} CREATED, PAYER_ACTION_REQUIRED, APPROVED, COMPLETED, VOIDED ...
+     */
+    async orderStatus(orderId) {
+        const result = await this.api(`/v2/checkout/orders/${encodeURIComponent(orderId)}`);
+        if (result.status === 404) return "NOT_FOUND";
+        if (!result.ok) throw new PaymentError(502, "PayPal-Bestellung konnte nicht gelesen werden.");
+        return String(result.data.status ?? "");
+    }
+
     static checkAmount(amount, payment) {
         if (amount?.currency_code !== payment.currency || amount?.value !== PayPalProvider.money(payment.amountCents)) {
             throw new PaymentError(400, "Betrag der PayPal-Zahlung stimmt nicht.");

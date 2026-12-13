@@ -71,6 +71,10 @@ Rechnungsadresse (`billing`). Keine Rechtsberatung.
 
 ## Kündigen mit Erstattung
 
+- `POST /admin/check {id}` (Admin): Stand einer begonnenen PayPal-/Kartenzahlung beim Anbieter abfragen. Kommt der
+  Käufer nicht zurück (Fenster zu, Zertifikatsfehler), bleibt die Zahlung `redirected`; `reconcile()` fragt nach
+  (bezahlt -> freischalten, VOIDED/abgelaufen bzw. nach 6 h -> `cancelled`) - automatisch beim Öffnen des Kontos
+  (`/mine`, höchstens alle 30 s je Zahlung) und beim stündlichen Aufräumen (`reconcileOpen()`, Zahlungen älter als 2 min).
 - `GET /contract-preview`, `POST /contract-cancel {confirm, iban?, holder?, waiveRefund?}`; Berechnung in `server/Cancellation.js`:
   Bestellung höchstens 14 Tage alt = Widerruf (voller Betrag, Nutzung dieser Bestellung endet sofort); sonst
   angefangener Monat bleibt, je voller Restmonat halber Monatspreis (auch für noch nicht begonnene Verlängerungen).

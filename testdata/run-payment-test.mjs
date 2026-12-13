@@ -23,6 +23,7 @@ const calls = [];
 const paypalOrders = new Map();
 let paypalCaptureAmount = null;       // anderer Betrag beim Abbuchen (Angriffsfall)
 let paypalVerify = "SUCCESS";
+const paypalStatus = new Map();         // Stand einer Bestellung beim Lesen (GET), z.B. APPROVED
 const stripeSessions = new Map();
 
 // ---------- nachgemachte Anbieter ----------
@@ -47,6 +48,11 @@ async function fakeFetch(url, init = {}) {
             const unit = order.purchase_units[0];
             return json(201, { id: capture[1], status: "COMPLETED", purchase_units: [{ reference_id: unit.reference_id, payments: { captures: [{ id: `CAP-${capture[1]}`, status: "COMPLETED", custom_id: unit.custom_id, amount: paypalCaptureAmount ?? unit.amount }] } }] });
         }
+        const read = /^\/v2\/checkout\/orders\/([^/]+)$/.exec(target.pathname);
+        if (read && (init.method ?? "GET") === "GET") {
+            if (!paypalOrders.has(read[1])) return json(404, { name: "RESOURCE_NOT_FOUND" });
+            return json(200, { id: read[1], status: paypalStatus.get(read[1]) ?? "PAYER_ACTION_REQUIRED" });
+        }
         if (target.pathname === "/v1/notifications/verify-webhook-signature") return json(200, { verification_status: paypalVerify });
     }
     if (target.host === "stripe.test") {
@@ -59,7 +65,7 @@ async function fakeFetch(url, init = {}) {
         const session = /^\/v1\/checkout\/sessions\/(.+)$/.exec(target.pathname);
         if (session) {
             const stored = stripeSessions.get(session[1]);
-            return json(200, { id: stored.id, payment_status: stored.payment_status, client_reference_id: stored.params.get("client_reference_id"), metadata: { paymentId: stored.params.get("metadata[paymentId]") }, amount_total: Number(stored.params.get("line_items[0][price_data][unit_amount]")), currency: stored.params.get("line_items[0][price_data][currency]") });
+            return json(200, { id: stored.id, status: stored.status ?? (stored.payment_status === "paid" ? "complete" : "open"), payment_status: stored.payment_status, client_reference_id: stored.params.get("client_reference_id"), metadata: { paymentId: stored.params.get("metadata[paymentId]") }, amount_total: Number(stored.params.get("line_items[0][price_data][unit_amount]")), currency: stored.params.get("line_items[0][price_data][currency]") });
         }
     }
     return json(404, {});
@@ -286,6 +292,32 @@ const limited = [];
 for (let index = 0; index < 6; index++) limited.push((await call("/withdraw", { body: { name: "Spam", contract: "x", email: "s@example.de" }, customer: null, ip: "10.9.9.9" })).status);
 const crossWithdraw = await call("/withdraw", { body: { name: "A", contract: "x", email: "a@b.de" }, customer: null, headers: { "sec-fetch-site": "cross-site" }, ip: "10.0.0.3" });
 
+// Käufer kommt nach PayPal/Karte nicht zurück: Nachfragen beim Anbieter (beim Öffnen des Kontos, Aufräumen, Admin)
+const paidBeforeReconcile = paid.length;
+const lostPayPal = await call("/start", { body: { months: 2, method: "paypal" }, customer: "kunde-2" });
+const lostOrder = new URL(lostPayPal.body.redirectUrl).searchParams.get("token");
+const mineStillOpen = (await call("/mine", { customer: "kunde-2" })).body.payments.find(payment => payment.id === lostPayPal.body.id);
+paypalStatus.set(lostOrder, "APPROVED");
+const mineTooSoon = (await call("/mine", { customer: "kunde-2" })).body.payments.find(payment => payment.id === lostPayPal.body.id);
+const adminCheckForeign = await call("/admin/check", { body: { id: lostPayPal.body.id } });
+const adminCheck = await call("/admin/check", { body: { id: lostPayPal.body.id }, admin: true });
+const adminCheckAgain = await call("/admin/check", { body: { id: lostPayPal.body.id }, admin: true });
+const lostStripe = await call("/start", { body: { months: 1, method: "card" }, customer: "kunde-2" });
+const lostSessionId = new URL(lostStripe.body.redirectUrl).pathname.split("/").pop();
+stripeSessions.get(lostSessionId).payment_status = "paid";
+const abandoned = await call("/start", { body: { months: 1, method: "paypal" }, customer: "kunde-2" });
+const abandonedOrder = new URL(abandoned.body.redirectUrl).searchParams.get("token");
+paypalStatus.set(abandonedOrder, "VOIDED");
+const reconcileFresh = await module.reconcileOpen();            // jünger als 2 Minuten: noch nicht
+const realNow = module.now;
+module.now = () => realNow() + 3 * 60 * 1000;
+const reconcileAll = await module.reconcileOpen();
+module.now = realNow;
+const afterReconcile = (await call("/mine", { customer: "kunde-2" })).body.payments;
+const stripeAfter = afterReconcile.find(payment => payment.id === lostStripe.body.id);
+const abandonedAfter = afterReconcile.find(payment => payment.id === abandoned.body.id);
+const reconcilePaid = paid.length - paidBeforeReconcile;
+
 server.close();
 
 // Mail mit Anhang
@@ -323,6 +355,9 @@ await fs.rm(tempDir, { recursive: true, force: true });
 
 const day = iso => iso?.slice(0, 10);
 const checks = [
+    ["Käufer nicht zurück: Konto öffnen fragt bei PayPal nach, freigeschaltet erst bei Zahlung, höchstens alle 30 s", mineStillOpen?.status === "redirected" && mineTooSoon?.status === "redirected"],
+    ["Admin: 'Beim Anbieter prüfen' nur für den Admin, schaltet bezahlte PayPal-Zahlung frei (einmal)", adminCheckForeign.status === 404 && adminCheck.body?.status === "paid" && adminCheckAgain.body?.status === "paid"],
+    ["Aufräumen: Karte bezahlt -> frei, PayPal abgebrochen -> abgebrochen, junge Zahlungen noch nicht", reconcileFresh.checked === 0 && reconcileAll.paid === 1 && reconcileAll.cancelled === 1 && stripeAfter?.status === "paid" && abandonedAfter?.status === "cancelled" && reconcilePaid === 2],
     ["Einstellungen: 2 Euro je Monat, 1-24 Monate, alle drei Zahlungsarten", config.body.priceCentsPerMonth === 200 && config.body.minMonths === 1 && config.body.maxMonths === 24 && config.body.methods.paypal && config.body.methods.card && config.body.methods.bank && config.body.methods.cardVia === "stripe"],
     ["Anlegen: nur angemeldet, nur 1-24 ganze Monate, nur bekannte Zahlungsarten, nur eigene Seite", notLoggedIn.status === 401 && tooMany.status === 400 && zero.status === 400 && fraction.status === 400 && unknownMethod.status === 400 && crossSite.status === 403],
 

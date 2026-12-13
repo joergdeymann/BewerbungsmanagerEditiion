@@ -213,7 +213,17 @@ const cleanupUsers = async () => {
     const files = await userStore.crypto.maintain(userStore.documentsDir);
     if (files.encrypted) console.log(`[Dateien] ${files.encrypted} ältere Dateien verschlüsselt.`);
     if (files.deleted) console.log(`[Dateien] ${files.deleted} nicht mehr entschlüsselbare Dateien gelöscht: ${files.deletedFiles.join(", ")}`);
+    // PayPal/Karte: Zahlungen, bei denen der Käufer nicht zurückkam, beim Anbieter nachfragen
+    let payments = { checked: 0, paid: 0, cancelled: 0 };
+    try {
+        payments = await paymentModule.reconcileOpen();
+        if (payments.paid || payments.cancelled) console.log(`[Zahlung] Nachgefragt: ${payments.paid} freigeschaltet, ${payments.cancelled} abgebrochen.`);
+    } catch (error) {
+        console.error("[Zahlung] Nachfragen fehlgeschlagen:", error.message);
+    }
     return {
+        paymentsPaid: payments.paid,
+        paymentsCancelled: payments.cancelled,
         users: removed.length,
         accounts: accounts.length,
         encrypted: files.encrypted,

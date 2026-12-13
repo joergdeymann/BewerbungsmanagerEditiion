@@ -149,7 +149,7 @@
             if (!rules) return "";
             const days = rules.reminderDays;
             const reminders = days.length ? `${days.slice(0, -1).join(", ")}${days.length > 1 ? " und " : ""}${days[days.length - 1]}` : "-";
-            const result = state.result ? `${state.result.users ?? 0} Benutzer-Ordner, ${state.result.accounts ?? 0} Konten gelöscht${state.result.encrypted ? `, ${state.result.encrypted} ältere Dateien verschlüsselt` : ""}${state.result.unreadableDeleted ? `, ${state.result.unreadableDeleted} nicht mehr lesbare Dateien gelöscht` : ""}` : "-";
+            const result = state.result ? `${state.result.users ?? 0} Benutzer-Ordner, ${state.result.accounts ?? 0} Konten gelöscht${state.result.encrypted ? `, ${state.result.encrypted} ältere Dateien verschlüsselt` : ""}${state.result.unreadableDeleted ? `, ${state.result.unreadableDeleted} nicht mehr lesbare Dateien gelöscht` : ""}${state.result.paymentsPaid ? `, ${state.result.paymentsPaid} Zahlungen nachträglich freigeschaltet` : ""}` : "-";
             return `
                 <details class="admin-help" id="cronHelp">
                     <summary>Was passiert beim stündlichen Aufräumen?</summary>
@@ -172,6 +172,7 @@
                         <li>Verlängert der Kunde vorher (neue Laufzeit), entfällt das - Erinnerungen und Löschung beginnen erst nach dem neuen Ablauf.</li>
                         <li><strong>Ältere Dateien verschlüsseln:</strong> Dateien, die vor der Verschlüsselung hochgeladen wurden, werden nachträglich verschlüsselt (neue Uploads sind es sofort, mit eigenem Schlüssel je Benutzer).</li>
                         <li><strong>Nicht mehr lesbare Dateien löschen:</strong> Dateien, die sich nicht mehr entschlüsseln lassen (Schlüssel des Benutzers fehlt oder ist beschädigt, Datei beschädigt), werden gelöscht, ebenso liegengebliebene Zwischendateien. Sicherung: Passt der Hauptschlüssel nicht (z.B. <code>DOCUMENTS_KEY</code> falsch eingetragen), wird <strong>nichts</strong> gelöscht und oben eine Warnung angezeigt.</li>
+                        <li><strong>Zahlungen nachprüfen:</strong> Hat ein Kunde mit PayPal oder Karte bezahlt, ist aber nicht zur Seite zurückgekommen (Fenster geschlossen, Netz weg), fragt das Aufräumen beim Anbieter nach: bezahlt &rarr; freischalten und Rechnung schicken; nach 6 Stunden ohne Abschluss &rarr; als abgebrochen markieren.</li>
                         <li>Fertig eingerichtete Konten ohne erfasste Zahlung (z.B. von dir freigeschaltet ohne Enddatum) werden nicht angefasst.</li>
                     </ol>
                     <h4>Was macht es nicht?</h4>

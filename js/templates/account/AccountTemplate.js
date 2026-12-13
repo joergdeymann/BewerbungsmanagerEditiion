@@ -104,7 +104,7 @@ export class AccountTemplate {
             <div class="field">
                 <label>E-Mail bestätigt: ${esc(state.email)}</label>
                 <p>Jetzt noch einen zweiten Schutz einrichten. Am einfachsten ist ein Passkey: Dein Gerät fragt
-                   nach Fingerabdruck, Gesicht oder PIN, ein Kennwort brauchst du nicht.</p>
+                   nach Fingerabdruck, Gesicht oder PIN.<br>Du brauchst kein Kennwort.</p>
                 ${state.passkeySupported
                     ? `<div><button type="button" class="primary" id="accountCreatePasskey">Passkey einrichten (empfohlen)</button></div>`
                     : `<p class="muted">Dieser Browser oder diese Adresse kann keine Passkeys (nötig: https oder http://localhost).</p>`}
@@ -179,26 +179,56 @@ export class AccountTemplate {
         `;
     }
 
+    /** Bereiche der Kontoseite (Reiter); die Ansicht merkt sich den gewählten. */
+    static AREAS = [
+        { id: "zahlung", label: "Zahlung" },
+        { id: "login", label: "Login" },
+        { id: "daten", label: "Persönliche Daten" },
+        { id: "loeschen", label: "Löschen" }
+    ];
+
     loggedIn(state) {
         const me = state.me;
         const sync = state.sync ?? {};
+        const area = AccountTemplate.AREAS.some(item => item.id === state.area) ? state.area : "zahlung";
+        const open = id => `class="account-area" data-account-area="${id}" role="tabpanel" ${id === area ? "" : "hidden"}`;
         return `
-            <div class="field">
-                <label>Angemeldet als</label>
-                <p>${esc(me.email)}</p>
+            <nav class="account-tabs" role="tablist" aria-label="Bereiche des Kontos">
+                ${AccountTemplate.AREAS.map(item => `<button type="button" role="tab" class="account-tab${item.id === area ? " account-tab--active" : ""}"
+                    data-account-tab="${item.id}" aria-selected="${item.id === area}">${item.label}</button>`).join("")}
+            </nav>
+
+            <div ${open("zahlung")}>
+                <div class="field account-contract">
+                    <label>Vertrag</label>
+                    ${this.payment(me)}
+                    <p class="muted"><a href="#/agb">AGB</a> · <a href="#/widerruf">Widerrufsbelehrung</a></p>
+                </div>
+                <div class="field"><div id="paymentBlock"></div></div>
+                <div class="field"><div id="cancelBlock"></div></div>
             </div>
-            <div class="field account-contract">
-                <label>Vertrag</label>
-                ${this.payment(me)}
-                <p class="muted"><a href="#/agb">AGB</a> · <a href="#/widerruf">Widerrufsbelehrung</a></p>
+
+            <div ${open("daten")}>
+                <div class="field">
+                    <label>Angemeldet als</label>
+                    <p>${esc(me.email)}</p>
+                </div>
+                <div class="field">
+                    <label>Abgleich mit dem Server</label>
+                    <p>${sync.error ? `Fehler: ${esc(sync.error)}` : sync.lastSync ? `Zuletzt: ${esc(sync.lastSync)}` : "Noch nicht abgeglichen"}</p>
+                    <div><button type="button" class="secondary" id="accountSyncNow">Jetzt abgleichen</button></div>
+                </div>
+                <div class="field">
+                    <label>Rechnungsadresse</label>
+                    <p class="muted">Wird bei der nächsten Bestellung unter "Zahlung" angegeben bzw. geändert.</p>
+                </div>
+                <div class="field">
+                    <label>Sicherung</label>
+                    <p class="muted">Alle Bewerbungen und Kontakte kannst du unter <a href="#/data">Daten</a> als Datei herunterladen.</p>
+                </div>
             </div>
-            <div class="field"><div id="paymentBlock"></div></div>
-            <div class="field"><div id="cancelBlock"></div></div>
-            <div class="field">
-                <label>Abgleich mit dem Server</label>
-                <p>${sync.error ? `Fehler: ${esc(sync.error)}` : sync.lastSync ? `Zuletzt: ${esc(sync.lastSync)}` : "Noch nicht abgeglichen"}</p>
-                <div><button type="button" class="secondary" id="accountSyncNow">Jetzt abgleichen</button></div>
-            </div>
+
+            <div ${open("login")}>
             <div class="field">
                 <label>Passkeys</label>
                 ${me.passkeys.length ? `<div class="account-list">${me.passkeys.map(passkey => `
@@ -231,9 +261,13 @@ export class AccountTemplate {
                 <label class="data-option"><input type="checkbox" id="accountLogoutClear" checked> Daten aus diesem Browser entfernen (sie bleiben im Konto)</label>
                 <div><button type="button" class="secondary" id="accountLogout">Abmelden</button></div>
             </div>
-            <div class="field">
-                <label>Konto löschen</label>
-                <div id="deleteBlock"></div>
+            </div>
+
+            <div ${open("loeschen")}>
+                <div class="field">
+                    <label>Konto löschen</label>
+                    <div id="deleteBlock"></div>
+                </div>
             </div>
         `;
     }

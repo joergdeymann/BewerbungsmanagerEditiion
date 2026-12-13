@@ -27,6 +27,22 @@ export class PaymentAdmin {
             `${payment.currency}${amount}`, "", "", `Erstattung ${payment.reference}`.slice(0, 140), ""].join("\n");
     }
 
+    /** Deutscher Status; "beim Anbieter" mit Knopf zum Nachfragen (Käufer nicht zurückgekommen). */
+    static STATUS = {
+        created: "angelegt",
+        redirected: "beim Anbieter - Rückkehr offen",
+        pending: "Überweisung offen",
+        paid: "bezahlt",
+        cancelled: "abgebrochen",
+        rejected: "abgelehnt"
+    };
+
+    static statusHtml(payment, esc) {
+        const text = esc(PaymentAdmin.STATUS[payment.status] ?? payment.status);
+        if (payment.status !== "redirected") return text;
+        return `${text}${payment.message ? `<br><small>${esc(payment.message)}</small>` : ""}<br><button type="button" class="secondary" data-payment-check="${esc(payment.id)}" title="Bei PayPal bzw. Stripe nachfragen, ob bezahlt wurde">Beim Anbieter prüfen</button>`;
+    }
+
     static formatIban(iban) {
         return String(iban ?? "").replace(/(.{4})/g, "$1 ").trim();
     }
@@ -125,9 +141,24 @@ export class PaymentAdmin {
                 <p class="admin-hint">Erstattung innerhalb von 14 Tagen über dieselbe Zahlungsart (z.B. PayPal &rarr; Rückzahlung); der Anteil für die schon genutzte Zeit darf einbehalten werden. Laufzeit des Kontos bei Bedarf unter "Konten" anpassen.</p>` : "<p>Keine Widerrufe.</p>"}
                 <h3>Letzte Zahlungen</h3>
                 ${recent.length ? `<table class="admin-table"><thead><tr><th>Datum</th><th>Kunde</th><th>Kennung</th><th>Monate</th><th>Betrag</th><th>Art</th><th>Status</th></tr></thead><tbody>
-                    ${recent.map(payment => row(payment, `${esc(payment.status)}${payment.invoiceNumber ? ` - <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}" target="_blank" rel="noopener">${esc(payment.invoiceNumber)}</a>${payment.eInvoice ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;format=xml" download="${esc(payment.invoiceNumber)}.xml">XML</a>` : ""}` : ""}${payment.withdrawn ? " - <strong>Widerruf</strong>" : ""}${payment.refund?.status === "waived" ? ` - gekündigt, Erstattung ${new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format((payment.refund.waivedCents ?? 0) / 100)} nicht möglich (Kunde ohne Kontoangaben)` : payment.refund && payment.refund.status !== "none" ? ` - Erstattung ${refundMoney(payment)} (${esc(payment.refund.status)})${payment.refund.correctionNumber ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction" target="_blank" rel="noopener">${esc(payment.refund.correctionNumber)}</a> · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction&amp;format=xml" download="${esc(payment.refund.correctionNumber)}.xml">XML</a>` : ""}` : ""}`)).join("")}
+                    ${recent.map(payment => row(payment, `${PaymentAdmin.statusHtml(payment, esc)}${payment.invoiceNumber ? ` - <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}" target="_blank" rel="noopener">${esc(payment.invoiceNumber)}</a>${payment.eInvoice ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;format=xml" download="${esc(payment.invoiceNumber)}.xml">XML</a>` : ""}` : ""}${payment.withdrawn ? " - <strong>Widerruf</strong>" : ""}${payment.refund?.status === "waived" ? ` - gekündigt, Erstattung ${new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format((payment.refund.waivedCents ?? 0) / 100)} nicht möglich (Kunde ohne Kontoangaben)` : payment.refund && payment.refund.status !== "none" ? ` - Erstattung ${refundMoney(payment)} (${esc(payment.refund.status)})${payment.refund.correctionNumber ? ` · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction" target="_blank" rel="noopener">${esc(payment.refund.correctionNumber)}</a> · <a href="${this.apiBase}/admin/invoice?id=${encodeURIComponent(payment.id)}&amp;doc=correction&amp;format=xml" download="${esc(payment.refund.correctionNumber)}.xml">XML</a>` : ""}` : ""}`)).join("")}
                 </tbody></table>` : "<p>Noch keine.</p>"}
             </div>`;
+
+        this.container.querySelectorAll("[data-payment-check]").forEach(button => {
+            button.onclick = async () => {
+                button.disabled = true;
+                try {
+                    const result = await this.request("/admin/check", { id: button.dataset.paymentCheck });
+                    this.message = result.status === "paid" ? "Bezahlt - freigeschaltet, Rechnung verschickt."
+                        : result.status === "cancelled" ? "Beim Anbieter nicht abgeschlossen - als abgebrochen markiert."
+                        : `Noch nicht abgeschlossen${result.message ? `: ${result.message}` : ""}.`;
+                } catch (error) {
+                    this.message = error.message;
+                }
+                this.render();
+            };
+        });
 
         this.container.querySelectorAll("[data-payment-confirm]").forEach(button => {
             button.onclick = () => this.action("/admin/confirm", button.dataset.paymentConfirm, "Eingang bestätigt, Laufzeit freigeschaltet, Kunde per Mail informiert.");

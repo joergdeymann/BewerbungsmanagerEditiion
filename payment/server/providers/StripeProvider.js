@@ -67,6 +67,17 @@ export class StripeProvider {
         return { sessionId: result.data.id, redirectUrl: result.data.url };
     }
 
+    /**
+     * Stand einer Checkout-Sitzung (für Zahlungen, bei denen der Käufer nicht zurückkam).
+     * @returns {Promise<{status: string, paymentStatus: string}>} status: open, complete, expired.
+     */
+    async sessionStatus(sessionId) {
+        const result = await this.api(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`);
+        if (result.status === 404) return { status: "expired", paymentStatus: "unpaid" };
+        if (!result.ok) throw new PaymentError(502, "Kartenzahlung konnte nicht gelesen werden.");
+        return { status: String(result.data.status ?? ""), paymentStatus: String(result.data.payment_status ?? "") };
+    }
+
     /** Sitzung nach der Rückkehr lesen und prüfen. */
     async verifySession(sessionId, payment) {
         const result = await this.api(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`);

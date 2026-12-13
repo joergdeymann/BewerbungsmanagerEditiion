@@ -418,3 +418,11 @@ a.button {
 .admin-passkeys table { margin: 0.4rem 0; }
 .admin-passkeys-add { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .admin-passkeys-add input { box-sizing: border-box; width: 18rem; max-width: 100%; height: var(--button-std-height); padding: 0 0.6rem; border: 1px solid #cbd5e1; border-radius: 7px; font: inherit; }
+
+/* Knöpfe im Kopf: alle gleich groß (Links und der Abmelden-Knopf) */
+.admin-header .admin-header-actions > a,
+.admin-header .admin-header-actions > button {
+   height: var(--button-std-height);
+   font-size: 13.5px;
+   font-family: inherit;
+}

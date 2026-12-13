@@ -30,6 +30,11 @@ import { Cancellation } from "./Cancellation.js";
  *                                    Überweisung durch den Admin), Rechnungskorrektur; onCancel informiert das Programm
  *   POST /withdraw {name, contract, email}   Widerruf erklären (ohne Anmeldung, begrenzt je IP)
  *   GET  /return/paypal|stripe ...   Rückkehr vom Anbieter (prüft, schaltet frei, leitet zurück ins Programm)
+ *   POST /admin/check {id}           Admin: Stand einer Zahlung beim Anbieter abfragen (Käufer nicht zurückgekommen)
+ *
+ * Kommt der Käufer nach PayPal/Karte nicht zurück (Fenster geschlossen, Zertifikatsfehler, Netz weg), bleibt
+ * die Zahlung "redirected". reconcile() fragt dann beim Anbieter nach und schaltet frei bzw. bricht ab:
+ * beim Öffnen des Kontos (mine), beim stündlichen Aufräumen (reconcileOpen) und per Admin-Knopf.
  *   POST /webhook/paypal|stripe      Benachrichtigungen der Anbieter (geprüft)
  *   GET  /invoice?id=...&format=pdf|xml   Rechnung (PDF) bzw. E-Rechnung (XML) einer eigenen bezahlten Zahlung
  *   GET  /admin/list, POST /admin/confirm {id}, POST /admin/reject {id}   nur Admin (Überweisungen)
@@ -165,6 +170,7 @@ export class PaymentModule {
                 case "GET /admin/list": return this.json(res, 200, await this.adminList(req));
                 case "POST /admin/confirm": return this.json(res, 200, await this.adminConfirm(req, await this.readJson(req)));
                 case "POST /admin/reject": return this.json(res, 200, await this.adminReject(req, await this.readJson(req)));
+                case "POST /admin/check": return this.json(res, 200, await this.adminCheck(req, await this.readJson(req)));
                 default: return this.json(res, 404, { error: "Unbekannte Anfrage." });
             }
         } catch (error) {
@@ -395,6 +401,9 @@ export class PaymentModule {
 
     async mine(req) {
         const customer = await this.customer(req);
+        // Begonnene PayPal-/Kartenzahlungen, bei denen der Käufer nicht zurückkam: beim Anbieter nachfragen
+        const open = await this.store.list(payment => payment.customerId === customer.id && payment.status === "redirected");
+        for (const payment of open) await this.reconcile(payment.id);
         const all = await this.store.list(payment => payment.customerId === customer.id);
         const payments = all.filter(payment => payment.status !== "created");
         const billing = all.find(payment => payment.billing)?.billing ?? null;
@@ -737,6 +746,79 @@ export class PaymentModule {
             await this.patch(payment.id, { message: error.message });
             return this.returnUrl("fehler", req);
         }
+    }
+
+    // ---------- Käufer nicht zurückgekommen: beim Anbieter nachfragen ----------
+
+    static RECONCILE_MIN_MS = 30 * 1000;            // höchstens alle 30 Sekunden je Zahlung nachfragen
+    static ABANDON_AFTER_MS = 6 * 60 * 60 * 1000;   // nach 6 Stunden ohne Abschluss als abgebrochen werten
+
+    /**
+     * Stand einer begonnenen PayPal-/Kartenzahlung beim Anbieter abfragen: bezahlt -> freischalten,
+     * abgelaufen/abgebrochen -> "cancelled". Fehler beim Anbieter ändern nichts.
+     * @param {string} id Zahlung.
+     * @param {{force?: boolean}} [options] force: auch innerhalb von 30 Sekunden erneut fragen (Admin).
+     * @returns {Promise<string>} Neuer Status.
+     */
+    async reconcile(id, { force = false } = {}) {
+        const payment = await this.store.get(id);
+        if (!payment || payment.status !== "redirected" || !payment.providerRef) return payment?.status ?? "unknown";
+        const now = this.now();
+        if (!force && payment.checkedAt && now - Date.parse(payment.checkedAt) < PaymentModule.RECONCILE_MIN_MS) return payment.status;
+        await this.patch(id, { checkedAt: new Date(now).toISOString() });
+        const old = now - Date.parse(payment.createdAt) > PaymentModule.ABANDON_AFTER_MS;
+        try {
+            if (payment.provider === "paypal") {
+                const status = await this.paypal.orderStatus(payment.providerRef);
+                if (status === "APPROVED" || status === "COMPLETED") {
+                    const result = await this.paypal.capture(payment.providerRef, payment);
+                    await this.activate(id, { captureId: result.captureId });
+                    return "paid";
+                }
+                if (status === "VOIDED" || status === "NOT_FOUND" || old) {
+                    await this.patch(id, { status: "cancelled", message: "Beim Zahlungsanbieter nicht abgeschlossen." });
+                    return "cancelled";
+                }
+            } else if (payment.provider === "stripe") {
+                const session = await this.stripe.sessionStatus(payment.providerRef);
+                if (session.paymentStatus === "paid") {
+                    await this.stripe.verifySession(payment.providerRef, payment);
+                    await this.activate(id, { sessionId: payment.providerRef });
+                    return "paid";
+                }
+                if (session.status === "expired" || old) {
+                    await this.patch(id, { status: "cancelled", message: "Beim Zahlungsanbieter nicht abgeschlossen." });
+                    return "cancelled";
+                }
+            }
+        } catch (error) {
+            await this.patch(id, { message: error.message });
+        }
+        return (await this.store.get(id))?.status ?? payment.status;
+    }
+
+    /** Alle begonnenen PayPal-/Kartenzahlungen (älter als 2 Minuten) prüfen - für das stündliche Aufräumen. */
+    async reconcileOpen() {
+        const result = { checked: 0, paid: 0, cancelled: 0 };
+        const now = this.now();
+        for (const payment of await this.store.list()) {
+            if (payment.status !== "redirected" || now - Date.parse(payment.createdAt) < 2 * 60 * 1000) continue;
+            result.checked++;
+            const status = await this.reconcile(payment.id, { force: true });
+            if (status === "paid") result.paid++;
+            if (status === "cancelled") result.cancelled++;
+        }
+        return result;
+    }
+
+    async adminCheck(req, body) {
+        this.requireAdmin(req);
+        const payment = await this.store.get(String(body.id ?? ""));
+        if (!payment) throw new PaymentError(404, "Zahlung nicht gefunden.");
+        if (payment.status !== "redirected") return { status: payment.status, payment: this.publicPayment(payment) };
+        const status = await this.reconcile(payment.id, { force: true });
+        const fresh = await this.store.get(payment.id);
+        return { status, message: fresh.message ?? null, payment: this.publicPayment(fresh) };
     }
 
     async returnCancel(url, req) {
