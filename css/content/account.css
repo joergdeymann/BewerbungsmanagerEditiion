@@ -127,3 +127,134 @@
 .account-area[hidden] {
    display: none;
 }
+
+/* ---------- Zahlung: Vertragskarte ---------- */
+.account-contract-card {
+   display: flex;
+   flex-direction: column;
+   gap: 18px;
+   padding: 22px 24px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-md, 12px);
+   background: #ffffff;
+}
+
+.account-contract-head {
+   display: flex;
+   align-items: flex-start;
+   justify-content: space-between;
+   gap: 16px;
+}
+
+.account-eyebrow {
+   font-size: 12px;
+   font-weight: 600;
+   letter-spacing: 0.05em;
+   text-transform: uppercase;
+   color: var(--text-muted, #64748b);
+}
+
+.account-contract-head h3 {
+   margin: 4px 0 0;
+   font-size: 20px;
+   color: var(--text-main, #0f172a);
+}
+
+.account-badge {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+   padding: 5px 12px;
+   border-radius: 999px;
+   font-size: 13px;
+   font-weight: 600;
+   white-space: nowrap;
+}
+
+.account-badge::before {
+   content: "";
+   width: 8px;
+   height: 8px;
+   border-radius: 50%;
+   background: currentColor;
+}
+
+.account-badge--neutral { background: #eef2f6; color: #334155; }
+.account-badge--ok { background: #dcfce7; color: #166534; }
+.account-badge--warn { background: #fef3c7; color: #92400e; }
+.account-badge--error { background: #fee2e2; color: #b91c1c; }
+
+.account-stats {
+   display: grid;
+   grid-template-columns: repeat(3, minmax(0, 1fr));
+   gap: 12px;
+   margin: 0;
+}
+
+.account-stat {
+   padding: 12px 14px;
+   border-radius: 10px;
+   background: #f8fafc;
+}
+
+.account-stat dt {
+   font-size: 13px;
+   color: var(--text-muted, #64748b);
+}
+
+.account-stat dd {
+   margin: 4px 0 0;
+   font-size: 17px;
+   font-weight: 600;
+   color: var(--text-main, #0f172a);
+}
+
+.account-contract-foot {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 12px 20px;
+   padding-top: 16px;
+   border-top: 1px solid var(--border-color, #e2e8f0);
+}
+
+.account-contract-foot p {
+   flex: 1 1 320px;
+   margin: 0;
+   font-size: 14px;
+   line-height: 1.5;
+   color: #475569;
+}
+
+.account-contract-foot .account-contract-text--error {
+   color: #b91c1c;
+}
+
+.account-contract-foot button {
+   flex: none;
+   padding: 0 1.25rem;
+   font-weight: 600;
+}
+
+.account-contract-foot button[hidden] {
+   display: none;
+}
+
+.account-area[data-account-area="zahlung"]:not([hidden]) {
+   display: flex;
+   flex-direction: column;
+   gap: 16px;
+}
+
+.account-legal {
+   margin: 0;
+   font-size: 13px;
+   color: var(--text-muted, #64748b);
+}
+
+@media (max-width: 640px) {
+   .account-stats {
+      grid-template-columns: 1fr;
+   }
+}

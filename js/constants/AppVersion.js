@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0035";
+    static VERSION = "1.00.0036";
     static DATE = "2026-12-13";
 
     /**
@@ -16,6 +16,14 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0036", date: "2026-12-13", changes: [
+                "Konto \"Zahlung\" aufgeräumt: Vertragskarte mit Zustand (Kostenlos, Aktiv, Gekündigt, Abgelaufen), bezahlt bis und Restlaufzeit",
+                "Vor dem ersten Kauf zwei Karten: \"Konto mit Laufzeit\" mit Vorteilen und \"Kostenlos\" mit dem, was ohne Kauf geht",
+                "Kaufen als Formular mit Zusammenfassung daneben; danach nur noch \"Laufzeit verlängern\" mit vorbelegten, aufklappbaren Angaben",
+                "\"Deine Zahlungen\" und \"Vertrag kündigen\" als Klappbereiche"
+            ]
+        },
         {
             version: "1.00.0035", date: "2026-12-13", changes: [
                 "Versionsnummer (Version.Release.Build = Nummer der Lieferung) auf der Seite \"Daten\" und im Adminbereich unter \"Version\" mit Verlauf"
