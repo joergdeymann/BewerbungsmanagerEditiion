@@ -258,3 +258,25 @@
       grid-template-columns: 1fr;
    }
 }
+
+/* Links im Zahlungsbereich als Textlinks (die App gestaltet a sonst als Kästchen) */
+.account-legal a,
+.account-contract-card a,
+.account-area .payment-block p a,
+.account-area .payment-block .payment-hint a,
+.account-area .payment-block li a:not(.payment-link) {
+   display: inline;
+   padding: 0;
+   border: 0;
+   border-radius: 0;
+   background: none;
+   color: var(--primary-hover, #4338ca);
+   text-decoration: underline;
+}
+
+.account-legal a:hover,
+.account-contract-card a:hover,
+.account-area .payment-block p a:hover {
+   background: none;
+   color: var(--primary, #4f46e5);
+}

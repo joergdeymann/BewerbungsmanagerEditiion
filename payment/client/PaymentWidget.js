@@ -64,6 +64,7 @@ export class PaymentWidget {
         this.account = options.account ?? (() => ({}));
         this.offers = options.offers ?? null;
         this.onView = options.onView ?? (() => {});
+        this.onPayments = options.onPayments ?? (() => {});
         this.view = "overview";
         this.detailsOpen = false;
         this.historyOpen = false;
@@ -112,6 +113,7 @@ export class PaymentWidget {
     async loadMine(prefill = false) {
         const mine = await this.request("/mine");
         this.payments = mine.payments;
+        this.onPayments(this.payments);
         if (prefill && mine.billing && !Object.keys(this.billing).length) this.billing = { ...mine.billing };
         // Verlängern: Angaben der letzten Bestellung übernehmen (änderbar); Zustimmungen gelten je Bestellung neu
         if (prefill && mine.last && !this.lastApplied) {
@@ -207,7 +209,7 @@ export class PaymentWidget {
         const until = new Date(start);
         until.setMonth(until.getMonth() + months);
         if (until.getDate() !== start.getDate()) until.setDate(0);
-        return until.toLocaleDateString("de-DE");
+        return until.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
     }
 
     /** Darin enthaltene Umsatzsteuer als Text ("darin 19 % USt. 0,96 €") oder der Hinweis ohne Steuer. */

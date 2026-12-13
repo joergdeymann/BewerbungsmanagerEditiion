@@ -326,7 +326,7 @@ export class AccountTemplate {
                     <dl class="account-stats">
                         ${stat(running ? "Bezahlt bis" : "Bezahlt bis (abgelaufen)", this.date(me.paidUntil))}
                         ${stat("Restlaufzeit", running ? `${days} ${days === 1 ? "Tag" : "Tage"}` : "-")}
-                        ${stat(me.deleteAt && !running ? "Löschung am" : "Verlängerung", me.deleteAt && !running ? this.date(me.deleteAt) : "nur durch dich")}
+                        ${me.deleteAt && !running ? stat("Löschung am", this.date(me.deleteAt)) : `<div class="account-stat"><dt>Letzte Zahlung</dt><dd data-account-last>-</dd></div>`}
                     </dl>` : ""}
                 <div class="account-contract-foot">
                     <p class="${tone ? `account-contract-text--${tone}` : ""}">${esc(text)}</p>
@@ -337,6 +337,6 @@ export class AccountTemplate {
 
     date(value) {
         const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("de-DE");
+        return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
     }
 }
