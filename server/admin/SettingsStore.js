@@ -23,7 +23,36 @@ export class SettingsStore {
     async load() {
         SETTINGS.forEach(({ key }) => { this.base[key] = this.env[key]; });
         await this.readFile();
+        if (this.migrate()) await this.save();
         this.apply();
+    }
+
+    /**
+     * Ältere Einstellungen umziehen: ein Satz PayPal-/Stripe-Zugangsdaten (PAYPAL_CLIENT_ID ..., STRIPE_SECRET_KEY ...)
+     * -> getrennte Sätze für Test und Live. PayPal: in den Satz des eingestellten Modus; Stripe: nach dem Schlüssel
+     * (sk_live_ -> Live, sonst Test). Ältere Einträge der Einstellungsdatei (VPS) gelten über PaymentModule.fromEnv weiter.
+     * @returns {boolean} true, wenn sich etwas geändert hat.
+     */
+    migrate() {
+        const values = this.data.values;
+        let changed = false;
+        const move = (from, to) => {
+            if (values[from] === undefined) return;
+            if (values[to] === undefined || values[to] === "") values[to] = values[from];
+            delete values[from];
+            changed = true;
+        };
+        const paypalMode = String(values.PAYPAL_MODE ?? this.base.PAYPAL_MODE ?? "sandbox") === "live" ? "LIVE" : "SANDBOX";
+        move("PAYPAL_CLIENT_ID", `PAYPAL_${paypalMode}_CLIENT_ID`);
+        move("PAYPAL_CLIENT_SECRET", `PAYPAL_${paypalMode}_CLIENT_SECRET`);
+        move("PAYPAL_WEBHOOK_ID", `PAYPAL_${paypalMode}_WEBHOOK_ID`);
+        if (values.STRIPE_SECRET_KEY !== undefined) {
+            const stripeMode = /^(sk|rk)_live_/.test(String(values.STRIPE_SECRET_KEY)) ? "LIVE" : "TEST";
+            values.STRIPE_MODE ??= stripeMode.toLowerCase();
+            move("STRIPE_SECRET_KEY", `STRIPE_${stripeMode}_SECRET_KEY`);
+            move("STRIPE_WEBHOOK_SECRET", `STRIPE_${stripeMode}_WEBHOOK_SECRET`);
+        }
+        return changed;
     }
 
     async readFile() {

@@ -3,6 +3,7 @@ import { AccessControl } from "../AccessControl.js";
 import { SETTINGS } from "./SettingsDefinitions.js";
 import { MailLayout } from "../account/MailLayout.js";
 import dns from "node:dns/promises";
+import { PaymentModule } from "../../payment/server/PaymentModule.js";
 
 /**
  * Routen /api/admin/... (nur Admin): Einstellungen lesen und speichern, Haken der Einrichtungsanleitung,
@@ -202,32 +203,52 @@ export class AdminHandler {
     /**
      * Verbindung prüfen: PayPal (Anmeldung mit Client-ID/Secret), Stripe (Kontostand lesen).
      */
+    /**
+     * Verbindung zu PayPal bzw. Stripe prüfen - beide Sätze Zugangsdaten (Test und Live), der aktive ist markiert.
+     */
     async check(target) {
         const env = this.settings.env;
+        const { paypalModes, stripeModes, paypal, stripe } = PaymentModule.providerConfig(env);
         if (target === "paypal") {
-            const id = env.PAYPAL_CLIENT_ID;
-            const secret = env.PAYPAL_CLIENT_SECRET;
-            if (!id || !secret) return { ok: false, message: "Client-ID und Secret fehlen." };
-            const base = env.PAYPAL_API_BASE || (env.PAYPAL_MODE === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com");
-            const response = await this.fetch(`${base}/v1/oauth2/token`, {
-                method: "POST",
-                headers: { Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}`, "Content-Type": "application/x-www-form-urlencoded" },
-                body: "grant_type=client_credentials"
-            }).catch(() => null);
-            if (!response) return { ok: false, message: "PayPal ist nicht erreichbar." };
-            return response.ok
-                ? { ok: true, message: `Verbindung zu PayPal (${env.PAYPAL_MODE === "live" ? "Live" : "Sandbox"}) funktioniert.` }
-                : { ok: false, message: `PayPal lehnt die Anmeldung ab (${response.status}) - Client-ID/Secret und Modus prüfen.` };
+            const lines = [];
+            let activeOk = false;
+            for (const [mode, config] of Object.entries(paypalModes)) {
+                const name = mode === "live" ? "Live" : "Sandbox";
+                const active = mode === paypal.mode ? " (aktiv)" : "";
+                if (!config.clientId || !config.secret) {
+                    lines.push(`${name}${active}: nicht eingetragen`);
+                    continue;
+                }
+                const base = env.PAYPAL_API_BASE || (mode === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com");
+                const response = await this.fetch(`${base}/v1/oauth2/token`, {
+                    method: "POST",
+                    headers: { Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.secret}`).toString("base64")}`, "Content-Type": "application/x-www-form-urlencoded" },
+                    body: "grant_type=client_credentials"
+                }).catch(() => null);
+                const ok = Boolean(response?.ok);
+                if (active && ok) activeOk = true;
+                lines.push(`${ok ? "✓" : "✗"} ${name}${active}: ${!response ? "PayPal ist nicht erreichbar" : ok ? "Verbindung funktioniert" : `Anmeldung abgelehnt (${response.status}) - Client-ID/Secret prüfen`}`);
+            }
+            return { ok: activeOk, message: lines.join("\n") };
         }
         if (target === "stripe") {
-            const key = env.STRIPE_SECRET_KEY;
-            if (!key) return { ok: false, message: "Geheimer Schlüssel fehlt." };
-            const base = env.STRIPE_API_BASE || "https://api.stripe.com";
-            const response = await this.fetch(`${base}/v1/balance`, { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
-            if (!response) return { ok: false, message: "Stripe ist nicht erreichbar." };
-            return response.ok
-                ? { ok: true, message: `Verbindung zu Stripe funktioniert (${key.startsWith("sk_live") ? "Live" : "Testmodus"}).` }
-                : { ok: false, message: `Stripe lehnt den Schlüssel ab (${response.status}).` };
+            const lines = [];
+            let activeOk = false;
+            for (const [mode, config] of Object.entries(stripeModes)) {
+                const name = mode === "live" ? "Live" : "Test";
+                const active = mode === stripe.mode ? " (aktiv)" : "";
+                if (!config.secretKey) {
+                    lines.push(`${name}${active}: nicht eingetragen${active ? " - Kreditkarte läuft dann über PayPal" : ""}`);
+                    continue;
+                }
+                const wrongKind = mode === "live" ? !/^(sk|rk)_live_/.test(config.secretKey) : /^(sk|rk)_live_/.test(config.secretKey);
+                const base = env.STRIPE_API_BASE || "https://api.stripe.com";
+                const response = await this.fetch(`${base}/v1/balance`, { headers: { Authorization: `Bearer ${config.secretKey}` } }).catch(() => null);
+                const ok = Boolean(response?.ok) && !wrongKind;
+                if (active && ok) activeOk = true;
+                lines.push(`${ok ? "✓" : "✗"} ${name}${active}: ${wrongKind ? `das ist kein ${name}-Schlüssel (${mode === "live" ? "sk_live_..." : "sk_test_..."} erwartet)` : !response ? "Stripe ist nicht erreichbar" : response.ok ? "Verbindung funktioniert" : `Schlüssel abgelehnt (${response.status})`}`);
+            }
+            return { ok: activeOk, message: lines.join("\n") };
         }
         throw Object.assign(new Error("Unbekannte Prüfung."), { status: 400 });
     }

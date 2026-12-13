@@ -8,6 +8,7 @@ import { PaymentError } from "../PaymentError.js";
  * Sitzung und prüft "bezahlt", Betrag, Währung und Zahlungs-Id. Zusätzlich Webhook mit Signaturprüfung.
  */
 export class StripeProvider {
+    static TIMEOUT_MS = 20000;
     static API = "https://api.stripe.com";
     static WEBHOOK_TOLERANCE_SECONDS = 300;
 
@@ -19,7 +20,12 @@ export class StripeProvider {
         this.secretKey = config.secretKey;
         this.webhookSecret = config.webhookSecret || "";
         this.baseUrl = config.baseUrl || StripeProvider.API;
-        this.fetch = fetchImpl;
+        // Zeitgrenze je Anfrage: hängt Stripe, bleibt der Käufer sonst beim Zurückleiten stehen
+        this.fetch = (url, init = {}) => fetchImpl(url, { signal: AbortSignal.timeout(StripeProvider.TIMEOUT_MS), ...init })
+            .catch(error => {
+                if (error?.name === "TimeoutError" || error?.name === "AbortError") throw new PaymentError(504, "Stripe antwortet nicht (Zeitüberschreitung).");
+                throw new PaymentError(502, `Stripe ist nicht erreichbar (${error?.cause?.code ?? error?.message ?? "Netzwerkfehler"}).`);
+            });
     }
 
     static form(values, prefix = "") {
@@ -114,7 +120,7 @@ export class StripeProvider {
      * @returns {{type: "completed"|null, paymentId?: string, session?: object}}
      */
     parseWebhook(headers, rawBody, now = Date.now()) {
-        if (!this.webhookSecret) throw new PaymentError(400, "Stripe-Webhook nicht eingerichtet (STRIPE_WEBHOOK_SECRET).");
+        if (!this.webhookSecret) throw new PaymentError(400, "Stripe-Webhook nicht eingerichtet (Webhook-Signatur im Adminbereich).");
         const header = String(headers["stripe-signature"] ?? "");
         const parts = Object.fromEntries(header.split(",").map(part => part.split("=")).filter(pair => pair.length === 2).map(([k, v]) => [k.trim(), v.trim()]));
         const signatures = header.split(",").filter(part => part.trim().startsWith("v1=")).map(part => part.trim().slice(3));

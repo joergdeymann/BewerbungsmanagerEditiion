@@ -6,6 +6,7 @@ import { SettingsStore } from "../server/admin/SettingsStore.js";
 import { AdminHandler } from "../server/admin/AdminHandler.js";
 import { SETTINGS } from "../server/admin/SettingsDefinitions.js";
 import { SETUP_STEPS } from "../admin/SetupSteps.js";
+import { PaymentModule } from "../payment/server/PaymentModule.js";
 
 // Prüft die Pflege der Einstellungen im Adminbereich (data/settings.json über der Einstellungsdatei,
 // sofort wirksam, Geheimnisse maskiert, Prüfungen der Eingaben) und die Admin-Routen (nur Admin,
@@ -19,7 +20,7 @@ const before = { name: env.LEGAL_NAME };
 
 const badErrors = await store.update({ LEGAL_EMAIL: "keine-mail", BANK_IBAN: "DE00 1234", APP_URL: "https://x.de/pfad", PAYMENT_MIN_MONTHS: "drei", INVOICE_VAT_RATE: "15", LEGAL_CITY: "a\nb" });
 const afterBad = { email: env.LEGAL_EMAIL };
-const okErrors = await store.update({ LEGAL_NAME: "Jörg Muster", APP_URL: "https://bewerbung.example.de", BANK_IBAN: "DE89 3704 0044 0532 0130 00", SMTP_PASS: "", PAYPAL_CLIENT_SECRET: "geheim-secret-abcd", INVOICE_VAT_RATE: "0", UNBEKANNT: "x" });
+const okErrors = await store.update({ LEGAL_NAME: "Jörg Muster", APP_URL: "https://bewerbung.example.de", BANK_IBAN: "DE89 3704 0044 0532 0130 00", SMTP_PASS: "", PAYPAL_SANDBOX_CLIENT_SECRET: "geheim-secret-abcd", INVOICE_VAT_RATE: "0", UNBEKANNT: "x" });
 const afterOk = { ...env };
 const saved = JSON.parse(await fs.readFile(path.join(tempDir, "settings.json"), "utf-8"));
 const mode = (await fs.stat(path.join(tempDir, "settings.json"))).mode & 0o777;
@@ -66,12 +67,12 @@ const notAdminPost = await call("/settings", { values: { LEGAL_NAME: "Hacker" } 
 const crossSite = await call("/settings", { values: { LEGAL_NAME: "Hacker" } }, { "sec-fetch-site": "cross-site" });
 const overview = await call("/settings");
 const saveBad = await call("/settings", { values: { LEGAL_EMAIL: "x" } });
-const saveOk = await call("/settings", { values: { PAYPAL_CLIENT_ID: "cid", PAYPAL_MODE: "sandbox", STRIPE_SECRET_KEY: "sk_test_ok" } });
+const saveOk = await call("/settings", { values: { PAYPAL_SANDBOX_CLIENT_ID: "cid", PAYPAL_MODE: "sandbox", STRIPE_TEST_SECRET_KEY: "sk_test_ok" } });
 const changesAfterSave = changes;
 const testMailBad = await call("/test-mail", { to: "kaputt" });
 const testMail = await call("/test-mail", { to: "admin@example.de" });
 const checkPaypal = await call("/check", { target: "paypal" });
-await call("/settings", { values: { STRIPE_SECRET_KEY: "sk_test_falsch" } });
+await call("/settings", { values: { STRIPE_TEST_SECRET_KEY: "sk_test_falsch" } });
 const checkStripe = await call("/check", { target: "stripe" });
 const checklist = await call("/checklist", { step: "paypal", done: true });
 const preview = await call("/invoice-preview");
@@ -81,6 +82,18 @@ const einvoiceNotAdmin = await call("/einvoice-check", null, { "x-forwarded-for"
 server.close();
 await fs.rm(tempDir, { recursive: true, force: true });
 
+// Umzug älterer Einstellungen: ein Satz -> Satz des Modus (PayPal), nach Schlüssel (Stripe)
+const migrateDir = await fs.mkdtemp(path.join(os.tmpdir(), "bm-migrate-"));
+await fs.writeFile(path.join(migrateDir, "settings.json"), JSON.stringify({ values: { PAYPAL_MODE: "live", PAYPAL_CLIENT_ID: "alt-id", PAYPAL_CLIENT_SECRET: "alt-secret", PAYPAL_WEBHOOK_ID: "WH", STRIPE_SECRET_KEY: "sk_live_alt", STRIPE_WEBHOOK_SECRET: "whsec_alt" }, checklist: {} }));
+const migrateEnv = {};
+const migrated = new SettingsStore(migrateDir, migrateEnv);
+await migrated.load();
+const migratedFile = JSON.parse(await fs.readFile(path.join(migrateDir, "settings.json"), "utf-8")).values;
+const providers = PaymentModule.providerConfig(migrateEnv);
+const switched = PaymentModule.providerConfig({ ...migrateEnv, PAYPAL_MODE: "sandbox", PAYPAL_SANDBOX_CLIENT_ID: "sb-id", PAYPAL_SANDBOX_CLIENT_SECRET: "sb-secret", STRIPE_MODE: "test", STRIPE_TEST_SECRET_KEY: "sk_test_neu" });
+const legacyEnv = PaymentModule.providerConfig({ PAYPAL_MODE: "sandbox", PAYPAL_CLIENT_ID: "datei-id", PAYPAL_CLIENT_SECRET: "datei-secret", STRIPE_SECRET_KEY: "sk_test_datei" });
+await fs.rm(migrateDir, { recursive: true, force: true });
+
 const stepGroups = new Set(SETUP_STEPS.map(step => step.group).filter(Boolean));
 const settingGroups = new Set(SETTINGS.map(setting => setting.group));
 
@@ -88,21 +101,24 @@ const checks = [
     ["Laden: Werte der Einstellungsdatei bleiben, solange nichts gepflegt ist", before.name === "Aus Datei"],
     ["Prüfen: E-Mail, IBAN (Prüfziffer), Adresse ohne Pfad, Zahl, Auswahl, Zeilenumbruch - nichts gespeichert", badErrors.length === 6 && afterBad.email === undefined],
     ["Speichern: sofort in process.env, unbekannte Namen ignoriert", okErrors.length === 0 && afterOk.LEGAL_NAME === "Jörg Muster" && afterOk.APP_URL === "https://bewerbung.example.de" && afterOk.INVOICE_VAT_RATE === "0" && afterOk.UNBEKANNT === undefined],
-    ["Geheimnisse: leeres Feld = unverändert, Anzeige nur maskiert", afterOk.SMTP_PASS === "datei-geheim-1234" && viewOf("SMTP_PASS").value === "" && viewOf("SMTP_PASS").masked === "••••1234" && viewOf("PAYPAL_CLIENT_SECRET").masked === "••••abcd" && !JSON.stringify(view).includes("geheim-secret-abcd")],
+    ["Geheimnisse: leeres Feld = unverändert, Anzeige nur maskiert", afterOk.SMTP_PASS === "datei-geheim-1234" && viewOf("SMTP_PASS").value === "" && viewOf("SMTP_PASS").masked === "••••1234" && viewOf("PAYPAL_SANDBOX_CLIENT_SECRET").masked === "••••abcd" && !JSON.stringify(view).includes("geheim-secret-abcd")],
     ["Datei: nur gepflegte Werte, nur für den Besitzer lesbar (600)", saved.values.LEGAL_NAME === "Jörg Muster" && saved.values.SMTP_PASS === undefined && mode === 0o600],
     ["Herkunft angezeigt (Adminbereich / Einstellungsdatei)", viewOf("APP_URL").source === "admin" && viewOf("SMTP_PASS").source === "env"],
     ["Entfernen: es gilt wieder die Einstellungsdatei", afterRemove === "Aus Datei"],
     ["Haken der Anleitung gespeichert, ungültige Schritt-Namen ignoriert", Boolean(checklistAfter.mail) && Object.keys(checklistAfter).length === 1],
-    ["Neustart: gepflegte Werte werden wieder geladen", reloaded.env.APP_URL === "https://bewerbung.example.de" && reloaded.env.PAYPAL_CLIENT_SECRET === "geheim-secret-abcd"],
+    ["Neustart: gepflegte Werte werden wieder geladen", reloaded.env.APP_URL === "https://bewerbung.example.de" && reloaded.env.PAYPAL_SANDBOX_CLIENT_SECRET === "geheim-secret-abcd"],
 
     ["Routen: nur Admin (über Webserver 404), nur eigene Seite (403)", notAdmin.status === 404 && notAdminPost.status === 404 && crossSite.status === 403 && reloaded.env.LEGAL_NAME !== "Hacker"],
     ["Routen: Überblick mit Gruppen-Stand und Laufzeit-Angaben, ohne Geheimnisse", overview.status === 200 && overview.body.groups.basis.complete === true && overview.body.groups.mail.complete === false && overview.body.groups.stripe.complete === false && overview.body.runtime.host === "127.0.0.1" && !JSON.stringify(overview.body).includes("geheim-secret-abcd")],
     ["Routen: Fehler beim Speichern mit Meldung, Erfolg baut Mail/Bezahlung neu auf", saveBad.status === 400 && saveBad.body.error.includes("E-Mail") && saveOk.status === 200 && changesAfterSave === 1],
     ["Testmail: Adresse geprüft, Mail verschickt", testMailBad.status === 400 && testMail.status === 200 && mails[0]?.to === "admin@example.de"],
-    ["Verbindung prüfen: PayPal mit Client-ID/Secret ok, Stripe falscher Schlüssel erkannt", checkPaypal.body.ok === true && checkPaypal.body.message.includes("Sandbox") && checkStripe.body.ok === false && checkStripe.body.message.includes("401")],
+    ["Verbindung prüfen: PayPal mit Client-ID/Secret ok, Stripe falscher Schlüssel erkannt", checkPaypal.body.ok === true && /✓ Sandbox \(aktiv\)/.test(checkPaypal.body.message) && /Live: nicht eingetragen/.test(checkPaypal.body.message) && checkStripe.body.ok === false && checkStripe.body.message.includes("401")],
     ["Haken setzen über die Route, Musterrechnung als PDF", checklist.status === 200 && Boolean(checklist.body.checklist.paypal) && preview.status === 200 && preview.body.startsWith("%PDF")],
     ["Muster-E-Rechnung als XML, E-Rechnung prüfen (nur Admin)", previewXml.status === 200 && previewXml.body.includes("<Invoice") && einvoiceCheck.status === 200 && einvoiceCheck.body.xrechnung[0].includes("Telefon") && einvoiceNotAdmin.status === 404],
     ["Anleitung: AGB und Widerruf mit Hinweis \"muss angepasst werden\", Rechnungskopie einstellbar", SETUP_STEPS.find(step => step.id === "terms")?.warning?.includes("Muss angepasst werden") && SETUP_STEPS.find(step => step.id === "tax").actions.includes("einvoice-check") && viewOf("INVOICE_COPY_EMAIL")?.group === "tax"],
+    ["Umzug: alter PayPal-Satz in den Satz des Modus (Live), Stripe nach Schlüssel (sk_live -> Live, Modus Live)", migratedFile.PAYPAL_LIVE_CLIENT_ID === "alt-id" && migratedFile.PAYPAL_LIVE_CLIENT_SECRET === "alt-secret" && migratedFile.PAYPAL_LIVE_WEBHOOK_ID === "WH" && migratedFile.PAYPAL_CLIENT_ID === undefined && migratedFile.STRIPE_LIVE_SECRET_KEY === "sk_live_alt" && migratedFile.STRIPE_LIVE_WEBHOOK_SECRET === "whsec_alt" && migratedFile.STRIPE_MODE === "live" && migratedFile.STRIPE_SECRET_KEY === undefined],
+    ["Umschalten: Modus wählt den Satz, der andere bleibt für begonnene Zahlungen erhalten", providers.paypal.mode === "live" && providers.paypal.clientId === "alt-id" && providers.stripe.secretKey === "sk_live_alt" && switched.paypal.mode === "sandbox" && switched.paypal.clientId === "sb-id" && switched.paypalModes.live.clientId === "alt-id" && switched.stripe.secretKey === "sk_test_neu" && switched.stripeModes.live.secretKey === "sk_live_alt"],
+    ["Einstellungsdatei mit altem einzelnen Satz gilt weiter (für den eingestellten Modus)", legacyEnv.paypal.clientId === "datei-id" && legacyEnv.paypalModes.live.clientId === "" && legacyEnv.stripe.mode === "test" && legacyEnv.stripe.secretKey === "sk_test_datei"],
     ["Anleitung: zu jeder Einstellungsgruppe ein Schritt, Schritt-Ids eindeutig", [...settingGroups].every(group => stepGroups.has(group)) && new Set(SETUP_STEPS.map(step => step.id)).size === SETUP_STEPS.length]
 ];
 

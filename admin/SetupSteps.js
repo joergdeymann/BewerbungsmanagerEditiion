@@ -167,10 +167,10 @@ export const SETUP_STEPS = [
         steps: [
             "<strong>PayPal-Geschäftskonto</strong> anlegen (kostenlos) oder Privatkonto umwandeln: <a href=\"https://www.paypal.com/de/business\" target=\"_blank\" rel=\"noopener\">paypal.com/de/business</a>.",
             "Im Entwicklerbereich anmelden: <a href=\"https://developer.paypal.com/dashboard/applications\" target=\"_blank\" rel=\"noopener\">developer.paypal.com &rarr; Apps &amp; Credentials</a>. Oben zwischen <strong>Sandbox</strong> (Test) und <strong>Live</strong> umschalten - erst Sandbox.",
-            "<strong>\"Create App\"</strong> klicken, Namen vergeben (z.B. Bewerbungsmanager), Typ \"Merchant\". <strong>Client ID</strong> und <strong>Secret</strong> unten eintragen, Modus \"Sandbox\", speichern, \"Verbindung prüfen\".",
+            "<strong>\"Create App\"</strong> klicken, Namen vergeben (z.B. Bewerbungsmanager), Typ \"Merchant\". <strong>Client ID</strong> und <strong>Secret</strong> unten bei <strong>\"Sandbox: ...\"</strong> eintragen, Modus \"Sandbox\", speichern, \"Verbindung prüfen\".",
             "In der App &rarr; <strong>Webhooks &rarr; Add Webhook</strong>: URL <code>{{APP_URL}}/api/payment/webhook/paypal</code>, Ereignisse <code>Checkout order approved</code> und <code>Payment capture completed</code>. Die angezeigte <strong>Webhook ID</strong> unten eintragen.",
             "<strong>Testkauf:</strong> developer.paypal.com &rarr; Testing Tools &rarr; Sandbox Accounts, mit dem Personal-Konto in der App unter \"Konto\" eine Laufzeit kaufen.",
-            "<strong>Live schalten:</strong> oben auf Live umschalten, dort ebenfalls eine App und einen Webhook anlegen, Live-Daten eintragen, Modus \"Live\"."
+            "<strong>Live-Daten:</strong> im Entwicklerbereich oben auf Live umschalten, dort ebenfalls eine App und einen Webhook anlegen, die Daten bei <strong>\"Live: ...\"</strong> eintragen. Beide Sätze bleiben gespeichert - der <strong>Modus</strong> schaltet jederzeit zwischen Test (Spielgeld) und echten Zahlungen um. Im Testbetrieb sehen Kunden einen Hinweis, Rechnungen heißen TEST-... und zählen nicht zu den echten Nummern."
         ],
         actions: ["check-paypal"]
     },
@@ -181,11 +181,11 @@ export const SETUP_STEPS = [
         intro: "Stripe ist ein Zahlungsdienstleister für Kreditkarten (und Apple Pay, Google Pay ...), ohne Kundenkonto. Ohne Stripe läuft \"Mit Kreditkarte bezahlen\" über PayPal.",
         steps: [
             "Konto anlegen: <a href=\"https://dashboard.stripe.com/register\" target=\"_blank\" rel=\"noopener\">dashboard.stripe.com</a> - Angaben zur Person/Firma, Bankkonto für Auszahlungen, Identitätsprüfung.",
-            "Entwickler &rarr; <strong>API-Schlüssel</strong>: den geheimen Schlüssel (erst Testmodus <code>sk_test_...</code>) unten eintragen, speichern, \"Verbindung prüfen\".",
+            "Entwickler &rarr; <strong>API-Schlüssel</strong>: im Testmodus den geheimen Schlüssel <code>sk_test_...</code> bei <strong>\"Test: ...\"</strong> eintragen, im Live-Modus <code>sk_live_...</code> bei <strong>\"Live: ...\"</strong>. Der <strong>Modus</strong> wählt, welcher gilt. Speichern, \"Verbindung prüfen\".",
             "Entwickler &rarr; <strong>Webhooks</strong> &rarr; Endpunkt hinzufügen: URL <code>{{APP_URL}}/api/payment/webhook/stripe</code>, Ereignisse <code>checkout.session.completed</code> und <code>checkout.session.async_payment_succeeded</code>. Das <strong>Signatur-Geheimnis</strong> (<code>whsec_...</code>) unten eintragen.",
             "Einstellungen &rarr; Zahlungsmethoden: gewünschte Arten einschalten (Karte, ggf. Apple/Google Pay).",
             "Testkauf mit der Testkarte <code>4242 4242 4242 4242</code>, beliebiges Datum in der Zukunft, beliebige Prüfziffer.",
-            "Live schalten: im Dashboard auf Live wechseln, Live-Schlüssel und Live-Webhook eintragen."
+            "Für Live und Test je einen Webhook anlegen (gleiche URL) und die Signatur beim passenden Satz eintragen. Umschalten jederzeit über den Modus."
         ],
         actions: ["check-stripe"]
     },

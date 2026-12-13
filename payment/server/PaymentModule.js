@@ -90,8 +90,15 @@ export class PaymentModule {
         this.now = options.now ?? Date.now;
         this.store = PaymentStore.forDir(options.dataDir);
         const fetchImpl = options.fetch ?? fetch;
-        this.paypal = options.paypal?.clientId && options.paypal?.secret ? new PayPalProvider(options.paypal, fetchImpl) : null;
-        this.stripe = options.stripe?.secretKey ? new StripeProvider(options.stripe, fetchImpl) : null;
+        const paypal = config => (config?.clientId && config?.secret ? new PayPalProvider(config, fetchImpl) : null);
+        const stripe = config => (config?.secretKey ? new StripeProvider(config, fetchImpl) : null);
+        this.paypal = paypal(options.paypal);
+        this.paypalMode = options.paypal?.mode === "live" ? "live" : "sandbox";
+        this.stripe = stripe(options.stripe);
+        this.stripeMode = options.stripe?.mode === "live" ? "live" : "test";
+        // Zugänge des jeweils anderen Modus: für Zahlungen, die vor dem Umschalten begonnen wurden
+        this.paypalModes = Object.fromEntries(Object.entries(options.paypalModes ?? {}).map(([mode, config]) => [mode, mode === this.paypalMode ? this.paypal : paypal(config)]));
+        this.stripeModes = Object.fromEntries(Object.entries(options.stripeModes ?? {}).map(([mode, config]) => [mode, mode === this.stripeMode ? this.stripe : stripe(config)]));
         this.bank = options.bank?.iban && options.bank?.holder ? new BankTransferProvider(options.bank) : null;
         this.invoices = options.invoice?.invoiceDir ? new InvoiceService({ ...options.invoice, now: this.now }) : null;
         this.withdrawals = PaymentStore.forDir(options.dataDir, "withdrawals.json");
@@ -110,8 +117,9 @@ export class PaymentModule {
             minMonths: number(env.PAYMENT_MIN_MONTHS, 1),
             maxMonths: number(env.PAYMENT_MAX_MONTHS, 24),
             // *_API_BASE nur für Tests (nachgemachte Anbieter); im Betrieb leer lassen
-            paypal: { clientId: env.PAYPAL_CLIENT_ID, secret: env.PAYPAL_CLIENT_SECRET, mode: env.PAYPAL_MODE || "sandbox", webhookId: env.PAYPAL_WEBHOOK_ID, baseUrl: env.PAYPAL_API_BASE },
-            stripe: { secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET, baseUrl: env.STRIPE_API_BASE },
+            // Je Anbieter zwei Sätze Zugangsdaten (Test/Live), der Modus wählt den gültigen. Ältere einzelne Einträge
+            // (PAYPAL_CLIENT_ID ..., STRIPE_SECRET_KEY ...) gelten für den eingestellten Modus weiter.
+            ...PaymentModule.providerConfig(env),
             bank: { holder: env.BANK_HOLDER, iban: env.BANK_IBAN, bic: env.BANK_BIC, bankName: env.BANK_NAME },
             ...options,
             // Angaben für die Rechnung werden bei jeder Rechnung frisch gelesen (Einstellungen änderbar)
@@ -122,6 +130,64 @@ export class PaymentModule {
                 bank: () => ({ holder: env.BANK_HOLDER, iban: env.BANK_IBAN })
             } : options.invoice
         });
+    }
+
+    /**
+     * PayPal-/Stripe-Zugangsdaten je Modus aus den Einstellungen.
+     * @returns {{paypal: object, paypalModes: object, stripe: object, stripeModes: object}}
+     */
+    static providerConfig(env) {
+        const paypalMode = env.PAYPAL_MODE === "live" ? "live" : "sandbox";
+        const paypal = mode => {
+            const prefix = `PAYPAL_${mode.toUpperCase()}_`;
+            const legacy = mode === paypalMode;
+            return {
+                mode,
+                clientId: env[`${prefix}CLIENT_ID`] || (legacy ? env.PAYPAL_CLIENT_ID : ""),
+                secret: env[`${prefix}CLIENT_SECRET`] || (legacy ? env.PAYPAL_CLIENT_SECRET : ""),
+                webhookId: env[`${prefix}WEBHOOK_ID`] || (legacy ? env.PAYPAL_WEBHOOK_ID : ""),
+                baseUrl: env.PAYPAL_API_BASE
+            };
+        };
+        const legacyStripeMode = /^(sk|rk)_live_/.test(String(env.STRIPE_SECRET_KEY ?? "")) ? "live" : "test";
+        const stripeMode = env.STRIPE_MODE === "live" || env.STRIPE_MODE === "test" ? env.STRIPE_MODE : legacyStripeMode;
+        const stripe = mode => {
+            const prefix = `STRIPE_${mode.toUpperCase()}_`;
+            const legacy = mode === legacyStripeMode;
+            return {
+                mode,
+                secretKey: env[`${prefix}SECRET_KEY`] || (legacy ? env.STRIPE_SECRET_KEY : ""),
+                webhookSecret: env[`${prefix}WEBHOOK_SECRET`] || (legacy ? env.STRIPE_WEBHOOK_SECRET : ""),
+                baseUrl: env.STRIPE_API_BASE
+            };
+        };
+        return {
+            paypal: paypal(paypalMode),
+            paypalModes: { sandbox: paypal("sandbox"), live: paypal("live") },
+            stripe: stripe(stripeMode),
+            stripeModes: { test: stripe("test"), live: stripe("live") }
+        };
+    }
+
+    /** Ist der Modus ein Test (Spielgeld)? */
+    static isTestMode(mode) {
+        return mode === "sandbox" || mode === "test";
+    }
+
+    /** PayPal-Zugang, mit dem die Zahlung angelegt wurde (auch nach dem Umschalten des Modus). */
+    paypalFor(payment) {
+        const mode = payment?.providerMode;
+        const provider = !mode || mode === this.paypalMode ? this.paypal : this.paypalModes[mode];
+        if (!provider) throw new PaymentError(502, `PayPal (${mode === "live" ? "Live" : "Sandbox"}) ist nicht eingerichtet.`);
+        return provider;
+    }
+
+    /** Stripe-Zugang, mit dem die Zahlung angelegt wurde. */
+    stripeFor(payment) {
+        const mode = payment?.providerMode;
+        const provider = !mode || mode === this.stripeMode ? this.stripe : this.stripeModes[mode];
+        if (!provider) throw new PaymentError(502, `Stripe (${mode === "live" ? "Live" : "Test"}) ist nicht eingerichtet.`);
+        return provider;
     }
 
     /** Verfügbare Zahlungsarten. Karte: Stripe, sonst Gastzahlung über PayPal. */
@@ -249,7 +315,12 @@ export class PaymentModule {
             vatRate: this.vatRate(),
             addressRequiredAboveCents: PaymentModule.ADDRESS_REQUIRED_ABOVE_CENTS,
             withdrawalDays: PaymentModule.WITHDRAWAL_DAYS,
-            links: this.links
+            links: this.links,
+            // Testbetrieb: Hinweis für Kunden (Zahlungen mit Spielgeld)
+            testMode: {
+                paypal: Boolean(this.paypal) && PaymentModule.isTestMode(this.paypalMode),
+                card: this.stripe ? PaymentModule.isTestMode(this.stripeMode) : Boolean(this.paypal) && PaymentModule.isTestMode(this.paypalMode)
+            }
         };
     }
 
@@ -326,6 +397,8 @@ export class PaymentModule {
             currency: this.currency,
             method,
             provider: method === "bank" ? "bank" : method === "card" && this.stripe ? "stripe" : "paypal",
+            // Test (Sandbox/Stripe-Test) oder Live - bestimmt Zugangsdaten und Rechnungsnummern (TEST-...)
+            providerMode: method === "bank" ? null : method === "card" && this.stripe ? this.stripeMode : this.paypalMode,
             // Betreff / Verwendungszweck: Programm, Benutzer, Kennung
             purpose: `${this.productName} ${name} ${reference}`.slice(0, 140),
             description: `${this.productName} - ${label} - ${name} - ${reference}`,
@@ -381,6 +454,8 @@ export class PaymentModule {
             paidAt: payment.paidAt,
             purpose: payment.purpose,
             message: payment.message ?? null,
+            returnedAt: payment.returnedAt ?? null,
+            test: PaymentModule.isTestMode(payment.providerMode),
             invoiceNumber: payment.invoice?.number ?? null,
             eInvoice: Boolean(payment.invoice?.xmlPath),
             withdrawn: Boolean(payment.withdrawal),
@@ -648,12 +723,10 @@ export class PaymentModule {
             if (payment.provider === "bank") {
                 update = { status: "open" };
             } else if (payment.details?.captureId) {
-                if (!this.paypal) throw new PaymentError(502, "PayPal ist nicht mehr eingerichtet.");
-                const result = await this.paypal.refund(payment.details.captureId, refund.amountCents, payment.currency, `refund-${refund.id}`, `Erstattung ${payment.reference}`);
+                const result = await this.paypalFor(payment).refund(payment.details.captureId, refund.amountCents, payment.currency, `refund-${refund.id}`, `Erstattung ${payment.reference}`);
                 update = { status: "done", providerRefundId: result.refundId, providerStatus: result.status, doneAt: new Date(this.now()).toISOString() };
             } else if (payment.details?.sessionId) {
-                if (!this.stripe) throw new PaymentError(502, "Stripe ist nicht mehr eingerichtet.");
-                const result = await this.stripe.refund(payment.details.sessionId, refund.amountCents, `refund-${refund.id}`);
+                const result = await this.stripeFor(payment).refund(payment.details.sessionId, refund.amountCents, `refund-${refund.id}`);
                 update = { status: "done", providerRefundId: result.refundId, providerStatus: result.status, doneAt: new Date(this.now()).toISOString() };
             } else {
                 throw new PaymentError(502, "Zur Zahlung fehlt die Kennung des Anbieters.");
@@ -714,18 +787,30 @@ export class PaymentModule {
 
     // ---------- Rückkehr vom Anbieter ----------
 
+    /** Protokoll der Rückkehr (Server-Log, z.B. Plesk -> Node.js -> Protokolle) - zeigt, ob der Käufer ankam. */
+    log(message) {
+        (this.options.log ?? (text => console.log(text)))(`[Zahlung] ${message}`);
+    }
+
     async returnPayPal(url, req) {
         const payment = await this.store.get(String(url.searchParams.get("pid") ?? ""));
+        this.log(`Rückkehr von PayPal: ${payment?.reference ?? "unbekannte Zahlung"} (Status ${payment?.status ?? "-"})`);
         if (!payment || payment.provider !== "paypal") return this.returnUrl("fehler", req);
         if (payment.status === "paid") return this.returnUrl("ok", req);
 
         const orderId = url.searchParams.get("token") || payment.providerRef;
-        if (orderId !== payment.providerRef) return this.returnUrl("fehler", req);
+        if (orderId !== payment.providerRef) {
+            this.log(`PayPal-Rückkehr ${payment.reference}: Bestellnummer passt nicht (${orderId}).`);
+            return this.returnUrl("fehler", req);
+        }
+        await this.patch(payment.id, { returnedAt: new Date(this.now()).toISOString() });
         try {
-            const result = await this.paypal.capture(orderId, payment);
+            const result = await this.paypalFor(payment).capture(orderId, payment);
             await this.activate(payment.id, { captureId: result.captureId });
+            this.log(`PayPal ${payment.reference}: bezahlt und freigeschaltet.`);
             return this.returnUrl("ok", req);
         } catch (error) {
+            this.log(`PayPal ${payment.reference}: ${error.message}`);
             await this.patch(payment.id, { message: error.message });
             return this.returnUrl(error.status === 402 && /prüft/.test(error.message) ? "offen" : "fehler", req);
         }
@@ -733,13 +818,14 @@ export class PaymentModule {
 
     async returnStripe(url, req) {
         const payment = await this.store.get(String(url.searchParams.get("pid") ?? ""));
+        this.log(`Rückkehr von Stripe: ${payment?.reference ?? "unbekannte Zahlung"} (Status ${payment?.status ?? "-"})`);
         if (!payment || payment.provider !== "stripe") return this.returnUrl("fehler", req);
         if (payment.status === "paid") return this.returnUrl("ok", req);
 
         const sessionId = url.searchParams.get("session_id") || payment.providerRef;
         if (sessionId !== payment.providerRef) return this.returnUrl("fehler", req);
         try {
-            await this.stripe.verifySession(sessionId, payment);
+            await this.stripeFor(payment).verifySession(sessionId, payment);
             await this.activate(payment.id, { sessionId });
             return this.returnUrl("ok", req);
         } catch (error) {
@@ -769,9 +855,9 @@ export class PaymentModule {
         const old = now - Date.parse(payment.createdAt) > PaymentModule.ABANDON_AFTER_MS;
         try {
             if (payment.provider === "paypal") {
-                const status = await this.paypal.orderStatus(payment.providerRef);
+                const status = await this.paypalFor(payment).orderStatus(payment.providerRef);
                 if (status === "APPROVED" || status === "COMPLETED") {
-                    const result = await this.paypal.capture(payment.providerRef, payment);
+                    const result = await this.paypalFor(payment).capture(payment.providerRef, payment);
                     await this.activate(id, { captureId: result.captureId });
                     return "paid";
                 }
@@ -779,10 +865,11 @@ export class PaymentModule {
                     await this.patch(id, { status: "cancelled", message: "Beim Zahlungsanbieter nicht abgeschlossen." });
                     return "cancelled";
                 }
+                await this.patch(id, { message: `PayPal meldet: ${status} (${status === "PAYER_ACTION_REQUIRED" || status === "CREATED" ? "Käufer hat noch nicht bestätigt" : "noch nicht abgeschlossen"})` });
             } else if (payment.provider === "stripe") {
-                const session = await this.stripe.sessionStatus(payment.providerRef);
+                const session = await this.stripeFor(payment).sessionStatus(payment.providerRef);
                 if (session.paymentStatus === "paid") {
-                    await this.stripe.verifySession(payment.providerRef, payment);
+                    await this.stripeFor(payment).verifySession(payment.providerRef, payment);
                     await this.activate(id, { sessionId: payment.providerRef });
                     return "paid";
                 }
@@ -831,14 +918,27 @@ export class PaymentModule {
 
     // ---------- Webhooks ----------
 
+    /** PayPal-Webhook: Sandbox und Live schicken an dieselbe Adresse - geprüft mit dem Zugang, der die Signatur bestätigt. */
     async webhookPayPal(req) {
-        if (!this.paypal) throw new PaymentError(404, "PayPal nicht eingerichtet.");
-        const event = await this.paypal.parseWebhook(req.headers, await this.readRaw(req));
+        const providers = [...new Set([this.paypal, ...Object.values(this.paypalModes)].filter(Boolean))];
+        if (!providers.length) throw new PaymentError(404, "PayPal nicht eingerichtet.");
+        const raw = await this.readRaw(req);
+        let event = null;
+        let lastError = null;
+        for (const provider of providers) {
+            try {
+                event = await provider.parseWebhook(req.headers, raw);
+                break;
+            } catch (error) {
+                lastError = error;
+            }
+        }
+        if (!event) throw lastError;
         const payment = event.paymentId ? await this.store.get(event.paymentId) : null;
         if (!payment || payment.provider !== "paypal" || payment.status === "paid") return { ok: true };
 
         if (event.type === "approved") {
-            const result = await this.paypal.capture(event.orderId, payment);
+            const result = await this.paypalFor(payment).capture(event.orderId, payment);
             await this.activate(payment.id, { captureId: result.captureId });
         } else if (event.type === "completed") {
             PayPalProvider.checkAmount(event.amount, payment);
@@ -848,8 +948,20 @@ export class PaymentModule {
     }
 
     async webhookStripe(req) {
-        if (!this.stripe) throw new PaymentError(404, "Stripe nicht eingerichtet.");
-        const event = this.stripe.parseWebhook(req.headers, await this.readRaw(req), this.now());
+        const providers = [...new Set([this.stripe, ...Object.values(this.stripeModes)].filter(Boolean))];
+        if (!providers.length) throw new PaymentError(404, "Stripe nicht eingerichtet.");
+        const raw = await this.readRaw(req);
+        let event = null;
+        let lastError = null;
+        for (const provider of providers) {
+            try {
+                event = provider.parseWebhook(req.headers, raw, this.now());
+                break;
+            } catch (error) {
+                lastError = error;
+            }
+        }
+        if (!event) throw lastError;
         if (event.type !== "completed") return { ok: true };
         const payment = event.paymentId ? await this.store.get(event.paymentId) : null;
         if (!payment || payment.provider !== "stripe" || payment.status === "paid") return { ok: true };

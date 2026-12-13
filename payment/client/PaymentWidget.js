@@ -162,6 +162,7 @@ export class PaymentWidget {
 
         this.container.innerHTML = `
             <div class="payment-block">
+                ${this.testHtml()}
                 ${this.resultHtml()}
                 ${this.statusHtml()}
                 <h3>${esc(this.last ? "Laufzeit verlängern" : this.title)}</h3>
@@ -265,6 +266,14 @@ export class PaymentWidget {
         return `<p class="payment-message payment-message--${type} payment-result" role="status">${PaymentWidget.escape(text)}</p>`;
     }
 
+    /** Hinweis im Testbetrieb (PayPal-Sandbox bzw. Stripe-Test): kein echtes Geld. */
+    testHtml() {
+        const test = this.config?.testMode;
+        if (!test || (!test.paypal && !test.card)) return "";
+        const which = test.paypal && test.card ? "PayPal und Kreditkarte" : test.paypal ? "PayPal" : "Kreditkarte";
+        return `<p class="payment-message payment-message--info payment-test-mode"><strong>Testbetrieb:</strong> ${which} laufen gerade mit Spielgeld (Sandbox) - es wird nichts abgebucht, die Rechnung heißt TEST-... und ist keine gültige Rechnung.</p>`;
+    }
+
     /** Stand der letzten Zahlung - dauerhaft oben im Zahlungsbereich. */
     statusHtml() {
         const esc = PaymentWidget.escape;
@@ -282,7 +291,7 @@ export class PaymentWidget {
         const tone = latest.status === "paid" ? "ok" : latest.status === "cancelled" || latest.status === "rejected" ? "error" : "info";
         return `
             <div class="payment-status payment-status--${tone}">
-                <span><strong>Zahlungsstatus:</strong> ${esc(latest.reference)} · ${latest.months === 1 ? "1 Monat" : `${latest.months} Monate`} · ${this.money(latest.amountCents)} per ${esc(method)} - ${esc(state)}</span>
+                <span><strong>Zahlungsstatus:</strong> ${latest.test ? "<strong>[TEST]</strong> " : ""}${esc(latest.reference)} · ${latest.months === 1 ? "1 Monat" : `${latest.months} Monate`} · ${this.money(latest.amountCents)} per ${esc(method)} - ${esc(state)}</span>
                 ${latest.status === "redirected" ? `<button type="button" class="payment-button" data-payment-refresh>Status aktualisieren</button>` : ""}
             </div>`;
     }
@@ -329,7 +338,7 @@ export class PaymentWidget {
         const esc = PaymentWidget.escape;
         const rows = this.payments.map(payment => `
             <li class="payment-history-item payment-history-item--${esc(payment.status)}">
-                <span>${new Date(payment.createdAt).toLocaleDateString("de-DE")}: ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`},
+                <span>${payment.test ? "<strong>[TEST]</strong> " : ""}${new Date(payment.createdAt).toLocaleDateString("de-DE")}: ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`},
                     ${this.money(payment.amountCents)}, ${esc({ paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[payment.method] ?? payment.method)}
                     - ${esc(PaymentWidget.STATUS[payment.status] ?? payment.status)}${payment.status === "paid" && payment.paidAt ? ` am ${new Date(payment.paidAt).toLocaleDateString("de-DE")}` : ""}
                     <small>(${esc(payment.reference)})</small></span>

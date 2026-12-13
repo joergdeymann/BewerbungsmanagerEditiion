@@ -40,7 +40,10 @@ export class PaymentAdmin {
     static statusHtml(payment, esc) {
         const text = esc(PaymentAdmin.STATUS[payment.status] ?? payment.status);
         if (payment.status !== "redirected") return text;
-        return `${text}${payment.message ? `<br><small>${esc(payment.message)}</small>` : ""}<br><button type="button" class="secondary" data-payment-check="${esc(payment.id)}" title="Bei PayPal bzw. Stripe nachfragen, ob bezahlt wurde">Beim Anbieter prüfen</button>`;
+        const back = payment.returnedAt
+            ? `Käufer kam am ${new Date(payment.returnedAt).toLocaleString("de-DE")} zurück`
+            : "Käufer ist noch nicht zur Seite zurückgekommen";
+        return `${text}<br><small>${esc(back)}${payment.message ? ` · ${esc(payment.message)}` : ""}</small><br><button type="button" class="secondary" data-payment-check="${esc(payment.id)}" title="Bei PayPal bzw. Stripe nachfragen, ob bezahlt wurde">Beim Anbieter prüfen</button>`;
     }
 
     static formatIban(iban) {
@@ -97,7 +100,7 @@ export class PaymentAdmin {
             <tr>
                 <td>${new Date(payment.createdAt).toLocaleDateString("de-DE")}</td>
                 <td>${esc(payment.customerEmail ?? payment.customerName)}</td>
-                <td>${esc(payment.reference)}</td>
+                <td>${payment.test ? '<strong title="Testzahlung (Sandbox/Stripe-Test) - kein echtes Geld">TEST</strong> ' : ""}${esc(payment.reference)}</td>
                 <td>${payment.months}</td>
                 <td>${money(payment)}</td>
                 <td>${esc(payment.method)}</td>
@@ -119,7 +122,7 @@ export class PaymentAdmin {
                         <tr>
                             <td>${new Date(payment.refund.at).toLocaleDateString("de-DE")}</td>
                             <td>${esc(payment.customerEmail)}</td>
-                            <td>${esc(payment.reference)}</td>
+                            <td>${payment.test ? '<strong title="Testzahlung (Sandbox/Stripe-Test) - kein echtes Geld">TEST</strong> ' : ""}${esc(payment.reference)}</td>
                             <td><strong>${refundMoney(payment)}</strong><br><small>${payment.refund.type === "withdrawal" ? "Widerruf (voll)" : `${payment.refund.months} Restmonat(e) × ½`}</small></td>
                             <td>${this.refundTodo(payment, refundMoney(payment))}</td>
                             <td>${payment.refund.status === "processing" ? "läuft ..." : `<button type="button" class="primary" data-refund-done="${esc(payment.id)}">${payment.refundAdmin?.iban ? "Überwiesen" : "Erstattet"}</button>`}</td>

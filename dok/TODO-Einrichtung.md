@@ -96,11 +96,11 @@ Mindestlaufzeit, z.B. `PAYMENT_MIN_MONTHS=3`.
 - [ ] **PayPal-Geschäftskonto** (kostenlos) anlegen bzw. Privatkonto umwandeln: paypal.com/de/business.
 - [ ] **App anlegen** im Entwicklerbereich: developer.paypal.com -> Apps & Credentials -> "Create App".
       Erst **Sandbox** (Testgeld), später **Live**.
-- [ ] Eintragen: `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_MODE=sandbox` (später `live`).
+- [ ] Eintragen: `PAYPAL_SANDBOX_CLIENT_ID`, `PAYPAL_SANDBOX_CLIENT_SECRET` (später auch `PAYPAL_LIVE_...`), `PAYPAL_MODE=sandbox` bzw. `live` schaltet um.
 - [ ] **Webhook** anlegen (bei der App -> Webhooks -> Add Webhook):
       URL `https://bewerbung.example.de/api/payment/webhook/paypal`,
       Ereignisse `CHECKOUT.ORDER.APPROVED` und `PAYMENT.CAPTURE.COMPLETED`.
-      Die angezeigte **Webhook-ID** eintragen: `PAYPAL_WEBHOOK_ID`.
+      Die angezeigte **Webhook-ID** eintragen: `PAYPAL_SANDBOX_WEBHOOK_ID` bzw. `PAYPAL_LIVE_WEBHOOK_ID`.
       (Sorgt dafür, dass auch freigeschaltet wird, wenn jemand nach dem Zahlen den Tab schließt.)
 - [ ] **Testzahlung** mit Sandbox-Käuferkonto (developer.paypal.com -> Sandbox -> Accounts).
 - [ ] Für den echten Betrieb: Live-Zugangsdaten eintragen, `PAYPAL_MODE=live`, Live-Webhook anlegen.
@@ -109,10 +109,10 @@ Mindestlaufzeit, z.B. `PAYMENT_MIN_MONTHS=3`.
 Ohne Stripe läuft "Mit Kreditkarte bezahlen" über die Gastzahlung von PayPal.
 - [ ] Konto anlegen: dashboard.stripe.com (Firmen-/Personendaten, Bankkonto für Auszahlungen, Identitätsprüfung).
 - [ ] **Geheimen Schlüssel** kopieren (Entwickler -> API-Schlüssel; erst Testmodus `sk_test_...`, später `sk_live_...`):
-      `STRIPE_SECRET_KEY`.
+      `STRIPE_TEST_SECRET_KEY` bzw. `STRIPE_LIVE_SECRET_KEY` (`STRIPE_MODE` schaltet um).
 - [ ] **Webhook** anlegen (Entwickler -> Webhooks): URL `https://bewerbung.example.de/api/payment/webhook/stripe`,
       Ereignisse `checkout.session.completed` und `checkout.session.async_payment_succeeded`.
-      Signatur-Geheimnis (`whsec_...`) eintragen: `STRIPE_WEBHOOK_SECRET`.
+      Signatur-Geheimnis (`whsec_...`) eintragen: `STRIPE_TEST_WEBHOOK_SECRET` bzw. `STRIPE_LIVE_WEBHOOK_SECRET`.
 - [ ] Zahlungsarten im Dashboard wählen (Einstellungen -> Zahlungsmethoden; Karte, ggf. Apple/Google Pay).
 - [ ] Testzahlung mit Testkarte `4242 4242 4242 4242`, beliebiges Datum in der Zukunft, beliebige Prüfziffer.
 

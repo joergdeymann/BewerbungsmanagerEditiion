@@ -8,6 +8,7 @@ import { PaymentError } from "../PaymentError.js";
  * Zusätzlich Webhook (falls der Nutzer nach der Zahlung den Tab schließt), geprüft über die PayPal-API.
  */
 export class PayPalProvider {
+    static TIMEOUT_MS = 20000;
     static URLS = { sandbox: "https://api-m.sandbox.paypal.com", live: "https://api-m.paypal.com" };
 
     /**
@@ -19,7 +20,12 @@ export class PayPalProvider {
         this.secret = config.secret;
         this.webhookId = config.webhookId || "";
         this.baseUrl = config.baseUrl || PayPalProvider.URLS[config.mode === "live" ? "live" : "sandbox"];
-        this.fetch = fetchImpl;
+        // Zeitgrenze je Anfrage: hängt PayPal, bleibt der Käufer sonst auf der PayPal-Seite stehen
+        this.fetch = (url, init = {}) => fetchImpl(url, { signal: AbortSignal.timeout(PayPalProvider.TIMEOUT_MS), ...init })
+            .catch(error => {
+                if (error?.name === "TimeoutError" || error?.name === "AbortError") throw new PaymentError(504, "PayPal antwortet nicht (Zeitüberschreitung).");
+                throw new PaymentError(502, `PayPal ist nicht erreichbar (${error?.cause?.code ?? error?.message ?? "Netzwerkfehler"}).`);
+            });
         this.token = null;
     }
 
@@ -163,7 +169,7 @@ export class PayPalProvider {
     }
 
     async parseWebhook(headers, rawBody) {
-        if (!this.webhookId) throw new PaymentError(400, "PayPal-Webhook nicht eingerichtet (PAYPAL_WEBHOOK_ID).");
+        if (!this.webhookId) throw new PaymentError(400, "PayPal-Webhook nicht eingerichtet (Webhook-ID im Adminbereich).");
         let event;
         try {
             event = JSON.parse(rawBody);

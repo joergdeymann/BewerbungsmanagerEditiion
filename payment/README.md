@@ -126,11 +126,18 @@ Der Ordner `payment/client/` muss öffentlich ausgeliefert werden, `payment/serv
 | `PAYMENT_PRICE_CENTS_PER_MONTH` | Preis je Monat in Cent (Standard 200) |
 | `PAYMENT_CURRENCY` | Währung (Standard EUR) |
 | `PAYMENT_MIN_MONTHS`, `PAYMENT_MAX_MONTHS` | Laufzeit (Standard 1-24) |
-| `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | App bei developer.paypal.com |
-| `PAYPAL_MODE` | `sandbox` (Test) oder `live` |
-| `PAYPAL_WEBHOOK_ID` | Webhook `.../api/payment/webhook/paypal` (Ereignisse CHECKOUT.ORDER.APPROVED, PAYMENT.CAPTURE.COMPLETED) |
-| `STRIPE_SECRET_KEY` | optional, `sk_test_...`/`sk_live_...` |
-| `STRIPE_WEBHOOK_SECRET` | Webhook `.../api/payment/webhook/stripe` (checkout.session.completed) |
+| `PAYPAL_MODE` | `sandbox` (Test) oder `live` - wählt den Satz Zugangsdaten |
+| `PAYPAL_SANDBOX_CLIENT_ID`, `PAYPAL_SANDBOX_CLIENT_SECRET`, `PAYPAL_SANDBOX_WEBHOOK_ID` | Sandbox-App bei developer.paypal.com |
+| `PAYPAL_LIVE_CLIENT_ID`, `PAYPAL_LIVE_CLIENT_SECRET`, `PAYPAL_LIVE_WEBHOOK_ID` | Live-App; Webhook `.../api/payment/webhook/paypal` (CHECKOUT.ORDER.APPROVED, PAYMENT.CAPTURE.COMPLETED) |
+| `STRIPE_MODE` | `test` oder `live` - wählt den Schlüssel |
+| `STRIPE_TEST_SECRET_KEY`, `STRIPE_TEST_WEBHOOK_SECRET` | optional, `sk_test_...`, Test-Webhook |
+| `STRIPE_LIVE_SECRET_KEY`, `STRIPE_LIVE_WEBHOOK_SECRET` | optional, `sk_live_...`; Webhook `.../api/payment/webhook/stripe` (checkout.session.completed) |
+| (älter) `PAYPAL_CLIENT_ID` ..., `STRIPE_SECRET_KEY` ... | gelten für den eingestellten Modus weiter; im Adminbereich gepflegte werden beim Start umgezogen |
+
+Test und Live: Jede Zahlung merkt sich ihren Modus (`providerMode`). Abbuchen, Nachfragen, Erstattungen und
+Webhooks nutzen immer die Zugangsdaten, mit denen sie begonnen wurde - Umschalten ist jederzeit möglich.
+Testzahlungen bekommen eigene Rechnungsnummern `TEST-<Jahr>-00001` (Korrekturen `TESTK-...`), die echten
+Nummern bleiben lückenlos; `config().testMode` zeigt Kunden einen Hinweis.
 | `BANK_HOLDER`, `BANK_IBAN`, `BANK_BIC`, `BANK_NAME` | Bankverbindung für Überweisungen |
 | `INVOICE_VAT_RATE` | Umsatzsteuer in Prozent für Rechnungen (Standard 19; 0 = Kleinunternehmer) |
 | `LEGAL_NAME`, `LEGAL_STREET`, `LEGAL_CITY`, `LEGAL_EMAIL`, `LEGAL_TAX_ID`, `LEGAL_VAT_ID` | Verkäufer auf der Rechnung |

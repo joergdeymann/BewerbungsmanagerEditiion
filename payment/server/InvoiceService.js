@@ -53,6 +53,11 @@ export class InvoiceService {
         return `${prefix}-${year}-${String(counters[key]).padStart(5, "0")}`;
     }
 
+    /** Zahlung im Testbetrieb (PayPal-Sandbox, Stripe-Test)? */
+    static isTest(payment) {
+        return payment?.providerMode === "sandbox" || payment?.providerMode === "test";
+    }
+
     static money(cents) {
         return `${(cents / 100).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".")} €`;
     }
@@ -85,7 +90,9 @@ export class InvoiceService {
     async build(payment, details) {
         const issued = new Date(this.now());
         const year = issued.getFullYear();
-        const number = await this.nextNumber(year);
+        // Testzahlungen (Sandbox/Stripe-Test): eigene Nummern TEST-<Jahr>-00001, die echten bleiben lückenlos
+        const test = InvoiceService.isTest(payment);
+        const number = await this.nextNumber(year, test ? "TEST" : "RE");
         const { buffer, net, tax, rate } = this.render(payment, details, number, issued);
         const einvoice = this.einvoice(payment, details, number, issued);
         const relativePath = `${year}/${number}.pdf`;
@@ -108,7 +115,7 @@ export class InvoiceService {
         return FileLock.with(path.join(this.dir, "counter.json"), async () => {
             const issued = new Date(this.now());
             const year = issued.getFullYear();
-            const number = await this.nextNumber(year, "RK");
+            const number = await this.nextNumber(year, InvoiceService.isTest(payment) ? "TESTK" : "RK");
             const doc = {
                 originalNumber: payment.invoice?.number ?? "-",
                 originalDate: details.originalDate ?? payment.paidAt,
@@ -230,7 +237,8 @@ export class InvoiceService {
         pdf.text(left, 78, [seller.street, seller.city].filter(Boolean).join(", ") || "[Anschrift fehlt]", { size: 9, gray: true });
         pdf.text(left, 91, [seller.email, seller.vatId ? `USt-IdNr. ${seller.vatId}` : seller.taxId ? `Steuernummer ${seller.taxId}` : ""].filter(Boolean).join(" · "), { size: 9, gray: true });
 
-        pdf.text(left, 150, doc ? "Rechnungskorrektur" : "Rechnung", { size: 20, bold: true });
+        pdf.text(left, 150, `${InvoiceService.isTest(payment) ? "TEST - " : ""}${doc ? "Rechnungskorrektur" : "Rechnung"}`, { size: 20, bold: true });
+        if (InvoiceService.isTest(payment)) pdf.text(left + 300, 150, "Testzahlung - keine gültige Rechnung", { size: 9, bold: true });
         pdf.text(left, 178, "Rechnung an:", { size: 9, gray: true });
         const billing = payment.billing ?? null;
         const recipient = billing
@@ -316,7 +324,7 @@ export class InvoiceService {
      * @returns {Promise<Buffer|null>}
      */
     async read(relativePath) {
-        if (!/^\d{4}\/(RE|RK)-\d{4}-\d{5}\.(pdf|xml)$/.test(String(relativePath))) return null;
+        if (!/^\d{4}\/(RE|RK|TEST|TESTK)-\d{4}-\d{5}\.(pdf|xml)$/.test(String(relativePath))) return null;
         return fs.readFile(path.join(this.dir, relativePath)).catch(() => null);
     }
 }

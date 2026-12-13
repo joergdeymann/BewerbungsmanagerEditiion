@@ -30,10 +30,10 @@ const stripeSessions = new Map();
 async function fakeFetch(url, init = {}) {
     const target = new URL(url);
     const body = init.body ? String(init.body) : "";
-    calls.push({ url: target.pathname, method: init.method ?? "GET", body, headers: init.headers ?? {} });
+    calls.push({ url: target.pathname, host: target.host, method: init.method ?? "GET", body, headers: init.headers ?? {} });
     const json = (status, data) => ({ ok: status < 400, status, json: async () => data });
 
-    if (target.host === "paypal.test") {
+    if (target.host === "paypal.test" || target.host === "sandbox.paypal.test") {
         if (target.pathname === "/v1/oauth2/token") return json(200, { access_token: "TOKEN", expires_in: 3600 });
         if (target.pathname === "/v2/checkout/orders" && init.method === "POST") {
             const order = JSON.parse(body);
@@ -81,8 +81,9 @@ const makeModule = (overrides = {}) => new PaymentModule({
     productName: "Bewerbungsmanager",
     referencePrefix: "BM",
     returnPath: "/#/konto",
-    paypal: { clientId: "id", secret: "secret", mode: "sandbox", webhookId: "WH1", baseUrl: "https://paypal.test" },
-    stripe: { secretKey: "sk_test", webhookSecret: "whsec_test", baseUrl: "https://stripe.test" },
+    // Live-Modus (echte Rechnungsnummern RE-...); Sandbox wird unten eigens geprüft
+    paypal: { clientId: "id", secret: "secret", mode: "live", webhookId: "WH1", baseUrl: "https://paypal.test" },
+    stripe: { secretKey: "sk_live", webhookSecret: "whsec_test", mode: "live", baseUrl: "https://stripe.test" },
     bank: { holder: "Jörg Muster", iban: "DE89 3704 0044 0532 0130 00", bic: "COBADEFFXXX", bankName: "Testbank" },
     getCustomer: async req => customers[req.headers["x-test-customer"]] ?? null,
     isAdmin: req => req.headers["x-test-admin"] === "1",
@@ -318,6 +319,40 @@ const stripeAfter = afterReconcile.find(payment => payment.id === lostStripe.bod
 const abandonedAfter = afterReconcile.find(payment => payment.id === abandoned.body.id);
 const reconcilePaid = paid.length - paidBeforeReconcile;
 
+// Testbetrieb: Sandbox aktiv -> Hinweis, TEST-Rechnung; nach dem Umschalten auf Live läuft die Sandbox-Zahlung
+// mit den Sandbox-Zugangsdaten zu Ende (eigene Adresse sandbox.paypal.test)
+const sandboxModule = makeModule({
+    paypal: { clientId: "sb", secret: "sb-secret", mode: "sandbox", webhookId: "WH-SB", baseUrl: "https://sandbox.paypal.test" },
+    paypalModes: { live: { clientId: "id", secret: "secret", mode: "live", webhookId: "WH1", baseUrl: "https://paypal.test" } },
+    stripe: null
+});
+const sandboxServer = http.createServer(async (req, res) => { if (!(await sandboxModule.handle(req, res, new URL(req.url, "http://x").pathname))) { res.writeHead(404); res.end(); } });
+await new Promise(resolve => sandboxServer.listen(0, "127.0.0.1", resolve));
+const sandboxBase = `http://127.0.0.1:${sandboxServer.address().port}/api/payment`;
+const sandboxCall = async (pathName, { body, customer = "kunde-2", admin = false } = {}) => {
+    const response = await fetch(sandboxBase + pathName, {
+        method: body !== undefined ? "POST" : "GET", redirect: "manual",
+        headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), "x-test-customer": customer, ...(admin ? { "x-test-admin": "1" } : {}) },
+        body: body !== undefined ? JSON.stringify(body) : undefined
+    });
+    return { status: response.status, location: response.headers.get("location"), body: await response.json().catch(() => null) };
+};
+const sandboxConfig = await sandboxCall("/config");
+const sandboxStart = await sandboxCall("/start", { body: { months: 1, method: "paypal", acceptTerms: true, earlyStart: true } });
+sandboxServer.close();
+// Umschalten auf Live: neues Modul (wie nach dem Speichern im Adminbereich), Sandbox bleibt als zweiter Satz
+const liveModule = makeModule({
+    paypal: { clientId: "id", secret: "secret", mode: "live", webhookId: "WH1", baseUrl: "https://paypal.test" },
+    paypalModes: { sandbox: { clientId: "sb", secret: "sb-secret", mode: "sandbox", webhookId: "WH-SB", baseUrl: "https://sandbox.paypal.test" } },
+    stripe: null
+});
+const sandboxOrder = new URL(sandboxStart.body.redirectUrl).searchParams.get("token");
+const callsBeforeReturn = calls.length;
+const liveReturn = await liveModule.returnPayPal(new URL(`https://app.test/api/payment/return/paypal?pid=${sandboxStart.body.id}&token=${sandboxOrder}`), {});
+const returnHosts = calls.slice(callsBeforeReturn).map(item => item.host);
+const sandboxPaid = await liveModule.store.get(sandboxStart.body.id);
+const liveConfig = liveModule.config();
+
 server.close();
 
 // Mail mit Anhang
@@ -355,6 +390,9 @@ await fs.rm(tempDir, { recursive: true, force: true });
 
 const day = iso => iso?.slice(0, 10);
 const checks = [
+    ["Testbetrieb: Kunden sehen den Hinweis (Sandbox), Live nicht", sandboxConfig.body?.testMode?.paypal === true && liveConfig.testMode.paypal === false],
+    ["Umschalten: Sandbox-Zahlung läuft nach dem Wechsel auf Live mit den Sandbox-Zugangsdaten zu Ende", /zahlung=ok/.test(liveReturn) && sandboxPaid.status === "paid" && sandboxPaid.providerMode === "sandbox" && returnHosts.length > 0 && returnHosts.every(host => host === "sandbox.paypal.test")],
+    ["Testzahlung: Rechnung TEST-<Jahr>-00001, echte Nummern unberührt", /^TEST-\d{4}-00001$/.test(sandboxPaid.invoice?.number ?? "")],
     ["Käufer nicht zurück: Konto öffnen fragt bei PayPal nach, freigeschaltet erst bei Zahlung, höchstens alle 30 s", mineStillOpen?.status === "redirected" && mineTooSoon?.status === "redirected"],
     ["Admin: 'Beim Anbieter prüfen' nur für den Admin, schaltet bezahlte PayPal-Zahlung frei (einmal)", adminCheckForeign.status === 404 && adminCheck.body?.status === "paid" && adminCheckAgain.body?.status === "paid"],
     ["Aufräumen: Karte bezahlt -> frei, PayPal abgebrochen -> abgebrochen, junge Zahlungen noch nicht", reconcileFresh.checked === 0 && reconcileAll.paid === 1 && reconcileAll.cancelled === 1 && stripeAfter?.status === "paid" && abandonedAfter?.status === "cancelled" && reconcilePaid === 2],
