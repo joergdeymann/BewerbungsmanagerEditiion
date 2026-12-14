@@ -577,7 +577,9 @@ export class AccountHandler {
                 totp: Boolean(account.totp),
                 recoveryCodesLeft: account.recoveryCodes.length,
                 paidUntil: account.paidUntil ?? null,
-                deleteAt: this.paymentDeleteAt(account),
+                // Admin sieht das geplante Löschdatum immer (folgt "Bezahlt bis"; leer, wenn Bezahlt bis leer ist)
+                deleteAt: this.plannedDeleteAt(account),
+                deleteRunning: Boolean(this.paymentDeleteAt(account)),
                 cancelled: account.cancelled && account.cancelled.accessUntil === account.paidUntil ? account.cancelled : null,
                 adminAccess: this.activeAdminAccess(account),
                 adminChanges: (account.adminChanges ?? []).slice(0, 10)
@@ -589,6 +591,17 @@ export class AccountHandler {
     paymentDeleteAt(account) {
         const paidUntil = Date.parse(account.paidUntil ?? "");
         if (!Number.isFinite(paidUntil) || paidUntil > this.now()) return null;
+        if (account.cancelled?.deleteData && account.cancelled.accessUntil === account.paidUntil) return account.paidUntil;
+        return new Date(paidUntil + AccountConstants.PAYMENT_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    }
+
+    /**
+     * Geplantes Löschdatum für den Admin: Bezahlt bis + 60 Tage (bei Kündigung mit Löschen: Bezahlt bis),
+     * auch solange die Laufzeit noch läuft. Ohne Bezahlt bis: keins.
+     */
+    plannedDeleteAt(account) {
+        const paidUntil = Date.parse(account.paidUntil ?? "");
+        if (!Number.isFinite(paidUntil)) return null;
         if (account.cancelled?.deleteData && account.cancelled.accessUntil === account.paidUntil) return account.paidUntil;
         return new Date(paidUntil + AccountConstants.PAYMENT_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString();
     }

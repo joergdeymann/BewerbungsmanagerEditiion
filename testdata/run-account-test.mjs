@@ -421,6 +421,14 @@ const afterEdit = (await renew.call("/api/account/me", null, "GET")).body;
 const oldGone = await handler.accounts.findByEmail("verlaengert@example.de");
 const taken = await admin.call("/api/account/admin/update", { id: renewId, changes: { email: "ruhend@example.de" } });
 await admin.call("/api/account/admin/update", { id: renewId, changes: { email: "verlaengert@example.de", paidUntil: paidDate } });
+// "Löschung am" folgt "Bezahlt bis" (+60 Tage, auch in der Zukunft); leer, wenn Bezahlt bis leer ist
+const listOf = async () => (await admin.call("/api/account/admin/list", null, "GET")).body.accounts.find(account => account.id === renewId);
+const listPlanned = await listOf();
+await admin.call("/api/account/admin/update", { id: renewId, changes: { paidUntil: "" } });
+const listCleared = await listOf();
+await admin.call("/api/account/admin/update", { id: renewId, changes: { paidUntil: paidDate } });
+const plannedOk = Date.parse(listPlanned.deleteAt) - Date.parse(listPlanned.paidUntil) === 60 * day && listPlanned.deleteRunning === false
+    && listCleared.paidUntil === null && listCleared.deleteAt === null;
 const revoke = await renew.call("/api/account/admin-access/revoke", {});
 const afterRevoke = await admin.call("/api/account/admin/update", { id: renewId, changes: { paidUntil: "" } });
 await grantDirect("verlaengert@example.de");
@@ -456,6 +464,7 @@ server.close();
 await fs.rm(tempDir, { recursive: true, force: true });
 
 const checks = [
+    ["Admin: Löschung am folgt Bezahlt bis (+60 Tage), leer bei leerem Bezahlt bis", plannedOk],
     ["Freigabe: Admin ändert nur mit Erlaubnis des Benutzers (Felder, höchstens 30 Tage), Mail an alte und neue Adresse, zurückziehen sperrt wieder", consentOk],
     ["CBOR: Map, Liste, negative Zahlen, Bytes, true", cborOk],
     ["Code-App: RFC-6238-Beispiel (Zeit 59 s -> 287082)", rfcCode === "287082"],
@@ -501,7 +510,7 @@ const checks = [
     ["Zahlung abgelaufen: zweite Erinnerung an Tag 40, Konto-Seite zeigt Löschdatum", d40 === d20 + 1 && Boolean(meExpired?.deleteAt) && Date.parse(meExpired.deleteAt) === paidUntilMs + 60 * day],
     ["Zahlung abgelaufen: letzte Erinnerung 2 Tage vor der Löschung (Tag 58)", d57 === d40 && d58 === d40 + 1 && d59 === d58 && reminderSubjects[2]?.includes("2 Tagen")],
     ["Zahlung abgelaufen: an Tag 60 gelöscht (mit Dateien), Mail dazu", beforeDelete && removed60 === null && removedAt60.includes("ruhend@example.de") && idleFileGone && reminderSubjects.length === 4 && reminderSubjects[3].includes("gelöscht")],
-    ["Zahlung verlängert: keine Löschung, Daten bleiben", !removedAt60.includes("verlaengert@example.de") && Boolean(renewedKept) && renewedKept.deleteAt === null],
+    ["Zahlung verlängert: keine Löschung, Daten bleiben", !removedAt60.includes("verlaengert@example.de") && Boolean(renewedKept) && renewedKept.deleteRunning === false],
     ["Konto löschen: nur mit richtiger E-Mail, danach alles weg (Sitzungen, Dateien, Passkey)", deleteWrong.status === 400 && deleteOk.status === 200 && afterDelete.body.loggedIn === false && docsGone && loginAfterDelete.status === 200]
 ];
 
