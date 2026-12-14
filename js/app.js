@@ -7,6 +7,7 @@ import { DetailView } from "./views/detail/DetailView.js";
 import { EditView } from "./views/edit/EditView.js";
 import { SkillsView } from "./views/skills/SkillsView.js";
 import { DataView } from "./views/data/DataView.js";
+import { CalendarView } from "./views/calendar/CalendarView.js";
 import { AccountView } from "./views/account/AccountView.js";
 import { LegalView } from "./views/legal/LegalView.js";
 import { WithdrawView } from "./views/legal/WithdrawView.js";
@@ -66,6 +67,7 @@ const router = new Router(root, {
     "/detail/:id": (params) => new DetailView(appcache, params.id, skillCache),
     "/skills": () => new SkillsView(skillCache),
     "/data": () => new DataView(appcache, skillCache),
+    "/kalender": () => new CalendarView(appcache),
     "/konto": () => new AccountView(accountController),
     "/konto/link/:token": (params) => new AccountView(accountController, params.token),
     "/impressum": () => new LegalView("impressum"),
@@ -119,6 +121,7 @@ function updateActiveNav() {
     const area = hash === "#/" || hash.startsWith("#/detail") || hash.startsWith("#/edit") ? "#/"
         : hash.startsWith("#/skills") ? "#/skills"
         : hash.startsWith("#/data") ? "#/data"
+        : hash.startsWith("#/kalender") ? "#/kalender"
         : hash.startsWith("#/konto") ? "#/konto"
         : hash.startsWith("#/new") ? "#/new"
         : null;

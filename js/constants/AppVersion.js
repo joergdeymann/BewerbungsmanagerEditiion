@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0052";
+    static VERSION = "1.00.0053";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,12 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0053", date: "2026-12-14", changes: [
+                "Neuer Bereich \"Kalender\": Monatskacheln (jede Zeile eine Woche, mit KW), Tage mit Aktionen in den Statusfarben",
+                "1, 3 oder 12 Monate, monatsweise vor und zurück, \"Heute\"; Darüberfahren zeigt Firma und Status, Klick zeigt alle Aktionen des Tages mit Link zur Bewerbung"
+            ]
+        },
         {
             version: "1.00.0052", date: "2026-12-14", changes: [
                 "Aktiver Bereich in der Navigation dezenter: etwas hellerer Knopf mit lila Unterkante"
