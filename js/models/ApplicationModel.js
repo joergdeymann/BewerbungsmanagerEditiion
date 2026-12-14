@@ -14,6 +14,8 @@ export class ApplicationModel {
         this.signature = "";
         // Freie Notizen zur Bewerbung (Detailansicht, Abschnitt Bewerbung)
         this.notes = "";
+        // Anschreiben mit KI (Abschnitt "Anschreiben"): siehe CoverLetterDraft.empty()
+        this.coverLetterDraft = null;
         this.statusHistory = [];
         this.history = [];
     }
@@ -28,6 +30,7 @@ export class ApplicationModel {
             emailCoverLetter: this.emailCoverLetter ? this.emailCoverLetter.data : null,
             signature: this.signature,
             notes: this.notes,
+            coverLetterDraft: this.coverLetterDraft ? structuredClone(this.coverLetterDraft) : null,
             statusHistory: this.statusHistory.map(entry => entry.data),
             history: this.history.map(entry => entry.data)
         };
@@ -41,6 +44,7 @@ export class ApplicationModel {
         this.channel = raw.channel ?? this.channel;
         this.signature = raw.signature ?? this.signature;
         this.notes = raw.notes ?? this.notes;
+        if (raw.coverLetterDraft && typeof raw.coverLetterDraft === "object") this.coverLetterDraft = structuredClone(raw.coverLetterDraft);
 
         if (raw.coverLetter) {
             this.coverLetter = new UploadFileModel();

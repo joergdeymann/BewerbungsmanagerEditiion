@@ -24,6 +24,7 @@ import { AdminHandler } from "./server/admin/AdminHandler.js";
 import { Mailer } from "./server/account/Mailer.js";
 import { AdminAuth } from "./server/admin/AdminAuth.js";
 import { CronHandler } from "./server/CronHandler.js";
+import { AiHandler } from "./server/ai/AiHandler.js";
 
 // Port und Adresse über Umgebungsvariablen; Standard nur lokal erreichbar (ein Webserver davor leitet weiter).
 // Im eigenen Netz erreichbar machen: HOST=0.0.0.0
@@ -52,6 +53,8 @@ const documentHandler = new DocumentHandler(__dirname, userStore);
 const accountHandler = new AccountHandler({ dataDir: path.join(__dirname, "data"), userStore });
 const legalHandler = new LegalHandler(__dirname);
 accountHandler.legal = legalHandler; // AGB und Widerrufsbelehrung als Anhang der Bestellbestätigung
+// KI für das Anschreiben (Mistral); Schlüssel des Betreibers AI_API_KEY im Adminbereich
+const aiHandler = new AiHandler({ accounts: accountHandler.accounts });
 
 // Bezahlbaustein (payment/, Blackbox): Einstellungen aus PAYMENT_*, PAYPAL_*, STRIPE_*, BANK_*;
 // nach bestätigter Zahlung verlängert das Konto seine Laufzeit (paidUntil)
@@ -90,6 +93,9 @@ function buildPaymentModule() {
         dataDir: path.join(__dirname, "data"),
         productName: "Bewerbungsmanager",
         referencePrefix: "BM",
+        // KI-Guthaben für Anschreiben (aufladen mit 5, 10 oder 20 €; Verbrauch siehe server/ai/AiHandler.js)
+        creditPackages: [500, 1000, 2000],
+        creditLabel: "KI-Guthaben für Anschreiben",
         returnPath: "/#/konto",
         // Rechnungen (PDF und E-Rechnung XML) je Zahlung; Ordner nur für den Admin erreichbar (/invoices/<Jahr>/<Nummer>.pdf|.xml)
         invoiceDir: path.join(__dirname, "invoices"),
@@ -125,6 +131,10 @@ const server = http.createServer(async (req, res) => {
         req.userId = account ? account.documentsId : req.anonUserId;
 
         if (await accountHandler.handle(req, res, pathname, method)) {
+            return;
+        }
+
+        if (await aiHandler.handle(req, res, pathname, method)) {
             return;
         }
 

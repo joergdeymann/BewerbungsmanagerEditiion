@@ -13,6 +13,7 @@ import { WebAuthn, WebAuthnError } from "./WebAuthn.js";
 import { AccessControl } from "../AccessControl.js";
 import { Cookies } from "../Cookies.js";
 import { RateLimiter } from "../RateLimiter.js";
+import { AiCredit } from "../ai/AiCredit.js";
 import { Logger } from "../Logger.js";
 import { MailLayout } from "./MailLayout.js";
 
@@ -353,6 +354,11 @@ export class AccountHandler {
     async extendPaid(info) {
         const account = await this.accounts.get(info.customerId).catch(() => null);
         if (!account) return null;
+        if (info.product === "credit") {
+            // KI-Guthaben aufladen: keine Laufzeit, kein Leistungszeitraum
+            await this.accounts.update(account.id, data => { AiCredit.book(data, info.amountCents, "topup", info.reference, this.now()); });
+            return null;
+        }
 
         const now = this.now();
         const current = Date.parse(account.paidUntil ?? "");
@@ -377,6 +383,20 @@ export class AccountHandler {
         const rate = rawRate === "" ? 19 : Number(rawRate);
         const app = String(process.env.APP_URL ?? "").replace(/\/$/, "");
         const ordered = new Date(payment.consent?.at ?? payment.createdAt);
+        if (payment.product === "credit") {
+            return [
+                "Bestellbestätigung:",
+                `  Leistung:     Bewerbungsmanager - ${payment.label ?? "KI-Guthaben"} (wird je Anschreiben verbraucht, verfällt nicht)`,
+                `  Preis:        ${amount}${rate > 0 ? ` inkl. ${rate} % Umsatzsteuer` : " (keine Umsatzsteuer, § 19 UStG)"}`,
+                `  Zahlungsart:  ${{ paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[payment.method] ?? payment.method}`,
+                `  Bestellt am:  ${ordered.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" })} Uhr, Kennung ${payment.reference}`,
+                "",
+                "Sie haben die AGB akzeptiert und ausdrücklich verlangt, dass das Guthaben sofort - vor Ablauf der",
+                "Widerrufsfrist - nutzbar ist. Bei einem Widerruf erstatten wir das noch nicht verbrauchte Guthaben.",
+                `Widerrufen können Sie online: ${app}/#/widerrufen (Schaltfläche "Vertrag widerrufen" unten auf jeder Seite).`,
+                "AGB und Widerrufsbelehrung finden Sie im Anhang dieser E-Mail."
+            ];
+        }
         return [
             "Bestellbestätigung:",
             `  Leistung:     Bewerbungsmanager - Nutzung mit Konto, Laufzeit ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`} (endet automatisch)`,
@@ -423,7 +443,8 @@ export class AccountHandler {
         const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(payment.amountCents / 100);
         if (type === "bank-pending" && details.bank) {
             const bank = details.bank;
-            await this.mailTo(payment.customerEmail, null, `Bestellung und Überweisung für ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`} - Bewerbungsmanager`, [
+            const what = payment.product === "credit" ? (payment.label ?? "KI-Guthaben") : payment.months === 1 ? "1 Monat" : `${payment.months} Monate`;
+            await this.mailTo(payment.customerEmail, null, `Bestellung und Überweisung für ${what} - Bewerbungsmanager`, [
                 "vielen Dank für Ihre Bestellung. Bitte überweisen Sie den Betrag auf folgendes Konto:",
                 "",
                 `Empfänger:        ${bank.holder}`,
@@ -432,7 +453,9 @@ export class AccountHandler {
                 `Betrag:           ${amount}`,
                 `Verwendungszweck: ${bank.purpose}`,
                 "",
-                "Sobald der Betrag eingegangen ist, schalten wir die Laufzeit frei und senden Ihnen die Rechnung.",
+                payment.product === "credit"
+                    ? "Sobald der Betrag eingegangen ist, schreiben wir das Guthaben gut und senden Ihnen die Rechnung."
+                    : "Sobald der Betrag eingegangen ist, schalten wir die Laufzeit frei und senden Ihnen die Rechnung.",
                 "",
                 ...AccountHandler.contractLines(payment, amount)
             ].filter(line => line !== null), await this.legalAttachments());
@@ -440,6 +463,11 @@ export class AccountHandler {
         if (type === "paid") {
             const invoice = details.invoice;
             const until = details.period?.periodEnd;
+            let creditLine = "";
+            if (payment.product === "credit") {
+                const account = await this.accounts.get(payment.customerId).catch(() => null);
+                creditLine = `Ihr KI-Guthaben beträgt jetzt ${new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(AiCredit.balance(account) / 100)}.`;
+            }
             const files = invoice ? [
                 { filename: `${invoice.number}.pdf`, content: invoice.pdf, contentType: "application/pdf" },
                 ...(invoice.xml ? [{ filename: `${invoice.number}.xml`, content: invoice.xml, contentType: "application/xml" }] : [])
@@ -448,7 +476,7 @@ export class AccountHandler {
             const confirmation = payment.method !== "bank" && payment.consent;
             await this.mailTo(payment.customerEmail, null, `Zahlung erhalten${invoice ? ` - Rechnung ${invoice.number}` : ""} - Bewerbungsmanager`, [
                 `vielen Dank - Ihre Zahlung über ${amount} (${payment.reference}) ist eingegangen.`,
-                until ? `Ihr Konto ist jetzt bezahlt bis zum ${AccountHandler.formatDay(until)}.` : "",
+                until ? `Ihr Konto ist jetzt bezahlt bis zum ${AccountHandler.formatDay(until)}.` : creditLine,
                 "",
                 invoice ? `Die Rechnung ${invoice.number} finden Sie im Anhang - als PDF und als E-Rechnung (XML nach EN 16931${invoice.xrechnung ? ", XRechnung" : ""}).` : "",
                 invoice ? "Beides steht Ihnen auch auf der Konto-Seite zur Verfügung." : "",
@@ -582,7 +610,9 @@ export class AccountHandler {
                 deleteRunning: Boolean(this.paymentDeleteAt(account)),
                 cancelled: account.cancelled && account.cancelled.accessUntil === account.paidUntil ? account.cancelled : null,
                 adminAccess: this.activeAdminAccess(account),
-                adminChanges: (account.adminChanges ?? []).slice(0, 10)
+                adminChanges: (account.adminChanges ?? []).slice(0, 10),
+                creditCents: AiCredit.balance(account),
+                creditHistory: AiCredit.history(account, 10)
             });
         }
         return result.sort((a, b) => a.email.localeCompare(b.email));
@@ -607,6 +637,16 @@ export class AccountHandler {
     }
 
     async removeAccountData(account) {
+        // Restguthaben: Betreiber erfährt es (Erstattung auf Anfrage, AGB Abschnitt 4)
+        const credit = AiCredit.balance(account);
+        const owner = AccountHandler.ownerEmail();
+        if (credit > 0 && owner) {
+            await this.mailTo(owner, null, "Konto mit KI-Restguthaben gelöscht - Bewerbungsmanager", [
+                `Das Konto ${account.email} wurde gelöscht. Es hatte noch ${(credit / 100).toFixed(2).replace(".", ",")} € KI-Guthaben.`,
+                "Fragt der Kunde nach dem Restguthaben, bitte von Hand erstatten (PayPal bzw. Überweisung).",
+                ...AiCredit.history(account, 5).map(entry => `- ${entry.at.slice(0, 10)} ${entry.type} ${(entry.cents / 100).toFixed(2)} € ${entry.ref ?? ""}`)
+            ], [], "owner").catch(error => Logger.logError("AccountHandler.removeAccountData", error));
+        }
         await this.userStore.removeUser(account.documentsId);
         await this.sessions.removeAccount(account.id);
         this.sync.forget(account.id);
@@ -774,6 +814,20 @@ export class AccountHandler {
             if ((account.paidUntil ?? null) !== value) {
                 await this.accounts.update(account.id, data => { data.paidUntil = value; data.paymentNotice = null; });
                 done.push(value ? `Bezahlt bis auf ${AccountHandler.formatDay(value)} gesetzt` : "Bezahlt bis geleert (keine Laufzeit)");
+            }
+        }
+        if (changes.creditCents !== undefined && changes.creditCents !== "" && changes.creditCents !== null) {
+            // KI-Guthaben korrigieren (z.B. nach Widerruf oder Erstattung von Restguthaben): neuer Stand in Cent
+            allowed("credit");
+            const target = Number(changes.creditCents);
+            if (!Number.isInteger(target) || target < 0 || target > 100000) throw new AccountError(400, "Ungültiges Guthaben.");
+            const before = AiCredit.balance(account);
+            if (target !== before) {
+                await this.accounts.update(account.id, data => {
+                    AiCredit.book(data, target - before, "admin", String(changes.creditReason ?? "Korrektur durch den Support").slice(0, 80), this.now());
+                });
+                const euro = cents => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
+                done.push(`KI-Guthaben von ${euro(before)} auf ${euro(target)} geändert${changes.creditReason ? ` (${String(changes.creditReason).slice(0, 80)})` : ""}`);
             }
         }
         if (changes.clearCancellation) {

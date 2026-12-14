@@ -1,0 +1,598 @@
+/* ============================================================
+   ANSCHREIBEN GENERIEREN (Detail → Bewerbung & Ausgabe)
+   Aufklappbare Schritte wie Karten, Briefansicht als A4-Blatt.
+============================================================ */
+
+.cover-letter {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+}
+
+.cover-letter__step {
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-md, 10px);
+   background: var(--bg-card, #ffffff);
+   box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.06));
+}
+
+.cover-letter__step > summary {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 6px 12px;
+   padding: 12px 16px;
+   cursor: pointer;
+   list-style: none;
+   border-radius: var(--radius-md, 10px);
+}
+
+.cover-letter__step > summary::-webkit-details-marker {
+   display: none;
+}
+
+.cover-letter__step > summary::before {
+   content: "▸";
+   margin-right: 4px;
+   color: var(--text-muted, #64748b);
+   transition: transform 0.15s;
+}
+
+.cover-letter__step[open] > summary::before {
+   transform: rotate(90deg);
+}
+
+.cover-letter__step > summary:hover,
+.cover-letter__step > summary:focus-visible {
+   background: var(--bg-sub, #f8fafc);
+}
+
+.cover-letter__step-title {
+   flex: 1;
+   font-weight: 600;
+   color: var(--text-main, #0f172a);
+}
+
+.cover-letter__step-state {
+   font-size: 13px;
+   color: var(--text-muted, #64748b);
+}
+
+.cover-letter__step-body {
+   display: flex;
+   flex-direction: column;
+   gap: 12px;
+   padding: 4px 16px 16px;
+}
+
+.cover-letter__badge {
+   display: inline-block;
+   padding: 2px 8px;
+   border-radius: 999px;
+   font-size: 12px;
+}
+
+.cover-letter__badge--ok {
+   background: #dcfce7;
+   color: #166534;
+}
+
+.cover-letter__badge--todo {
+   background: var(--warning-light, #fef3c7);
+   color: #92400e;
+}
+
+.cover-letter__hint {
+   margin: 0;
+   font-size: 13px;
+   color: var(--text-muted, #64748b);
+}
+
+.cover-letter__warning {
+   margin: 0;
+   padding: 8px 12px;
+   border-radius: var(--radius-sm, 6px);
+   background: var(--warning-light, #fef3c7);
+   color: #92400e;
+   font-size: 13px;
+}
+
+.cover-letter__label {
+   font-size: 13px;
+   font-weight: 600;
+   color: var(--text-main, #0f172a);
+}
+
+/* ---------- Felder ---------- */
+
+.cover-letter__grid {
+   display: grid;
+   grid-template-columns: 1fr;
+   gap: 10px 14px;
+}
+
+@media (min-width: 720px) {
+   .cover-letter__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+}
+
+.cover-letter__stack {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+}
+
+.cover-letter__field {
+   display: flex;
+   flex-direction: column;
+   gap: 4px;
+   font-size: 13px;
+   color: var(--text-muted, #64748b);
+}
+
+.cover-letter__field input,
+.cover-letter__field textarea,
+.cover-letter__rules,
+.cover-letter__answer,
+.cover-letter__text-body,
+.cover-letter__prompt textarea,
+.cover-letter__inline select {
+   width: 100%;
+   box-sizing: border-box;
+   padding: 7px 9px;
+   border: 1px solid var(--border-color, #cbd5e1);
+   border-radius: var(--radius-sm, 6px);
+   background: #ffffff;
+   color: var(--text-input, #0f172a);
+   font: inherit;
+   font-size: 14px;
+}
+
+.cover-letter textarea {
+   resize: vertical;
+   line-height: 1.45;
+}
+
+.cover-letter input:focus,
+.cover-letter textarea:focus,
+.cover-letter select:focus {
+   outline: none;
+   border-color: var(--border-focus, var(--primary, #4f46e5));
+   box-shadow: 0 0 0 3px var(--primary-light, rgba(79, 70, 229, 0.15));
+}
+
+.cover-letter__field--wide {
+   max-width: 640px;
+}
+
+.cover-letter__actions {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px;
+}
+
+.cover-letter__actions--end {
+   justify-content: flex-end;
+}
+
+.cover-letter__inline {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   font-size: 13px;
+   color: var(--text-muted, #64748b);
+}
+
+.cover-letter__inline select {
+   width: auto;
+   max-width: 260px;
+}
+
+.cover-letter__check {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   font-size: 14px;
+}
+
+/* ---------- Unterschrift ---------- */
+
+.cover-letter__signature-box {
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+}
+
+.cover-letter__signature {
+   max-width: 240px;
+   max-height: 90px;
+   object-fit: contain;
+   align-self: flex-start;
+   border: 1px dashed var(--border-color, #cbd5e1);
+   border-radius: var(--radius-sm, 6px);
+   background: #ffffff;
+   padding: 4px;
+}
+
+/* ---------- Textlisten ---------- */
+
+.cover-letter__texts {
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+
+.cover-letter__text {
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+   padding: 6px 8px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-sm, 6px);
+   background: var(--bg-sub, #f8fafc);
+}
+
+.cover-letter__text-head {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+}
+
+.cover-letter__text-head input[type="checkbox"] {
+   width: 18px;
+   height: 18px;
+   flex: none;
+}
+
+.cover-letter__text-title {
+   flex: 1;
+   min-width: 0;
+   padding: 4px 6px;
+   border: 1px solid transparent;
+   border-radius: var(--radius-sm, 6px);
+   background: transparent;
+   font: inherit;
+   font-weight: 600;
+   color: var(--text-main, #0f172a);
+}
+
+.cover-letter__text-title:hover,
+.cover-letter__text-title:focus {
+   border-color: var(--border-color, #cbd5e1);
+   background: #ffffff;
+}
+
+.cover-letter__count {
+   flex: none;
+   font-size: 12px;
+   color: var(--text-muted, #64748b);
+}
+
+.cover-letter__text-head button {
+   flex: none;
+   min-width: 0;
+   width: 2rem;
+   padding: 0;
+}
+
+/* ---------- Erstellen ---------- */
+
+.cover-letter__modes {
+   display: grid;
+   grid-template-columns: 1fr;
+   gap: 8px;
+   margin: 0;
+   padding: 0;
+   border: 0;
+}
+
+@media (min-width: 720px) {
+   .cover-letter__modes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+}
+
+@media (min-width: 1100px) {
+   .cover-letter__modes {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+   }
+
+   .cover-letter__modes--three {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+   }
+}
+
+.cover-letter__mode--small {
+   padding: 8px 10px;
+}
+
+.cover-letter__field--full {
+   max-width: none;
+}
+
+.cover-letter__modes legend {
+   margin-bottom: 6px;
+}
+
+.cover-letter__mode {
+   display: flex;
+   gap: 8px;
+   align-items: flex-start;
+   padding: 10px 12px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-sm, 6px);
+   background: #ffffff;
+   cursor: pointer;
+}
+
+.cover-letter__mode span {
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+}
+
+.cover-letter__mode small {
+   color: var(--text-muted, #64748b);
+   font-size: 12px;
+   line-height: 1.35;
+}
+
+.cover-letter__mode--active {
+   border-color: var(--primary, #4f46e5);
+   box-shadow: inset 0 0 0 1px var(--primary, #4f46e5);
+   background: var(--primary-light, #eef2ff);
+}
+
+.cover-letter__howto {
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+   margin: 0;
+   padding-left: 20px;
+   font-size: 14px;
+}
+
+.cover-letter__key {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: flex-end;
+   gap: 8px;
+}
+
+.cover-letter__key .cover-letter__field {
+   flex: 1 1 280px;
+}
+
+.cover-letter__help,
+.cover-letter__prompt {
+   font-size: 13px;
+}
+
+.cover-letter__help summary,
+.cover-letter__prompt summary {
+   cursor: pointer;
+   color: var(--primary, #4f46e5);
+}
+
+.cover-letter__help ol {
+   margin: 8px 0;
+   padding-left: 20px;
+   display: flex;
+   flex-direction: column;
+   gap: 4px;
+}
+
+.cover-letter__prompt textarea {
+   margin-top: 8px;
+   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+   font-size: 12px;
+   background: var(--bg-sub, #f8fafc);
+}
+
+/* ---------- Bearbeiten: Werkzeugleiste und Briefansicht ---------- */
+
+.cover-letter__toolbar {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 6px;
+}
+
+.cover-letter__toolbar button {
+   min-width: 2.4rem;
+   border: 1px solid #cbd5e1;
+   background: #ffffff;
+   color: #334155;
+   box-shadow: none;
+}
+
+.cover-letter__toolbar button:hover {
+   transform: none;
+   border-color: var(--primary, #4f46e5);
+}
+
+.cover-letter__saved {
+   margin-left: auto;
+   font-size: 12px;
+   color: var(--text-muted, #64748b);
+}
+
+/* A4-Blatt: 210 mm breit, Ränder links 25 mm, rechts 20 mm (wie das PDF) */
+.letter-page {
+   box-sizing: border-box;
+   width: 100%;
+   max-width: 794px;
+   min-height: 600px;
+   margin: 0 auto;
+   padding: 6% 9.5% 8% 11.9%;
+   background: #ffffff;
+   color: #111111;
+   border: 1px solid #d4d4d8;
+   box-shadow: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.12));
+   font-family: Helvetica, Arial, sans-serif;
+   font-size: 15px;
+   line-height: 1.45;
+}
+
+.letter-page__head {
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+   padding-bottom: 8px;
+   border-bottom: 1px solid #8c8c8c;
+}
+
+.letter-page__name {
+   font-size: 21px;
+}
+
+.letter-page__contact {
+   font-size: 12px;
+   color: #4b4b4b;
+}
+
+.letter-page__address {
+   margin-top: 44px;
+   min-height: 110px;
+}
+
+.letter-page__return {
+   display: block;
+   margin-bottom: 6px;
+   font-size: 10px;
+   color: #4b4b4b;
+}
+
+.letter-page__date {
+   margin-top: 18px;
+   text-align: right;
+}
+
+.letter-page__subject {
+   margin: 14px 0 18px;
+   font-weight: 700;
+   font-size: 16px;
+}
+
+.letter-page__body {
+   min-height: 120px;
+   padding: 4px 6px;
+   margin: 0 -6px;
+   border-radius: 4px;
+   outline: 1px dashed transparent;
+   transition: outline-color 0.15s;
+}
+
+.letter-page__body:hover {
+   outline-color: #c7d2fe;
+}
+
+.letter-page__body:focus {
+   outline: 2px solid var(--primary, #4f46e5);
+   background: #fafaff;
+}
+
+.letter-page__body p {
+   margin: 0 0 10px;
+}
+
+.letter-page__body ul {
+   margin: 0 0 10px;
+   padding-left: 20px;
+}
+
+.letter-page__closing {
+   margin-top: 14px;
+}
+
+.letter-page__signature {
+   display: block;
+   height: 60px;
+   max-width: 240px;
+   object-fit: contain;
+   object-position: left center;
+   margin: 4px 0;
+}
+
+.letter-page__signature--empty {
+   height: 48px;
+}
+
+.letter-page__attachments {
+   margin-top: 18px;
+   font-size: 13px;
+}
+
+.letter-page__attachments strong {
+   margin-right: 12px;
+}
+
+@media (max-width: 600px) {
+   .letter-page {
+      padding: 20px 16px;
+      font-size: 14px;
+   }
+
+   .letter-page__address {
+      margin-top: 24px;
+      min-height: 0;
+   }
+}
+
+/* ---------- Gestaltung der Vorlage in der Briefansicht (wie das PDF) ---------- */
+
+.letter-page {
+   --letter-accent: #1d4ed8;
+}
+
+.letter-page--accent-green { --letter-accent: #15803d; }
+.letter-page--accent-red { --letter-accent: #b91c1c; }
+.letter-page--accent-purple { --letter-accent: #6d28d9; }
+.letter-page--accent-gray { --letter-accent: #374151; }
+
+.letter-page--size-10 { font-size: 14px; }
+.letter-page--size-12 { font-size: 16.5px; }
+
+.letter-page--modern .letter-page__name {
+   font-size: 26px;
+   color: var(--letter-accent);
+}
+
+.letter-page--modern .letter-page__head {
+   border-bottom: 3px solid var(--letter-accent);
+}
+
+.letter-page--modern .letter-page__subject {
+   color: var(--letter-accent);
+}
+
+.letter-page--compact .letter-page__head {
+   flex-direction: row;
+   flex-wrap: wrap;
+   align-items: baseline;
+   justify-content: space-between;
+   gap: 4px 16px;
+   padding-bottom: 4px;
+}
+
+.letter-page--compact .letter-page__name {
+   font-size: 17px;
+}
+
+.letter-page--compact .letter-page__contact {
+   font-size: 11px;
+}
+
+.letter-page--compact {
+   line-height: 1.3;
+}
+
+.letter-page--compact .letter-page__body p {
+   margin-bottom: 7px;
+}

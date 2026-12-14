@@ -53,6 +53,16 @@ if (await payments.handle(req, res, pathname)) return;
 `onPaid` wird je Zahlung **genau einmal** aufgerufen, auch wenn Rückkehr und Webhook gleichzeitig kommen.
 Gibt `onPaid` `{ periodStart, periodEnd }` zurück, steht der Leistungszeitraum auf der Rechnung.
 
+## Guthaben aufladen (optional)
+
+Neben der Laufzeit kann der Baustein ein Guthaben verkaufen: `creditPackages: [500, 1000, 2000]` (erlaubte Beträge in
+Cent) und `creditLabel` ("KI-Guthaben für Anschreiben"). `POST /start {product: "credit", amountCents, method, ...}`
+legt eine Zahlung mit `product: "credit"` und `months: 0` an; `onPaid` bekommt `product: "credit"` (das Programm
+schreibt gut, kein Leistungszeitraum). Rechnung: eine Position "<Produkt> - <Bezeichnung>", Menge 1, Leistungsdatum.
+`GET /mine` liefert nur Laufzeit-Zahlungen, `GET /mine?product=credit` nur Guthaben. Die Rückkehr vom Anbieter hängt
+`&produkt=guthaben` an. Die Kündigung (Cancellation) berücksichtigt Guthaben nicht - Erstattung von Restguthaben
+erledigt das Programm (bzw. der Admin) selbst. Browser: `new PaymentWidget(element, { product: "credit" })`.
+
 ## Rechnungen
 
 Mit `invoiceDir` erstellt der Baustein zu jeder bezahlten Zahlung eine Rechnung (PDF, ohne Zusatzpakete):

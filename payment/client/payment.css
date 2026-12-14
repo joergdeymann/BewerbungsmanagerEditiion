@@ -987,3 +987,30 @@ a.payment-offer-link:hover {
       grid-template-columns: 1fr;
    }
 }
+
+/* ---------- Guthaben aufladen ---------- */
+
+.payment-credit {
+   display: flex;
+   flex-direction: column;
+   gap: 14px;
+}
+
+.payment-credit-amounts {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+   gap: 8px;
+   margin: 0;
+   padding: 0;
+   border: 0;
+}
+
+.payment-credit-amounts legend {
+   margin-bottom: 6px;
+   font-weight: 600;
+}
+
+.payment-credit-amounts .payment-method {
+   justify-content: center;
+   min-width: 0;
+}

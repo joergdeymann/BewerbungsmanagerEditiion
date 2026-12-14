@@ -518,3 +518,43 @@
    font-size: 13px;
    line-height: 1.5;
 }
+
+/* ---------- KI-Guthaben ---------- */
+
+.account-credit {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+}
+
+.account-credit__history summary {
+   cursor: pointer;
+   color: var(--primary, #4f46e5);
+   font-size: 14px;
+}
+
+.account-credit__history ul {
+   display: flex;
+   flex-direction: column;
+   gap: 4px;
+   margin: 8px 0 0;
+   padding: 0;
+   list-style: none;
+   font-size: 14px;
+}
+
+.account-credit__history li {
+   display: flex;
+   justify-content: space-between;
+   gap: 12px;
+   padding: 4px 0;
+   border-bottom: 1px solid var(--border-color, #e2e8f0);
+}
+
+.account-credit__plus {
+   color: #166534;
+}
+
+.account-credit__minus {
+   color: #334155;
+}

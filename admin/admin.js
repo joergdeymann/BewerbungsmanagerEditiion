@@ -71,7 +71,9 @@ async function adminRequest(path, body = null) {
 }
 
 /** Was der Benutzer freigeben kann (wie AccountConstants.ADMIN_ACCESS_FIELDS). */
-const ACCESS_LABEL = { paidUntil: "Bezahlt bis", email: "E-Mail", login: "Anmeldung zurücksetzen", cancellation: "Kündigung aufheben" };
+const ACCESS_LABEL = { paidUntil: "Bezahlt bis", email: "E-Mail", login: "Anmeldung zurücksetzen", cancellation: "Kündigung aufheben", credit: "KI-Guthaben" };
+const euro = cents => `${((Number(cents) || 0) / 100).toFixed(2).replace(".", ",")} €`;
+const CREDIT_TYPE = { topup: "Aufladung", use: "Anschreiben", return: "Rückbuchung (KI-Fehler)", admin: "Korrektur Support" };
 let accountList = [];
 
 /** Konten als Tabelle (nur Admin). Zeile anklicken = Konto bearbeiten. */
@@ -86,9 +88,10 @@ export async function listAccounts() {
             <td>${day(account.lastSeenAt)}</td>
             <td>${day(account.paidUntil)}</td>
             <td>${account.deleteAt ? (account.deleteRunning ? `<strong>${day(account.deleteAt)}</strong>` : day(account.deleteAt)) : "-"}</td>
+            <td>${account.creditCents ? euro(account.creditCents) : "-"}</td>
             <td>${account.adminAccess ? `<span class="admin-badge admin-badge--ok">bis ${day(account.adminAccess.until)}</span>` : `<span class="admin-badge">keine</span>`}</td>
         </tr>`).join("");
-    return `<table class="admin-table"><thead><tr><th>E-Mail</th><th>Eingerichtet</th><th>Zuletzt genutzt</th><th>Bezahlt bis</th><th>Löschung am</th><th>Freigabe</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return `<table class="admin-table"><thead><tr><th>E-Mail</th><th>Eingerichtet</th><th>Zuletzt genutzt</th><th>Bezahlt bis</th><th>Löschung am</th><th>KI-Guthaben</th><th>Freigabe</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 export function accountById(id) {
@@ -112,7 +115,9 @@ export function accountDialogHtml(account) {
             ${row("Bezahlt bis", day(account.paidUntil))}
             ${row("Gekündigt", account.cancelled ? `am ${day(account.cancelled.at)}${account.cancelled.deleteData ? " (Daten löschen)" : ""}` : "nein")}
             ${row("Löschung am", account.deleteAt ? `${day(account.deleteAt)}${account.deleteRunning ? " (Laufzeit abgelaufen)" : " (falls nicht verlängert)"}` : "-")}
+            ${row("KI-Guthaben", euro(account.creditCents))}
         </div>
+        ${account.creditHistory?.length ? `<details class="admin-history"><summary>KI-Guthaben: letzte Buchungen (${account.creditHistory.length})</summary><ul>${account.creditHistory.map(entry => `<li>${day(entry.at)}: ${escapeHtml(CREDIT_TYPE[entry.type] ?? entry.type)} ${entry.cents > 0 ? "+" : ""}${euro(entry.cents)} → ${euro(entry.balanceCents)}${entry.ref ? ` (${escapeHtml(entry.ref)})` : ""}</li>`).join("")}</ul></details>` : ""}
         <div class="admin-access ${access ? "admin-access--ok" : "admin-access--none"}">
             ${access
                 ? `<strong>Freigabe des Benutzers bis ${day(access.until)}:</strong> ${access.fields.map(field => escapeHtml(ACCESS_LABEL[field] ?? field)).join(", ")}`
@@ -128,6 +133,13 @@ export function accountDialogHtml(account) {
             </label>
             <label class="${lock("email") ? "admin-locked" : ""}">E-Mail-Adresse (Anmeldung)
                 <input type="email" name="email" value="${escapeHtml(account.email)}" ${lock("email")}>
+            </label>
+            <label class="${lock("credit") ? "admin-locked" : ""}">KI-Guthaben (neuer Stand in Euro)
+                <span class="admin-inline">
+                    <input type="number" name="creditEuro" min="0" max="1000" step="0.01" value="${((account.creditCents ?? 0) / 100).toFixed(2)}" ${lock("credit")}>
+                    <input type="text" name="creditReason" placeholder="Grund, z.B. Widerruf - Restguthaben erstattet" maxlength="80" ${lock("credit")}>
+                </span>
+                <small>Z.B. nach Widerruf oder Erstattung des Restguthabens (Geld selbst per PayPal/Überweisung zurückzahlen).</small>
             </label>
             <label class="admin-check ${lock("login") ? "admin-locked" : ""}"><input type="checkbox" name="resetLogin" ${lock("login")}> Anmeldung zurücksetzen (Passkeys, Code-App, Codes entfernen; Benutzer richtet mit dem Anmeldelink neu ein)</label>
             <label class="admin-check ${lock("cancellation") || !account.cancelled ? "admin-locked" : ""}"><input type="checkbox" name="clearCancellation" ${lock("cancellation") || (account.cancelled ? "" : "disabled")}> Kündigung aufheben</label>
@@ -150,6 +162,13 @@ export async function saveAccount(form, account) {
     if (!value("email").disabled && value("email").value.trim().toLowerCase() !== account.email) changes.email = value("email").value.trim();
     if (!value("resetLogin").disabled && value("resetLogin").checked) changes.resetLogin = true;
     if (!value("clearCancellation").disabled && value("clearCancellation").checked) changes.clearCancellation = true;
+    if (!value("creditEuro").disabled) {
+        const cents = Math.round(Number(String(value("creditEuro").value).replace(",", ".")) * 100);
+        if (Number.isFinite(cents) && cents !== (account.creditCents ?? 0)) {
+            changes.creditCents = cents;
+            if (value("creditReason").value.trim()) changes.creditReason = value("creditReason").value.trim();
+        }
+    }
     if (!Object.keys(changes).length) return "Nichts geändert.";
     const result = await adminRequest("/api/account/admin/update", { id: account.id, changes });
     return result.changed.length ? `Gespeichert: ${result.changed.join("; ")}.` : "Nichts geändert.";

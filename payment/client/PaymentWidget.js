@@ -18,6 +18,9 @@
  * Ansichten: "overview" (vor dem ersten Kauf zwei Angebotskarten "Konto mit Laufzeit" / "Kostenlos"),
  * "buy" (Formular mit Zusammenfassung) und "extend" (Laufzeit verlängern, Angaben der letzten Bestellung
  * vorbelegt und aufklappbar). Von außen: widget.show("extend"). "Deine Zahlungen" ist aufklappbar.
+ *
+ * Guthaben (product: "credit"): Betrag aus config.credit.packages wählen und aufladen; zeigt nur Guthaben-Zahlungen
+ * (GET /mine?product=credit), Rückkehr vom Anbieter mit &produkt=guthaben.
  *   widget.render();
  */
 export class PaymentWidget {
@@ -66,6 +69,9 @@ export class PaymentWidget {
         this.offers = options.offers ?? null;
         this.onView = options.onView ?? (() => {});
         this.onPayments = options.onPayments ?? (() => {});
+        // "time" (Laufzeit in Monaten) oder "credit" (Guthaben aufladen)
+        this.product = options.product === "credit" ? "credit" : "time";
+        this.amountCents = null;
         this.view = "overview";
         this.detailsOpen = false;
         this.historyOpen = false;
@@ -104,6 +110,8 @@ export class PaymentWidget {
         try {
             this.config = await this.request("/config");
             this.months ??= Math.max(this.config.minMonths, Math.min(3, this.config.maxMonths));
+            const packages = this.config.credit?.packages ?? [];
+            this.amountCents ??= packages[1] ?? packages[0] ?? null;
             await this.loadMine(true);
         } catch (error) {
             this.message = ["error", error.message];
@@ -112,7 +120,7 @@ export class PaymentWidget {
     }
 
     async loadMine(prefill = false) {
-        const mine = await this.request("/mine");
+        const mine = await this.request(this.isCredit() ? "/mine?product=credit" : "/mine");
         this.payments = mine.payments;
         this.onPayments(this.payments);
         if (prefill && mine.billing && !Object.keys(this.billing).length) this.billing = { ...mine.billing };
@@ -121,13 +129,24 @@ export class PaymentWidget {
             this.lastApplied = true;
             this.last = mine.last;
             const config = this.config;
-            if (config && mine.last.months >= config.minMonths && mine.last.months <= config.maxMonths) this.months = mine.last.months;
+            if (config && !this.isCredit() && mine.last.months >= config.minMonths && mine.last.months <= config.maxMonths) this.months = mine.last.months;
             if (config?.methods?.[mine.last.method]) this.method = mine.last.method;
         }
     }
 
+    isCredit() {
+        return this.product === "credit";
+    }
+
     total() {
-        return this.months * this.config.priceCentsPerMonth;
+        return this.isCredit() ? this.amountCents ?? 0 : this.months * this.config.priceCentsPerMonth;
+    }
+
+    /** Bezeichnung einer Zahlung in Liste und Status. */
+    itemLabel(payment) {
+        // Betrag steht in Liste und Status ohnehin daneben
+        if (payment.product === "credit") return this.config?.credit?.label || "Guthaben";
+        return payment.months === 1 ? "1 Monat" : `${payment.months} Monate`;
     }
 
     addressRequired() {
@@ -148,8 +167,12 @@ export class PaymentWidget {
         const params = new URLSearchParams(location.search);
         const result = params.get("zahlung");
         if (!result) return;
+        // Rückmeldung gehört zum anderen Bezahlblock (Laufzeit bzw. Guthaben)
+        if ((params.get("produkt") === "guthaben") !== this.isCredit()) return;
+        params.delete("produkt");
         this.result = result;
         this.resultMessage = PaymentWidget.RESULT[result] ?? null;
+        if (this.isCredit() && result === "ok") this.resultMessage = ["ok", "Danke! Deine Zahlung ist eingegangen, das Guthaben ist gutgeschrieben. Die Rechnung kommt per E-Mail."];
         params.delete("zahlung");
         const query = params.toString();
         history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
@@ -179,6 +202,19 @@ export class PaymentWidget {
         }
         const methods = config.methods;
         const none = !methods.paypal && !methods.card && !methods.bank;
+        if (this.isCredit()) {
+            this.container.innerHTML = `
+                <div class="payment-block">
+                    ${this.testHtml()}
+                    ${this.resultHtml()}
+                    ${this.statusHtml()}
+                    ${none || !config.credit ? `<p class="payment-message payment-message--info">Aufladen ist noch nicht eingerichtet.</p>` : this.creditHtml()}
+                    ${this.bank ? this.bankHtml(this.bank) : ""}
+                    ${this.historyHtml()}
+                </div>`;
+            this.bind();
+            return;
+        }
         const view = none ? "overview" : this.view;
         const main = view === "buy" ? this.buyHtml()
             : view === "extend" ? this.extendHtml()
@@ -297,20 +333,52 @@ export class PaymentWidget {
                 </label>
                 <label class="payment-check">
                     <input type="checkbox" data-payment-early ${this.earlyStart ? "checked" : ""} ${disabled}>
-                    <span>Ich verlange ausdrücklich, dass die Leistung sofort - vor Ende der Widerrufsfrist - beginnt. Mir ist bekannt, dass ich bei einem Widerruf einen anteiligen Betrag für die bis dahin genutzte Zeit zahle (Wertersatz).</span>
+                    <span>${this.isCredit()
+                        ? "Ich verlange ausdrücklich, dass das Guthaben sofort - vor Ende der Widerrufsfrist - nutzbar ist. Mir ist bekannt, dass bei einem Widerruf nur das noch nicht verbrauchte Guthaben erstattet wird."
+                        : "Ich verlange ausdrücklich, dass die Leistung sofort - vor Ende der Widerrufsfrist - beginnt. Mir ist bekannt, dass ich bei einem Widerruf einen anteiligen Betrag für die bis dahin genutzte Zeit zahle (Wertersatz)."}</span>
                 </label>
             </div>`;
     }
 
     /** Was nach dem Klick passiert (je Zahlungsart). */
     nextHint() {
-        if (this.method === "bank") return "Die Bankdaten bekommst du gleich hier und per E-Mail. Freigeschaltet wird nach Eingang des Geldes.";
+        if (this.method === "bank") return `Die Bankdaten bekommst du gleich hier und per E-Mail. ${this.isCredit() ? "Gutgeschrieben" : "Freigeschaltet"} wird nach Eingang des Geldes.`;
         if (this.method === "paypal" || this.method === "card") return `Du wirst zu ${this.method === "paypal" ? "PayPal" : "der Kartenzahlung"} weitergeleitet und kommst danach hierher zurück. Die Rechnung kommt per E-Mail.`;
         return "Bitte eine Zahlungsart wählen.";
     }
 
     backHtml() {
         return `<button type="button" class="payment-back" data-payment-view="overview">← Zurück</button>`;
+    }
+
+    /** Guthaben aufladen: Betrag, Zahlungsart, Rechnungsadresse (aufklappbar), Zustimmungen, Bestellknopf. */
+    creditHtml() {
+        const esc = PaymentWidget.escape;
+        const packages = this.config.credit.packages;
+        const disabled = this.busy ? "disabled" : "";
+        return `
+            <section class="payment-card payment-credit">
+                <fieldset class="payment-credit-amounts" ${disabled}>
+                    <legend>Betrag</legend>
+                    ${packages.map(cents => `
+                        <label class="payment-method ${cents === this.amountCents ? "payment-method--active" : ""}">
+                            <input type="radio" name="payment-credit" value="${cents}" data-payment-credit ${cents === this.amountCents ? "checked" : ""}>
+                            <span class="payment-method-text"><strong>${this.money(cents)}</strong></span>
+                        </label>`).join("")}
+                </fieldset>
+                ${this.methodsHtml()}
+                <details class="payment-details" data-payment-details ${this.detailsOpen || this.addressRequired() ? "open" : ""}>
+                    <summary>Rechnungsadresse <small>(freiwillig)</small></summary>
+                    <div class="payment-details-body">${this.billingHtml(false)}</div>
+                </details>
+                ${this.checksHtml()}
+                <div class="payment-extend-foot">
+                    <p class="payment-sum-total"><span>Gesamt ${this.money(this.total())}</span> <small>${esc(this.vatLine())}</small></p>
+                    <button type="button" class="primary payment-button--order" data-payment-order ${disabled}>Zahlungspflichtig aufladen</button>
+                </div>
+                <p class="payment-hint">${esc(this.nextHint())}</p>
+                ${this.messageHtml()}
+            </section>`;
     }
 
     /** Erster Kauf: Formular links, Zusammenfassung mit Bestellknopf rechts. */
@@ -417,7 +485,7 @@ export class PaymentWidget {
         let text = this.resultMessage[1];
         const latest = (this.payments ?? [])[0];
         if (this.result === "ok" && latest?.status === "paid") {
-            text = `Danke! Deine Zahlung über ${this.money(latest.amountCents)} (${latest.reference}) ist eingegangen, die Laufzeit ist freigeschaltet.${latest.invoiceNumber ? ` Die Rechnung ${latest.invoiceNumber} steht unten und kommt per E-Mail.` : ""}`;
+            text = `Danke! Deine Zahlung über ${this.money(latest.amountCents)} (${latest.reference}) ist eingegangen, ${this.isCredit() ? "das Guthaben ist gutgeschrieben" : "die Laufzeit ist freigeschaltet"}.${latest.invoiceNumber ? ` Die Rechnung ${latest.invoiceNumber} steht unten und kommt per E-Mail.` : ""}`;
         }
         return `<p class="payment-message payment-message--${type} payment-result" role="status">${PaymentWidget.escape(text)}</p>`;
     }
@@ -448,7 +516,7 @@ export class PaymentWidget {
         const tone = latest.status === "paid" ? "ok" : latest.status === "cancelled" || latest.status === "rejected" ? "error" : "info";
         return `
             <div class="payment-status payment-status--${tone}">
-                <span><strong>Zahlungsstatus:</strong> ${latest.test ? "<strong>[TEST]</strong> " : ""}${esc(latest.reference)} · ${latest.months === 1 ? "1 Monat" : `${latest.months} Monate`} · ${this.money(latest.amountCents)} per ${esc(method)} - ${esc(state)}</span>
+                <span><strong>Zahlungsstatus:</strong> ${latest.test ? "<strong>[TEST]</strong> " : ""}${esc(latest.reference)} · ${esc(this.itemLabel(latest))} · ${this.money(latest.amountCents)} per ${esc(method)} - ${esc(state)}</span>
                 ${latest.status === "redirected" ? `<button type="button" class="payment-button" data-payment-refresh>Status aktualisieren</button>` : ""}
             </div>`;
     }
@@ -474,7 +542,7 @@ export class PaymentWidget {
         }
         return `
             <div class="payment-bank">
-                <p><strong>Bitte überweise:</strong> Die Laufzeit wird freigeschaltet, sobald das Geld eingegangen ist; du bekommst eine E-Mail.
+                <p><strong>Bitte überweise:</strong> ${this.isCredit() ? "Das Guthaben wird gutgeschrieben" : "Die Laufzeit wird freigeschaltet"}, sobald das Geld eingegangen ist; du bekommst eine E-Mail.
                    Bitte den Verwendungszweck genau so übernehmen.</p>
                 <div class="payment-bank-grid">
                     <div>
@@ -495,7 +563,7 @@ export class PaymentWidget {
         const esc = PaymentWidget.escape;
         const rows = this.payments.map(payment => `
             <li class="payment-history-item payment-history-item--${esc(payment.status)}">
-                <span>${payment.test ? "<strong>[TEST]</strong> " : ""}${new Date(payment.createdAt).toLocaleDateString("de-DE")}: ${payment.months === 1 ? "1 Monat" : `${payment.months} Monate`},
+                <span>${payment.test ? "<strong>[TEST]</strong> " : ""}${new Date(payment.createdAt).toLocaleDateString("de-DE")}: ${esc(this.itemLabel(payment))},
                     ${this.money(payment.amountCents)}, ${esc({ paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[payment.method] ?? payment.method)}
                     - ${esc(PaymentWidget.STATUS[payment.status] ?? payment.status)}${payment.status === "paid" && payment.paidAt ? ` am ${new Date(payment.paidAt).toLocaleDateString("de-DE")}` : ""}
                     <small>(${esc(payment.reference)})</small></span>
@@ -546,6 +614,9 @@ export class PaymentWidget {
             }
             this.draw();
         };
+        this.container.querySelectorAll("[data-payment-credit]").forEach(input => {
+            input.onchange = () => { this.amountCents = Number(input.value); this.bank = null; this.draw(); };
+        });
         const select = this.container.querySelector("[data-payment-months]");
         if (select) select.onchange = () => { this.months = Number(select.value); this.bank = null; this.draw(); };
 
@@ -630,7 +701,7 @@ export class PaymentWidget {
         return this.run(async () => {
             const billing = Object.fromEntries(Object.entries(this.billing).map(([key, value]) => [key, String(value ?? "").trim()]).filter(([, value]) => value));
             const result = await this.request("/start", {
-                months: this.months,
+                ...(this.isCredit() ? { product: "credit", amountCents: this.amountCents } : { months: this.months }),
                 method: this.method,
                 acceptTerms: this.acceptTerms,
                 earlyStart: this.earlyStart,

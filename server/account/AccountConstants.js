@@ -25,7 +25,7 @@ export class AccountConstants {
     static ACCESS_RECOVERY_LINK_TTL_MS = 24 * 60 * 60 * 1000;
 
     // Freigabe für den Admin (Support): was er mit Erlaubnis des Benutzers ändern darf, höchstens so lange
-    static ADMIN_ACCESS_FIELDS = ["paidUntil", "email", "login", "cancellation"];
+    static ADMIN_ACCESS_FIELDS = ["paidUntil", "email", "login", "cancellation", "credit"];
     static ADMIN_ACCESS_MAX_DAYS = 30;
 
     // Code-App (TOTP, RFC 6238)

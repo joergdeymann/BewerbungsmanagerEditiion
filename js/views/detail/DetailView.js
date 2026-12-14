@@ -16,6 +16,7 @@ import { ContactSectionEvent } from "../../events/detail/ContactSectionEvent.js"
 import { SourcesSectionEvent } from "../../events/detail/SourcesSectionEvent.js";
 import { DocumentsSectionEvent } from "../../events/detail/DocumentsSectionEvent.js";
 import { NotesSectionEvent } from "../../events/detail/NotesSectionEvent.js";
+import { CoverLetterSectionEvent } from "../../events/detail/CoverLetterSectionEvent.js";
 import { VerifyPrompt } from "../windows/VerifyPrompt.js";
 import { NavigationState } from "../../core/NavigationState.js";
 
@@ -59,6 +60,9 @@ export class DetailView {
 
         this.notesEvent =
             new NotesSectionEvent(repository);
+
+        this.coverLetterEvent =
+            new CoverLetterSectionEvent(repository);
     }
 
 
@@ -192,6 +196,11 @@ export class DetailView {
                 () => this.showSection(root, application, "application")
             );
             this.notesEvent.bind(root, application);
+            this.coverLetterEvent.bind(
+                root,
+                application,
+                () => this.showSection(root, application, "application")
+            );
         }
     }
 }

@@ -45,7 +45,8 @@ export class Cancellation {
      */
     static quote(payments, now) {
         const running = payments
-            .filter(payment => payment.status === "paid" && !payment.refund)
+            // Guthaben (product "credit") hat keine Laufzeit - es wird nicht über die Kündigung erstattet
+            .filter(payment => payment.status === "paid" && !payment.refund && payment.product !== "credit")
             .map(payment => ({ payment, ...Cancellation.period(payment) }))
             .filter(item => item.end > now)
             .sort((a, b) => a.start - b.start);

@@ -27,6 +27,8 @@
     "test:cancel": "node testdata/run-cancel-test.mjs",
     "test:accountui": "node testdata/run-accountui-test.mjs",
     "test:calendar": "node testdata/run-calendar-test.mjs",
+    "test:coverletter": "node testdata/run-coverletter-test.mjs",
+    "test:credit": "node testdata/run-credit-test.mjs",
     "browser:check": "node server/BrowserCheck.js"
   },
   "devDependencies": {

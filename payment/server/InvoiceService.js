@@ -171,7 +171,10 @@ export class InvoiceService {
             seller: this.seller() ?? {},
             buyer: { ...billing, name: billing.name || payment.customerName, email: payment.customerEmail },
             buyerReference: payment.reference,
-            line: {
+            line: payment.product === "credit" ? {
+                name: `${details.productName} - ${payment.label ?? "Guthaben"}`,
+                description: "Guthaben, wird je Nutzung verbraucht"
+            } : {
                 name: `${details.productName} - Nutzung mit Konto`,
                 description: `Laufzeit ${months === 1 ? "1 Monat" : `${months} Monate`} (${InvoiceService.money(Math.round(payment.amountCents / months))} je Monat${rate ? " inkl. USt" : ""})`
             },
@@ -222,8 +225,9 @@ export class InvoiceService {
         const rate = Number(this.vatRate()) || 0;
         const amountCents = doc ? doc.amountCents : payment.amountCents;
         const sums = InvoiceService.split(amountCents, rate);
+        const credit = payment.product === "credit" && !doc;
         const months = doc ? doc.months : payment.months;
-        const unit = doc ? amountCents : Math.round(payment.amountCents / months);
+        const unit = doc || credit ? amountCents : Math.round(payment.amountCents / months);
         const sign = doc ? "-" : "";
         const money = cents => `${sign}${InvoiceService.money(cents)}`;
         const method = { paypal: "PayPal", card: "Kreditkarte", bank: "Überweisung" }[payment.method] ?? payment.method;
@@ -238,7 +242,7 @@ export class InvoiceService {
         pdf.text(left, 91, [seller.email, seller.vatId ? `USt-IdNr. ${seller.vatId}` : seller.taxId ? `Steuernummer ${seller.taxId}` : ""].filter(Boolean).join(" · "), { size: 9, gray: true });
 
         pdf.text(left, 150, `${InvoiceService.isTest(payment) ? "TEST - " : ""}${doc ? "Rechnungskorrektur" : "Rechnung"}`, { size: 20, bold: true });
-        if (InvoiceService.isTest(payment)) pdf.text(left + 300, 150, "Testzahlung - keine gültige Rechnung", { size: 9, bold: true });
+        if (InvoiceService.isTest(payment)) pdf.text(right, 150, "Testzahlung - keine gültige Rechnung", { size: 9, bold: true, align: "right" });
         pdf.text(left, 178, "Rechnung an:", { size: 9, gray: true });
         const billing = payment.billing ?? null;
         const recipient = billing
@@ -246,7 +250,11 @@ export class InvoiceService {
                billing.country && billing.country !== "DE" ? billing.country : "", billing.vatId ? `USt-IdNr. ${billing.vatId}` : "",
                payment.customerEmail]
             : [payment.customerName || payment.customerEmail || "", payment.customerEmail !== payment.customerName ? payment.customerEmail : ""];
-        recipient.filter(Boolean).slice(0, 7).forEach((line, index) => pdf.text(left, 192 + index * 13, line, { size: index === 0 ? 11 : 10 }));
+        // Anschrift links (bis vor die rechte Spalte), lange Zeilen umbrechen; höchstens 7 Zeilen bis zur Tabelle
+        const recipientWidth = 260;
+        const recipientLines = recipient.filter(Boolean).flatMap((line, index) => InvoicePdf.wrap(line, index === 0 ? 11 : 10, recipientWidth)
+            .map(text => ({ text, size: index === 0 ? 11 : 10 }))).slice(0, 7);
+        recipientLines.forEach((line, index) => pdf.text(left, 192 + index * 13, line.text, { size: line.size }));
 
         const info = doc ? [
             ["Nummer", number],
@@ -257,17 +265,25 @@ export class InvoiceService {
         ] : [
             ["Rechnungsnummer", number],
             ["Rechnungsdatum", InvoiceService.date(issued)],
-            ["Leistungszeitraum", details.periodStart && details.periodEnd ? `${InvoiceService.date(details.periodStart)} - ${InvoiceService.date(details.periodEnd)}` : `${months} Monat(e)`],
+            credit
+                ? ["Leistungsdatum", InvoiceService.date(payment.paidAt ?? issued)]
+                : ["Leistungszeitraum", details.periodStart && details.periodEnd ? `${InvoiceService.date(details.periodStart)} - ${InvoiceService.date(details.periodEnd)}` : `${months} Monat(e)`],
             ["Zahlungskennung", payment.reference],
             ["E-Rechnung", "zusätzlich als XML (EN 16931)"]
         ];
-        info.forEach(([label, value], index) => {
-            pdf.text(360, 178 + index * 15, label, { size: 9, gray: true });
-            pdf.text(right, 178 + index * 15, value, { size: 9, align: "right" });
+        // Angaben rechts: Bezeichnung links, Wert rechtsbündig; passt beides nicht in eine Zeile, steht der Wert darunter
+        const infoLeft = 340;
+        let infoY = 178;
+        info.forEach(([label, value]) => {
+            pdf.text(infoLeft, infoY, label, { size: 9, gray: true });
+            const fits = infoLeft + InvoicePdf.textWidth(label, 9) + 12 + InvoicePdf.textWidth(value, 9) <= right;
+            if (!fits) infoY += 12;
+            pdf.text(right, infoY, value, { size: 9, align: "right" });
+            infoY += 15;
         });
 
-        // Positionen
-        const top = 290;
+        // Positionen (unter Anschrift und Angaben, mindestens bei 290)
+        const top = Math.max(290, 192 + recipientLines.length * 13 + 24, infoY + 24);
         pdf.rect(left, top - 14, right - left, 20);
         pdf.text(left + 6, top, "Pos.", { size: 9, bold: true });
         pdf.text(left + 40, top, "Leistung", { size: 9, bold: true });
@@ -275,16 +291,21 @@ export class InvoiceService {
         pdf.text(460, top, "Einzelpreis", { size: 9, bold: true, align: "right" });
         pdf.text(right - 6, top, "Gesamt", { size: 9, bold: true, align: "right" });
 
+        // Leistung: Text bis vor die Spalte "Menge" umbrechen (330 pt), Zeilenhöhe wächst mit
+        const descriptionWidth = 330 - (left + 40);
+        const titleLines = InvoicePdf.wrap(doc ? `${details.productName} - Erstattung` : credit ? `${details.productName} - ${payment.label ?? "Guthaben"}` : `${details.productName} - Nutzung mit Konto`, 10, descriptionWidth);
+        const reasonLines = InvoicePdf.wrap(doc ? doc.reason : credit ? "Guthaben, wird je Nutzung verbraucht" : `Laufzeit ${months === 1 ? "1 Monat" : `${months} Monate`}`, 9, descriptionWidth);
         pdf.text(left + 6, top + 24, "1", { size: 10 });
-        pdf.text(left + 40, top + 24, doc ? `${details.productName} - Erstattung` : `${details.productName} - Nutzung mit Konto`, { size: 10 });
-        pdf.text(left + 40, top + 38, doc ? doc.reason : `Laufzeit ${months === 1 ? "1 Monat" : `${months} Monate`}`, { size: 9, gray: true });
-        pdf.text(380, top + 24, doc ? "1" : `${months} Monat${months === 1 ? "" : "e"}`, { size: 10, align: "right" });
+        titleLines.forEach((line, index) => pdf.text(left + 40, top + 24 + index * 13, line, { size: 10 }));
+        reasonLines.forEach((line, index) => pdf.text(left + 40, top + 24 + titleLines.length * 13 + 1 + index * 12, line, { size: 9, gray: true }));
+        pdf.text(380, top + 24, doc || credit ? "1" : `${months} Monat${months === 1 ? "" : "e"}`, { size: 10, align: "right" });
         pdf.text(460, top + 24, money(unit), { size: 10, align: "right" });
         pdf.text(right - 6, top + 24, money(amountCents), { size: 10, align: "right" });
-        pdf.line(left, top + 52, right, top + 52);
+        const rowEnd = top + 24 + titleLines.length * 13 + reasonLines.length * 12 + 2;
+        pdf.line(left, rowEnd + 2, right, rowEnd + 2);
 
         // Summen
-        let y = top + 72;
+        let y = rowEnd + 22;
         if (rate) {
             pdf.text(460, y, "Nettobetrag", { size: 10, align: "right" });
             pdf.text(right - 6, y, money(sums.net), { size: 10, align: "right" });
@@ -310,7 +331,7 @@ export class InvoiceService {
                 : "Kein Ausweis der Umsatzsteuer gemäß § 19 UStG (Kleinunternehmerregelung).",
             "Leistungsort und Leistungsdatum: Nutzung im angegebenen Leistungszeitraum."
         ];
-        notes.forEach((note, index) => pdf.text(left, y + index * 15, note, { size: 9 }));
+        notes.flatMap(note => InvoicePdf.wrap(note, 9, right - left)).forEach((note, index) => pdf.text(left, y + index * 15, note, { size: 9 }));
 
         pdf.line(left, 790, right, 790);
         pdf.text(left, 805, [seller.name, seller.street, seller.city, seller.email].filter(Boolean).join(" · "), { size: 8, gray: true });

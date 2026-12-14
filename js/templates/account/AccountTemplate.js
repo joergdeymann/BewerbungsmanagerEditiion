@@ -184,6 +184,7 @@ export class AccountTemplate {
     /** Bereiche der Kontoseite (Reiter); die Ansicht merkt sich den gewählten. */
     static AREAS = [
         { id: "zahlung", label: "Zahlung" },
+        { id: "guthaben", label: "KI-Guthaben" },
         { id: "login", label: "Login" },
         { id: "daten", label: "Persönliche Daten" },
         { id: "loeschen", label: "Löschen" }
@@ -209,6 +210,15 @@ export class AccountTemplate {
                         <div id="cancelBlock"></div>
                     </details>` : ""}
                 <p class="account-legal"><a href="#/agb">AGB</a> · <a href="#/widerruf">Widerrufsbelehrung</a></p>
+            </div>
+
+            <div ${open("guthaben")}>
+                ${this.card({
+                    title: "KI-Guthaben für Anschreiben",
+                    body: `<div id="creditInfo" class="account-credit" aria-live="polite"><p class="muted">Wird geladen ...</p></div>`,
+                    text: "Mit dem Guthaben schreibt die KI des Bewerbungsmanagers (Mistral, EU) deine Anschreiben direkt in der App - unter einer Bewerbung bei \"Bewerbung & Ausgabe\" → \"Anschreiben generieren\". Je Anschreiben wird ein fester Betrag abgebucht; misslingt die Anfrage, wird er zurückgebucht. Das Guthaben verfällt nicht. Kostenlos geht es weiterhin über einen KI-Chat oder einen eigenen Schlüssel."
+                })}
+                <div id="creditBlock" class="account-payment"></div>
             </div>
 
             <div ${open("daten")}>
@@ -315,7 +325,8 @@ export class AccountTemplate {
         ["paidUntil", "Bezahlt bis (Laufzeit setzen oder leeren)"],
         ["email", "E-Mail-Adresse (Anmeldung)"],
         ["login", "Anmeldung zurücksetzen (Passkeys, Code-App, Codes)"],
-        ["cancellation", "Kündigung aufheben"]
+        ["cancellation", "Kündigung aufheben"],
+        ["credit", "KI-Guthaben korrigieren (z.B. Erstattung)"]
     ];
 
     /** Freigabe für den Support: der Benutzer erlaubt dem Admin befristet, bestimmte Daten zu ändern. */
