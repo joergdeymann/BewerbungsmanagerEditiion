@@ -19,6 +19,14 @@ export class CoverLetterHtml {
         // Codeblock ```...``` entfernen
         text = text.replace(/^```[a-z]*\n?/i, "").replace(/\n?```\s*$/, "").trim();
 
+        // E-Mail-Teil abtrennen (Zeile "=== E-MAIL ===", auch mit anderen Zeichen drumherum)
+        let email = null;
+        const marker = /^\s*[=#*_-]{2,}\s*E-?MAIL[^\n]*$/im.exec(text);
+        if (marker) {
+            email = CoverLetterHtml.emailFromAnswer(text.slice(marker.index + marker[0].length));
+            text = text.slice(0, marker.index).trim();
+        }
+
         let lines = text.split("\n");
         let subject = "";
         const subjectIndex = lines.findIndex((line, index) => index < 15 && /^\s*(\*\*)?\s*betreff\s*:/i.test(line));
@@ -44,7 +52,28 @@ export class CoverLetterHtml {
             if (rows.length === 1 && /^#{1,6}\s/.test(rows[0])) continue;
             html.push(`<p>${rows.map(row => CoverLetterHtml.inline(row)).join(" ")}</p>`);
         }
-        return { subject, html: html.join("") };
+        return { subject, html: html.join(""), email };
+    }
+
+    /**
+     * E-Mail-Teil der Antwort -> Betreff und Klartext (ohne Grußformel und Name; die setzt das Programm).
+     * @returns {{subject: string, text: string}|null}
+     */
+    static emailFromAnswer(part) {
+        let lines = String(part ?? "").replace(/```/g, "").trim().split("\n");
+        let subject = "";
+        const subjectIndex = lines.findIndex((line, index) => index < 6 && /^\s*(\*\*)?\s*betreff\s*:/i.test(line));
+        if (subjectIndex >= 0) {
+            subject = CoverLetterHtml.plain(lines[subjectIndex].replace(/^\s*(\*\*)?\s*betreff\s*:\s*/i, ""));
+            lines = lines.slice(subjectIndex + 1);
+        }
+        const closingIndex = lines.findIndex(line => /^\s*(mit\s+)?(freundlichen|besten|herzlichen|vielen|viele)\s+gr(ü|ue)(ß|ss)(en|e)/i.test(line));
+        if (closingIndex >= 0) lines = lines.slice(0, closingIndex);
+        const text = lines.join("\n")
+            .replace(/\*\*(.+?)\*\*/g, "$1")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+        return text ? { subject, text } : null;
     }
 
     /** Markdown **fett** und *kursiv* -> HTML, alles andere maskiert. */

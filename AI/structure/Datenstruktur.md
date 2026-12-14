@@ -195,7 +195,8 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 
 - `application.coverLetterDraft` (je Bewerbung, null bis zum ersten Öffnen): { companyTexts: [{id, title, text, on,
   auto (Vorschlag aus Anzeige/Anforderungen/Aufgaben/Firma)}], documentIds (gewählte Unterlagen aus dem Profil, null = alle),
-  subject, html (nur p/ul/li/strong/em/br), recipient (Zeilen der Anschrift), attachments, wish, createdAt, updatedAt,
+  subject, html (nur p/ul/li/strong/em/br), recipient (Zeilen der Anschrift), attachments, wish, withEmail (bool),
+  email: {subject, text} | null (E-Mail-Anschreiben ohne Gruß/Name), createdAt, updatedAt,
   confirmedAt (PDF erzeugt und als `coverLetter` gespeichert) }.
 - Datensatz `my-profile` (ProfileModel, gleicher Object Store wie die Bewerbungen, wird abgeglichen und gesichert, zählt
   nicht als Bewerbung): { firstname, lastname, street, zip, city, phone, email, signatureImage (JPEG data-URL),
