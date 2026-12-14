@@ -92,7 +92,7 @@ Alle Models stellen ihre Daten über `get data` / `set data` bereit. Die flache 
 - `ApplicationModel` – die eigentliche Bewerbung: `status`, `appliedAt`, `channel`
   (`portal` | `email` | `phone` | `personal`), `coverLetter`, `resume`,
   `emailCoverLetter`, `signature`, `notes` (freie Notizen zur Bewerbung, Detailansicht
-  Abschnitt Bewerbung), `statusHistory` (Liste
+  Abschnitt Bewerbung), `coverLetterDraft` (Anschreiben mit KI, siehe unten), `statusHistory` (Liste
   `ApplicationStatusHistoryModel`), `history` (Liste `ApplicationHistoryModel`).
   `addStatus(status, reason)` hängt einen neuen Statuseintrag an und setzt `status`.
 - `UploadFileModel` – hochgeladene Datei (`coverLetter`, `resume`, `emailCoverLetter`): `id`,
@@ -190,3 +190,20 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Konto (`data/accounts/...`): `cancelled` ({at, accessUntil, deleteData, withdrawal}) - gilt, solange
   `cancelled.accessUntil === paidUntil`; eine neue Laufzeit setzt es auf null.
 - `invoices/<Jahr>/RK-<Jahr>-00001.pdf|.xml`: Rechnungskorrekturen; Zähler in counter.json unter "RK-<Jahr>".
+
+## Anschreiben mit KI (Stand 2026-12-14)
+
+- `application.coverLetterDraft` (je Bewerbung, null bis zum ersten Öffnen): { companyTexts: [{id, title, text, on,
+  auto (Vorschlag aus Anzeige/Anforderungen/Aufgaben/Firma)}], documentIds (gewählte Unterlagen aus dem Profil, null = alle),
+  subject, html (nur p/ul/li/strong/em/br), recipient (Zeilen der Anschrift), attachments, wish, createdAt, updatedAt,
+  confirmedAt (PDF erzeugt und als `coverLetter` gespeichert) }.
+- Datensatz `my-profile` (ProfileModel, gleicher Object Store wie die Bewerbungen, wird abgeglichen und gesichert, zählt
+  nicht als Bewerbung): { firstname, lastname, street, zip, city, phone, email, signatureImage (JPEG data-URL),
+  templates: [{id, name, rules (eine Regel je Zeile), layout: "din"|"modern"|"compact", fontSize: 10|11|12, closing,
+  accent: "blue"|"green"|"red"|"purple"|"gray"}], activeTemplateId, documentTexts: [{id, title, text, source}],
+  aiMode: "chat"|"openrouter"|"own"|"service", updatedAt }. Ältere Profile mit `rules` werden zur ersten Vorlage.
+- Eigene KI-Schlüssel nur in localStorage `bm-ai-own-key` (Mistral) und `bm-ai-openrouter-key`, Modell
+  `bm-ai-openrouter-model` (nicht im Profil, nicht im Abgleich).
+- Konto (`data/accounts/...`): `aiCredit` { balanceCents, history: [{at, type: "topup"|"use"|"return"|"admin", cents,
+  balanceCents, ref}] (letzte 200) } - KI-Guthaben (server/ai/AiCredit.js). Preis je Anschreiben AI_PRICE_CENTS (Standard 5).
+- `data/payments.json`: Guthaben-Zahlungen mit `product: "credit"`, `label`, `months: 0`.

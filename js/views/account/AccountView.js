@@ -3,7 +3,11 @@ import { AccountEvent } from "../../events/account/AccountEvent.js";
 import { PasskeyClient } from "../../api/PasskeyClient.js";
 import { CancelWidget } from "../../../payment/client/CancelWidget.js";
 import { PaymentWidget } from "../../../payment/client/PaymentWidget.js";
+import { AiApi } from "../../api/AiApi.js";
+import { HtmlUtils } from "../../utils/HtmlUtils.js";
 import { QrCode } from "../../utils/QrCode.js";
+
+const esc = HtmlUtils.escape;
 
 /**
  * Seite "Konto" (#/konto, Link aus der E-Mail: #/konto/link/<token>).
@@ -24,7 +28,8 @@ export class AccountView {
         this.me = null;
         this.root = null;
         // Gewählter Bereich der Kontoseite; nach der Rückkehr vom Zahlungsanbieter "Zahlung"
-        this.area = new URLSearchParams(location.search).has("zahlung") ? "zahlung" : (AccountView.loadArea() ?? "zahlung");
+        const params = new URLSearchParams(location.search);
+        this.area = params.has("zahlung") ? (params.get("produkt") === "guthaben" ? "guthaben" : "zahlung") : (AccountView.loadArea() ?? "zahlung");
     }
 
     static loadArea() {
@@ -121,6 +126,32 @@ export class AccountView {
         this.mountPayment();
     }
 
+    /** Stand und letzte Buchungen des KI-Guthabens anzeigen. */
+    async loadCredit() {
+        const target = () => this.root?.querySelector("#creditInfo");
+        let data;
+        try {
+            data = await AiApi.credit();
+        } catch (error) {
+            if (target()) target().innerHTML = `<p class="muted">${esc(error.message)}</p>`;
+            return;
+        }
+        const element = target();
+        if (!element) return;
+        const money = cents => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format((cents ?? 0) / 100);
+        const type = { topup: "Aufladung", use: "Anschreiben", return: "Zurückgebucht (KI-Fehler)", admin: "Korrektur durch den Support" };
+        const rows = (data.history ?? []).map(entry => `
+            <li><span>${new Date(entry.at).toLocaleDateString("de-DE")} · ${esc(type[entry.type] ?? entry.type)}${entry.ref && entry.type !== "use" ? ` (${esc(entry.ref)})` : ""}</span>
+                <strong class="${entry.cents < 0 ? "account-credit__minus" : "account-credit__plus"}">${entry.cents > 0 ? "+" : ""}${money(entry.cents)}</strong></li>`).join("");
+        element.innerHTML = `
+            <dl class="account-stats account-stats--two">
+                <div class="account-stat"><dt>Guthaben</dt><dd>${money(data.balanceCents)}</dd></div>
+                <div class="account-stat"><dt>Reicht für</dt><dd>${data.letters} Anschreiben (je ${money(data.priceCents)})</dd></div>
+            </dl>
+            ${data.serviceAvailable ? "" : `<p class="account-card-text account-card-text--error">Die KI des Bewerbungsmanagers ist derzeit nicht eingerichtet - bitte vorerst nicht aufladen.</p>`}
+            ${rows ? `<details class="account-credit__history"><summary>Letzte Buchungen</summary><ul>${rows}</ul></details>` : ""}`;
+    }
+
     /** Was die Angebotskarten vor dem ersten Kauf zeigen. */
     static OFFERS = {
         paid: [
@@ -177,6 +208,20 @@ export class AccountView {
         if (extend) extend.onclick = () => this.paymentWidget.show("extend");
         this.showExtendButton(this.paymentWidget.view);
         this.showLastPayment();
+
+        // KI-Guthaben: Stand und Verlauf, Aufladen über den Bezahlbaustein (product "credit")
+        const creditElement = this.root.querySelector("#creditBlock");
+        if (creditElement) {
+            this.creditWidget ??= new PaymentWidget(creditElement, {
+                product: "credit",
+                qrSvg: text => QrCode.encode(text, "M").toSvg(),
+                onPaid: () => setTimeout(() => this.loadCredit(), 0)
+            });
+            this.creditWidget.container = creditElement;
+            if (this.creditWidget.config) this.creditWidget.draw();
+            else this.creditWidget.render();
+            this.loadCredit();
+        }
 
         // Konto löschen: mit laufendem Vertrag zusammen mit der Kündigung (Erstattung)
         const deleteElement = this.root.querySelector("#deleteBlock");

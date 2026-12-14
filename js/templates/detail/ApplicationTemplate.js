@@ -3,6 +3,7 @@ import { HtmlUtils } from "../../utils/HtmlUtils.js";
 import { FormatUtils } from "../../utils/FormatUtils.js"; 
 import { JobConstants } from "../../constants/JobConstants.js"; 
 import { FileConstants } from "../../../shared/FileConstants.js";
+import { CoverLetterTemplate } from "./CoverLetterTemplate.js";
  
 export class ApplicationTemplate extends DetailBaseTemplate { 
  
@@ -119,6 +120,8 @@ export class ApplicationTemplate extends DetailBaseTemplate {
                     </div> 
                 </div> 
  
+                ${CoverLetterTemplate.placeholder()}
+
                 <section class="application-card output-card"> 
  
                     <div class="output-actions"> 

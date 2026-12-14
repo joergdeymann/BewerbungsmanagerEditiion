@@ -1,5 +1,6 @@
 import { LocalDB } from "./LocalDB.js";
 import { AppModel } from "../models/AppModel.js";
+import { ProfileModel } from "../models/ProfileModel.js";
 import { StoreEvents } from "./StoreEvents.js";
 
 export class AppDB {
@@ -40,7 +41,8 @@ export class AppDB {
     async getAll() {
         await this.ensureStore();
         const rawList = await LocalDB.get();
-        return rawList.map(raw => {
+        // "Meine Angaben" liegt im selben Speicher, ist aber keine Bewerbung
+        return rawList.filter(raw => raw.id !== ProfileModel.ID).map(raw => {
             const app = new AppModel();
             app.data = raw;
             return app;

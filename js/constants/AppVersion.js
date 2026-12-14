@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0053";
+    static VERSION = "1.00.0057";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,33 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0057", date: "2026-12-14", changes: [
+                "Admin, Einrichtung → KI für Anschreiben: Rechner unter \"Preis je Anschreiben\" zeigt beim Tippen je Aufladung (5, 10, 20 €) Anzahl Anschreiben, Umsatzsteuer, Mistral-Kosten und was nach PayPal-, Karten- bzw. ohne Gebühr bleibt"
+            ]
+        },
+        {
+            version: "1.00.0056", date: "2026-12-14", changes: [
+                "Anschreiben: Vorlagen - mehrere anlegen, kopieren, ändern und eine aktiv wählen; jede mit eigenen KI-Regeln, Gestaltung (Klassisch, Modern mit Farbe, Kompakt), Schriftgröße und Grußformel",
+                "Neuer kostenloser Weg: OpenRouter mit eigenem Schlüssel (ohne Kreditkarte, bis 50 Anschreiben am Tag), mit Anleitung",
+                "KI des Bewerbungsmanagers wird jetzt aus einem KI-Guthaben bezahlt: unter Konto → KI-Guthaben mit 5, 10 oder 20 € aufladen (PayPal, Karte, Überweisung, mit Rechnung); je Anschreiben wird ein fester Betrag abgebucht, bei einem Fehler zurückgebucht",
+                "Admin: KI-Guthaben je Konto mit Buchungen, Korrektur mit Freigabe des Benutzers; AGB und Datenschutz ergänzt"
+            ]
+        },
+        {
+            version: "1.00.0055", date: "2026-12-14", changes: [
+                "Neu unter \"Bewerbung & Ausgabe\": Anschreiben generieren - eine KI schreibt aus deinen Unterlagen und den Anforderungen der Firma einen Entwurf",
+                "Meine Angaben (Briefkopf, Unterschrift als Bild), eigene Unterlagen und Regeln für die KI gelten für alle Bewerbungen; PDFs werden im Browser in Text umgewandelt",
+                "Drei Wege: kostenlos über einen KI-Chat (kopieren und einfügen), mit eigenem Mistral-Schlüssel (mit Anleitung) oder mit der KI des Bewerbungsmanagers für Konten mit bezahlter Laufzeit",
+                "Entwurf in der Briefansicht bearbeiten (fett, kursiv, Liste), danach bestätigen: PDF nach DIN 5008 mit Anschrift, Datum und Unterschrift wird als Anschreiben gespeichert",
+                "Datenschutzerklärung: neuer Abschnitt 11 \"Anschreiben mit KI\""
+            ]
+        },
+        {
+            version: "1.00.0054", date: "2026-12-14", changes: [
+                "Rechnung und Rechnungskorrektur (PDF): keine Überlappungen mehr im Kopf - lange Angaben (z.B. \"Zur Rechnung\") rücken in die nächste Zeile, lange Firmennamen und Leistungstexte werden umgebrochen, Tabelle rückt bei Bedarf nach unten"
+            ]
+        },
         {
             version: "1.00.0053", date: "2026-12-14", changes: [
                 "Neuer Bereich \"Kalender\": Monatskacheln (jede Zeile eine Woche, mit KW), Tage mit Aktionen in den Statusfarben",

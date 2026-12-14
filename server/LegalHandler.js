@@ -49,6 +49,7 @@ export class LegalHandler {
             PRICE_MONTH: LegalHandler.escape(new Intl.NumberFormat("de-DE", { style: "currency", currency: String(this.env.PAYMENT_CURRENCY || "EUR") }).format((Number.isFinite(cents) ? cents : 200) / 100)),
             VAT_NOTE: rate > 0 ? `Alle Preise sind Endpreise und enthalten die gesetzliche Umsatzsteuer (${LegalHandler.escape(rate)} %).`
                 : "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).",
+            AI_PRICE: LegalHandler.escape(new Intl.NumberFormat("de-DE", { style: "currency", currency: String(this.env.PAYMENT_CURRENCY || "EUR") }).format((Number(String(this.env.AI_PRICE_CENTS ?? "").trim()) >= 1 ? Math.round(Number(this.env.AI_PRICE_CENTS)) : 5) / 100)),
             MIN_MONTHS: LegalHandler.escape(String(this.env.PAYMENT_MIN_MONTHS ?? "").trim() || "1"),
             MAX_MONTHS: LegalHandler.escape(String(this.env.PAYMENT_MAX_MONTHS ?? "").trim() || "24"),
             NAME: this.value("LEGAL_NAME"),

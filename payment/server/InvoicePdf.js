@@ -21,6 +21,7 @@ export class InvoicePdf {
             if (char === "€") bytes.push(0x80);
             else if (char === "–" || char === "—") bytes.push(0x96);
             else if (char === "„") bytes.push(0x84);
+            else if (char === "…") bytes.push(0x85);
             else if (char === "“") bytes.push(0x93);
             else if (char === "”") bytes.push(0x94);
             else {
@@ -36,7 +37,7 @@ export class InvoicePdf {
         let width = 0;
         for (const char of String(text)) {
             const code = char.charCodeAt(0);
-            width += code >= 32 && code <= 126 ? widths[code - 32] : 556;
+            width += code >= 32 && code <= 126 ? widths[code - 32] : char === "…" ? 1000 : 556;
         }
         return width * size / 1000;
     }
@@ -52,6 +53,32 @@ export class InvoicePdf {
         const left = style.align === "right" ? x - InvoicePdf.textWidth(text, size, style.bold) : x;
         const color = style.gray ? "0.4 0.4 0.4 rg" : "0 0 0 rg";
         this.ops.push(`BT ${color} /${style.bold ? "F2" : "F1"} ${size} Tf ${left.toFixed(2)} ${(InvoicePdf.HEIGHT - y).toFixed(2)} Td (${InvoicePdf.encode(text)}) Tj ET`);
+    }
+
+    /**
+     * Text in Zeilen umbrechen, die höchstens maxWidth breit sind (an Leerzeichen; zu lange Wörter werden gekürzt).
+     * @returns {string[]} Zeilen.
+     */
+    static wrap(text, size, maxWidth, bold = false) {
+        const lines = [];
+        let current = "";
+        for (const word of String(text ?? "").split(/\s+/).filter(Boolean)) {
+            const candidate = current ? `${current} ${word}` : word;
+            if (InvoicePdf.textWidth(candidate, size, bold) <= maxWidth) {
+                current = candidate;
+                continue;
+            }
+            if (current) lines.push(current);
+            if (InvoicePdf.textWidth(word, size, bold) <= maxWidth) {
+                current = word;
+                continue;
+            }
+            let piece = word;
+            while (piece.length > 1 && InvoicePdf.textWidth(`${piece}…`, size, bold) > maxWidth) piece = piece.slice(0, -1);
+            current = `${piece}…`;
+        }
+        if (current) lines.push(current);
+        return lines;
     }
 
     line(x1, y1, x2, y2, width = 0.5) {

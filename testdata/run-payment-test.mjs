@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PaymentModule } from "../payment/server/PaymentModule.js";
+import { InvoicePdf } from "../payment/server/InvoicePdf.js";
 import { StripeProvider } from "../payment/server/providers/StripeProvider.js";
 import { AccountHandler } from "../server/account/AccountHandler.js";
 import { UserStore } from "../server/UserStore.js";
@@ -389,7 +390,15 @@ for (const [key, value] of Object.entries(envBefore)) { if (value === undefined)
 await fs.rm(tempDir, { recursive: true, force: true });
 
 const day = iso => iso?.slice(0, 10);
+// Rechnungs-PDF: Umbruch, damit lange Texte (Firma, Leistung, Zur Rechnung) nicht in die Nachbarspalte laufen
+const wrapLong = InvoicePdf.wrap("Kündigung - Erstattung für 9 nicht genutzte Monate (je halber Monatspreis)", 9, 234);
+const wrapCompany = InvoicePdf.wrap("Mustermann Consulting und Personalvermittlung GmbH & Co. KG Niederlassung Emsland", 11, 260);
+const wrapWord = InvoicePdf.wrap("Donaudampfschifffahrtsgesellschaftskapitänsmütze", 10, 80);
+const wrapOk = wrapLong.length === 2 && wrapLong.every(line => InvoicePdf.textWidth(line, 9) <= 234) && wrapCompany.length === 2
+    && wrapCompany.every(line => InvoicePdf.textWidth(line, 11) <= 260) && wrapWord.length === 1 && wrapWord[0].endsWith("…") && InvoicePdf.textWidth(wrapWord[0], 10) <= 80;
+
 const checks = [
+    ["Rechnungs-PDF: lange Texte werden umgebrochen und bleiben in ihrer Spalte (keine Überlappung im Kopf)", wrapOk],
     ["Testbetrieb: Kunden sehen den Hinweis (Sandbox), Live nicht", sandboxConfig.body?.testMode?.paypal === true && liveConfig.testMode.paypal === false],
     ["Umschalten: Sandbox-Zahlung läuft nach dem Wechsel auf Live mit den Sandbox-Zugangsdaten zu Ende", /zahlung=ok/.test(liveReturn) && sandboxPaid.status === "paid" && sandboxPaid.providerMode === "sandbox" && returnHosts.length > 0 && returnHosts.every(host => host === "sandbox.paypal.test")],
     ["Testzahlung: Rechnung TEST-<Jahr>-00001, echte Nummern unberührt", /^TEST-\d{4}-00001$/.test(sandboxPaid.invoice?.number ?? "")],

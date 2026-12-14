@@ -201,6 +201,21 @@ export const SETUP_STEPS = [
         ]
     },
     {
+        id: "ai",
+        group: "ai",
+        title: "KI für Anschreiben (optional)",
+        intro: "Unter \"Bewerbung & Ausgabe\" erstellt die App Anschreiben mit KI. Ohne Einstellung geht das kostenlos über einen KI-Chat (kopieren und einfügen) oder mit einem eigenen Schlüssel des Benutzers. Mit deinem Schlüssel bekommen angemeldete Kunden die KI direkt in der App und bezahlen sie aus einem KI-Guthaben (aufladen mit 5, 10 oder 20 € über PayPal, Karte oder Überweisung, mit Rechnung).",
+        steps: [
+            "Konto bei Mistral (Frankreich, EU) anlegen: <a href=\"https://console.mistral.ai\" target=\"_blank\" rel=\"noopener\">console.mistral.ai</a>.",
+            "<strong>Bezahlten Tarif (Scale)</strong> wählen und eine Zahlungsart hinterlegen - im kostenlosen Tarif (Experiment) darf Mistral die Anfragen zum Training nutzen, das ist für Lebensläufe von Kunden nicht zulässig.",
+            "Unter Admin &rarr; Privacy das Training mit den Daten ausschalten (falls angeboten).",
+            "API Keys &rarr; \"Create new key\", Schlüssel unten eintragen. Er wird nie angezeigt.",
+            "Kosten: mistral-small-latest kostet je Anschreiben grob 0,1 bis 0,3 Cent. Was dir nach Umsatzsteuer, Gebühr (bei 5 € über PayPal 0,54 €) und Mistral je Aufladung bleibt, zeigt der Rechner unter \"Preis je Anschreiben\" - er rechnet beim Tippen mit. Ein Ausgabenlimit kannst du bei Mistral unter Billing setzen.",
+            "<strong>Widerruf / Restguthaben:</strong> Will ein Kunde Guthaben zurück, braucht es seine Freigabe \"KI-Guthaben\". Dann unter Konten den neuen Stand eintragen und das Geld selbst per PayPal bzw. Überweisung zurückzahlen.",
+            "Datenschutzerklärung: Die App nennt Mistral als Empfänger, sobald ein Schlüssel eingetragen ist (Abschnitt KI). Einen Vertrag zur Auftragsverarbeitung (DPA) bietet Mistral in den Bedingungen an."
+        ]
+    },
+    {
         id: "security",
         title: "Sicherheit und Admin-Zugang",
         intro: "Der Adminbereich ist nur direkt am Server erreichbar - von außen über nginx gibt es ihn nicht.",

@@ -1,3 +1,4 @@
+import { ProfileModel } from "../models/ProfileModel.js";
 import { SkillListModel } from "../models/SkillListModel.js";
 
 /**
@@ -107,10 +108,10 @@ export class BackupFile {
 
     /**
      * @param {object[]} records Datensätze.
-     * @returns {number} Anzahl Bewerbungen (ohne die Liste der Kenntnisse).
+     * @returns {number} Anzahl Bewerbungen (ohne die Liste der Kenntnisse und "Meine Angaben").
      */
     static countApplications(records) {
-        return records.filter(record => record.id !== SkillListModel.GLOBAL_ID).length;
+        return records.filter(record => record.id !== SkillListModel.GLOBAL_ID && record.id !== ProfileModel.ID).length;
     }
 
     /**

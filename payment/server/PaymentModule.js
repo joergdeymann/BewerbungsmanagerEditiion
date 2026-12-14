@@ -90,6 +90,9 @@ export class PaymentModule {
         this.currency = (options.currency ?? "EUR").toUpperCase();
         this.minMonths = options.minMonths ?? 1;
         this.maxMonths = options.maxMonths ?? 24;
+        // Guthaben aufladen (optional): erlaubte Beträge in Cent und Bezeichnung (z.B. "KI-Guthaben für Anschreiben")
+        this.creditPackages = (options.creditPackages ?? []).map(Number).filter(cents => Number.isInteger(cents) && cents > 0);
+        this.creditLabel = options.creditLabel ?? "Guthaben";
         this.returnPath = options.returnPath ?? "/";
         this.now = options.now ?? Date.now;
         this.store = PaymentStore.forDir(options.dataDir);
@@ -226,7 +229,7 @@ export class PaymentModule {
             switch (route) {
                 case "GET /config": return this.json(res, 200, this.config());
                 case "POST /start": return this.json(res, 200, await this.start(req, await this.readJson(req)));
-                case "GET /mine": return this.json(res, 200, await this.mine(req));
+                case "GET /mine": return this.json(res, 200, await this.mine(req, url.searchParams.get("product")));
                 case "POST /cancel": return this.json(res, 200, await this.cancel(req, await this.readJson(req)));
                 case "GET /contract-preview": return this.json(res, 200, await this.contractPreview(req));
                 case "POST /contract-cancel": return this.json(res, 200, await this.contractCancel(req, await this.readJson(req)));
@@ -299,10 +302,12 @@ export class PaymentModule {
     /**
      * Zurück ins Programm: Ergebnis als ?zahlung=ok|offen|abgebrochen|fehler vor dem # (Hash-Routen bleiben).
      */
-    returnUrl(result, req) {
+    returnUrl(result, req, payment = null) {
         const [path, hash] = this.returnPath.split("#");
         const separator = path.includes("?") ? "&" : "?";
-        return `${this.baseUrl(req)}${path || "/"}${separator}zahlung=${result}${hash !== undefined ? `#${hash}` : ""}`;
+        // Guthaben: eigener Zusatz, damit der richtige Bezahlblock die Rückmeldung zeigt
+        const product = payment?.product === "credit" ? "&produkt=guthaben" : "";
+        return `${this.baseUrl(req)}${path || "/"}${separator}zahlung=${result}${product}${hash !== undefined ? `#${hash}` : ""}`;
     }
 
     // ---------- Nutzer ----------
@@ -325,6 +330,7 @@ export class PaymentModule {
             addressRequiredAboveCents: PaymentModule.ADDRESS_REQUIRED_ABOVE_CENTS,
             withdrawalDays: PaymentModule.WITHDRAWAL_DAYS,
             links: this.links,
+            credit: this.creditPackages.length ? { packages: this.creditPackages, label: this.creditLabel } : null,
             // Testbetrieb: Hinweis für Kunden (Zahlungen mit Spielgeld)
             testMode: {
                 paypal: Boolean(this.paypal) && PaymentModule.isTestMode(this.paypalMode),
@@ -377,24 +383,28 @@ export class PaymentModule {
      */
     async start(req, body) {
         const customer = await this.customer(req);
-        const months = Number(body.months);
+        const credit = body.product === "credit";
+        const months = credit ? 0 : Number(body.months);
         const method = String(body.method ?? "");
-        if (!Number.isInteger(months) || months < this.minMonths || months > this.maxMonths) {
+        if (credit) {
+            if (!this.creditPackages.includes(Number(body.amountCents))) throw new PaymentError(400, "Bitte einen der angebotenen Beträge wählen.");
+        } else if (!Number.isInteger(months) || months < this.minMonths || months > this.maxMonths) {
             throw new PaymentError(400, `Bitte zwischen ${this.minMonths} und ${this.maxMonths} Monaten wählen.`);
         }
+        const amountCents = credit ? Number(body.amountCents) : this.amountFor(months);
         if (!PaymentModule.METHODS.includes(method) || !this.methods()[method]) throw new PaymentError(400, "Diese Zahlungsart ist nicht verfügbar.");
         // § 312j BGB / § 356 Abs. 4 BGB: AGB und - gesondert - Beginn vor Ablauf der Widerrufsfrist
         if (body.acceptTerms !== true) throw new PaymentError(400, "Bitte die AGB bestätigen.");
         if (body.earlyStart !== true) throw new PaymentError(400, "Bitte bestätigen, dass die Leistung sofort beginnen soll.");
         const billing = PaymentModule.normalizeBilling(body.billing);
-        if (this.amountFor(months) > PaymentModule.ADDRESS_REQUIRED_ABOVE_CENTS && !PaymentModule.completeAddress(billing)) {
+        if (amountCents > PaymentModule.ADDRESS_REQUIRED_ABOVE_CENTS && !PaymentModule.completeAddress(billing)) {
             throw new PaymentError(400, "Bei Beträgen über 250 € braucht die Rechnung deine Anschrift - bitte die Rechnungsadresse ausfüllen.");
         }
 
         const base = this.baseUrl(req);
         const reference = this.createReference();
         const name = String(customer.name || customer.email || customer.id).slice(0, 60);
-        const label = months === 1 ? "1 Monat" : `${months} Monate`;
+        const label = credit ? `${this.creditLabel} ${PaymentModule.money(amountCents)}` : months === 1 ? "1 Monat" : `${months} Monate`;
         const payment = {
             id: crypto.randomBytes(16).toString("hex"),
             reference,
@@ -402,7 +412,8 @@ export class PaymentModule {
             customerName: name,
             customerEmail: customer.email ?? null,
             months,
-            amountCents: this.amountFor(months),
+            ...(credit ? { product: "credit", label } : {}),
+            amountCents,
             currency: this.currency,
             method,
             provider: method === "bank" ? "bank" : method === "card" && this.stripe ? "stripe" : "paypal",
@@ -455,6 +466,8 @@ export class PaymentModule {
             id: payment.id,
             reference: payment.reference,
             months: payment.months,
+            product: payment.product ?? "time",
+            label: payment.label ?? null,
             amountCents: payment.amountCents,
             currency: payment.currency,
             method: payment.method,
@@ -483,16 +496,21 @@ export class PaymentModule {
         return result;
     }
 
-    async mine(req) {
+    /**
+     * Zahlungen des Kunden: ohne product nur Laufzeit, mit product "credit" nur Guthaben.
+     */
+    async mine(req, product = null) {
         const customer = await this.customer(req);
+        const wanted = product === "credit" ? "credit" : "time";
+        const ofKind = payment => (payment.product ?? "time") === wanted;
         // Begonnene PayPal-/Kartenzahlungen, bei denen der Käufer nicht zurückkam: beim Anbieter nachfragen
         const open = await this.store.list(payment => payment.customerId === customer.id && payment.status === "redirected");
         for (const payment of open) await this.reconcile(payment.id);
         const all = await this.store.list(payment => payment.customerId === customer.id);
-        const payments = all.filter(payment => payment.status !== "created");
+        const payments = all.filter(payment => payment.status !== "created" && ofKind(payment));
         const billing = all.find(payment => payment.billing)?.billing ?? null;
         // Letzte bezahlte Bestellung: Vorschlag für das Verlängern
-        const lastPaid = all.find(payment => payment.status === "paid");
+        const lastPaid = all.find(payment => payment.status === "paid" && ofKind(payment));
         const last = lastPaid ? { months: lastPaid.months, method: lastPaid.method } : null;
         return { payments: payments.slice(0, 20).map(payment => this.publicPayment(payment)), billing, last };
     }
@@ -596,6 +614,10 @@ export class PaymentModule {
         if (payment.provider === "bank") return "Bankkonto";
         if (payment.method === "card") return "Kreditkarte";
         return "PayPal-Konto";
+    }
+
+    static money(cents) {
+        return `${(cents / 100).toFixed(2).replace(".", ",")} €`;
     }
 
     static normalizeIban(value) {
@@ -950,42 +972,42 @@ export class PaymentModule {
     async returnPayPal(url, req) {
         const payment = await this.store.get(String(url.searchParams.get("pid") ?? ""));
         this.log(`Rückkehr von PayPal: ${payment?.reference ?? "unbekannte Zahlung"} (Status ${payment?.status ?? "-"})`);
-        if (!payment || payment.provider !== "paypal") return this.returnUrl("fehler", req);
-        if (payment.status === "paid") return this.returnUrl("ok", req);
+        if (!payment || payment.provider !== "paypal") return this.returnUrl("fehler", req, payment);
+        if (payment.status === "paid") return this.returnUrl("ok", req, payment);
 
         const orderId = url.searchParams.get("token") || payment.providerRef;
         if (orderId !== payment.providerRef) {
             this.log(`PayPal-Rückkehr ${payment.reference}: Bestellnummer passt nicht (${orderId}).`);
-            return this.returnUrl("fehler", req);
+            return this.returnUrl("fehler", req, payment);
         }
         await this.patch(payment.id, { returnedAt: new Date(this.now()).toISOString() });
         try {
             const result = await this.paypalFor(payment).capture(orderId, payment);
             await this.activate(payment.id, { captureId: result.captureId });
             this.log(`PayPal ${payment.reference}: bezahlt und freigeschaltet.`);
-            return this.returnUrl("ok", req);
+            return this.returnUrl("ok", req, payment);
         } catch (error) {
             this.log(`PayPal ${payment.reference}: ${error.message}`);
             await this.patch(payment.id, { message: error.message });
-            return this.returnUrl(error.status === 402 && /prüft/.test(error.message) ? "offen" : "fehler", req);
+            return this.returnUrl(error.status === 402 && /prüft/.test(error.message) ? "offen" : "fehler", req, payment);
         }
     }
 
     async returnStripe(url, req) {
         const payment = await this.store.get(String(url.searchParams.get("pid") ?? ""));
         this.log(`Rückkehr von Stripe: ${payment?.reference ?? "unbekannte Zahlung"} (Status ${payment?.status ?? "-"})`);
-        if (!payment || payment.provider !== "stripe") return this.returnUrl("fehler", req);
-        if (payment.status === "paid") return this.returnUrl("ok", req);
+        if (!payment || payment.provider !== "stripe") return this.returnUrl("fehler", req, payment);
+        if (payment.status === "paid") return this.returnUrl("ok", req, payment);
 
         const sessionId = url.searchParams.get("session_id") || payment.providerRef;
-        if (sessionId !== payment.providerRef) return this.returnUrl("fehler", req);
+        if (sessionId !== payment.providerRef) return this.returnUrl("fehler", req, payment);
         try {
             await this.stripeFor(payment).verifySession(sessionId, payment);
             await this.activate(payment.id, { sessionId });
-            return this.returnUrl("ok", req);
+            return this.returnUrl("ok", req, payment);
         } catch (error) {
             await this.patch(payment.id, { message: error.message });
-            return this.returnUrl("fehler", req);
+            return this.returnUrl("fehler", req, payment);
         }
     }
 
@@ -1068,7 +1090,7 @@ export class PaymentModule {
         if (payment && payment.status !== "paid") {
             await this.patch(payment.id, { status: "cancelled", message: "Beim Zahlungsanbieter abgebrochen." });
         }
-        return this.returnUrl("abgebrochen", req);
+        return this.returnUrl("abgebrochen", req, payment);
     }
 
     // ---------- Webhooks ----------
@@ -1237,6 +1259,7 @@ export class PaymentModule {
 
         const period = await this.options.onPaid({
             customerId: payment.customerId,
+            product: payment.product ?? "time",
             months: payment.months,
             amountCents: payment.amountCents,
             currency: payment.currency,

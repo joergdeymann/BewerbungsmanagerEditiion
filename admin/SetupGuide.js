@@ -1,5 +1,6 @@
 // admin/SetupGuide.js
 import { SETUP_STEPS } from "./SetupSteps.js";
+import { AiProfit } from "./AiProfit.js";
 
 const esc = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -122,6 +123,7 @@ export class SetupGuide {
                     <label for="${id}">${esc(setting.label)}${setting.required ? ' <span class="setup-required" title="Pflichtangabe">*</span>' : ""} ${source}</label>
                     ${input}
                     ${setting.help ? `<small>${esc(setting.help)}</small>` : ""}
+                    ${setting.key === "AI_PRICE_CENTS" ? `<div data-ai-profit>${AiProfit.html(setting.value || setting.placeholder, this.vatRate())}</div>` : ""}
                 </div>`;
         };
         return `
@@ -130,6 +132,13 @@ export class SetupGuide {
                 ${fields.map(field).join("")}
                 <div><button type="submit" class="primary">Speichern</button></div>
             </form>`;
+    }
+
+    /** Eingestellter Umsatzsteuersatz (für den Gewinnrechner). */
+    vatRate() {
+        const setting = this.data?.settings?.find(item => item.key === "INVOICE_VAT_RATE");
+        const value = Number(setting?.value || setting?.placeholder || 19);
+        return Number.isFinite(value) ? value : 19;
     }
 
     actionsHtml(actions) {
@@ -176,6 +185,11 @@ export class SetupGuide {
                 this.container.querySelector(".setup-panel")?.scrollIntoView({ block: "start" });
             };
         });
+
+        // Gewinnrechner: rechnet beim Tippen neu (ohne zu speichern)
+        const price = this.container.querySelector('[name="AI_PRICE_CENTS"]');
+        const profit = this.container.querySelector("[data-ai-profit]");
+        if (price && profit) price.oninput = () => { profit.innerHTML = AiProfit.html(price.value.trim() || 5, this.vatRate()); };
 
         const form = this.container.querySelector("[data-form]");
         if (form) form.onsubmit = event => {
