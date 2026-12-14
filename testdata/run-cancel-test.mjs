@@ -53,6 +53,8 @@ const qH = Cancellation.quote([pay("H", { ordered: T0 - 20 * DAY, start: T0 - 20
 let clock = Date.parse("2027-02-01T09:00:00.000Z");
 const calls = [];
 let failNextRefund = false;
+let refund503 = 0;
+const notices = [];
 const paypalOrders = new Map();
 const stripeSessions = new Map();
 async function fakeFetch(url, init = {}) {
@@ -74,6 +76,10 @@ async function fakeFetch(url, init = {}) {
             return json(201, { id: capture[1], status: "COMPLETED", purchase_units: [{ reference_id: unit.reference_id, payments: { captures: [{ id: `CAP-${capture[1]}`, status: "COMPLETED", custom_id: unit.custom_id, amount: unit.amount }] } }] });
         }
         const refund = /^\/v2\/payments\/captures\/([^/]+)\/refund$/.exec(target.pathname);
+        if (refund && refund503 > 0) {
+            refund503--;
+            return json(503, { name: "SERVICE_UNAVAILABLE" });
+        }
         if (refund && failNextRefund) {
             failNextRefund = false;
             return json(422, { name: "UNPROCESSABLE_ENTITY", details: [{ issue: "TRANSACTION_REFUSED" }] });
@@ -97,7 +103,7 @@ async function fakeFetch(url, init = {}) {
     return json(404, {});
 }
 
-const customers = { k5: { id: "k5", name: "fehl@example.de", email: "fehl@example.de" }, k4: { id: "k4", name: "zwei@example.de", email: "zwei@example.de" }, k1: { id: "k1", name: "kunde@example.de", email: "kunde@example.de" }, k2: { id: "k2", name: "fremd@example.de", email: "fremd@example.de" }, k3: { id: "k3", name: "ohne@example.de", email: "ohne@example.de" } };
+const customers = { k6: { id: "k6", name: "stoer@example.de", email: "stoer@example.de" }, k7: { id: "k7", name: "lang@example.de", email: "lang@example.de" }, k5: { id: "k5", name: "fehl@example.de", email: "fehl@example.de" }, k4: { id: "k4", name: "zwei@example.de", email: "zwei@example.de" }, k1: { id: "k1", name: "kunde@example.de", email: "kunde@example.de" }, k2: { id: "k2", name: "fremd@example.de", email: "fremd@example.de" }, k3: { id: "k3", name: "ohne@example.de", email: "ohne@example.de" } };
 const events = [];
 const cancels = [];
 const paidUntil = {};
@@ -121,6 +127,8 @@ const module = new PaymentModule({
     },
     onEvent: async (type, payment, details) => { events.push({ type, payment, details }); },
     onCancel: async info => { cancels.push(info); },
+    onCancelNotify: async info => { notices.push(info); },
+    refundRetryMs: 20,
     invoice: {
         invoiceDir: path.join(tempDir, "invoices"),
         seller: () => ({ name: "Jörg Muster", street: "Musterweg 1", city: "12345 Musterstadt", email: "kontakt@example.de", phone: "+49 123 456789", taxId: "12/345/67890" }),
@@ -257,6 +265,40 @@ const k5RetryForeign = await call("/admin/refund-retry", { body: { id: k5Started
 const k5Retry = await call("/admin/refund-retry", { body: { id: k5Started.body.id }, admin: true });
 const k5After = (await call("/mine", { customer: "k5" })).body.payments[0].refund;
 const k5RetryAgain = await call("/admin/refund-retry", { body: { id: k5Started.body.id }, admin: true });
+const k5Notice = notices.find(item => item.customerId === "k5");
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const buyPayPal = async (customer, months) => {
+    const started = await call("/start", { body: { months, method: "paypal" }, customer });
+    await call(`/return/paypal?pid=${started.body.id}&token=${new URL(started.body.redirectUrl).searchParams.get("token")}`, { customer });
+    return started.body.id;
+};
+// Kunde 6: PayPal gestört (2 x 503) -> 3. Versuch klappt; Sammelmail erst danach, mit "erstattet"
+const k6Id = await buyPayPal("k6", 2);
+refund503 = 2;
+const k6Events = events.length;
+const k6Cancel = await call("/contract-cancel", { body: { confirm: true }, customer: "k6" });
+const k6Right = (await call("/mine", { customer: "k6" })).body.payments[0].refund.status;
+const k6NoticeEarly = notices.some(item => item.customerId === "k6");
+await sleep(300);
+const k6After = await module.store.get(k6Id);
+const k6Notices = notices.filter(item => item.customerId === "k6");
+const k6RefundEvents = events.slice(k6Events).filter(event => event.type === "refund").length;
+// Kunde 7: PayPal dauerhaft gestört -> 5 Versuche, dann Meldung ("failed"), stündlich weiter; klappt es, Einzelmail "erstattet"
+const k7Id = await buyPayPal("k7", 2);
+refund503 = 100;
+await call("/contract-cancel", { body: { confirm: true }, customer: "k7" });
+await sleep(400);
+const k7Failed = structuredClone((await module.store.get(k7Id)).refund);
+const k7Notices = notices.filter(item => item.customerId === "k7");
+refund503 = 0;
+const k7EventsBefore = events.length;
+await module.reconcileOpen();     // noch keine Stunde vorbei -> nichts
+const k7Early = (await module.store.get(k7Id)).refund.status;
+clock += 61 * 60 * 1000;
+await module.reconcileOpen();
+const k7After = (await module.store.get(k7Id)).refund;
+const k7DoneEvents = events.slice(k7EventsBefore).filter(event => event.type === "refund" && event.payment.id === k7Id && event.details.refund.status === "done");
 server.close();
 
 // ---------- 3. Konto: Kürzen, 60 Tage aufheben, Reaktivieren ----------
@@ -331,13 +373,15 @@ const results = [
     ["Rechnungskorrektur E-Rechnung: CreditNote 381 mit Bezug auf die Rechnung, Summen", correctionXml.xml.includes("<CreditNote ") && correctionXml.xml.includes(">381</cbc:CreditNoteTypeCode>") && correctionXml.xml.includes("<cac:BillingReference>") && correctionXml.xml.includes(">1.68</cbc:TaxableAmount>") && correctionXml.xml.includes(">0.32</cbc:TaxAmount>") && correctionXml.xml.includes("<cac:CreditNoteLine>")],
     [`Rechnungskorrektur E-Rechnung: Schema UBL 2.1 CreditNote (${xsd})`, xsd === "gültig" || xsd === "übersprungen"],
     ["Rechnungskorrektur: Kunde lädt eigene, fremde nicht; Admin über eigene Route", correctionPdf.status === 200 && correctionForeign.status === 404 && correctionAdmin.status === 200],
-    ["Kündigen: alle Erstattungen mit Rechnungskorrektur gesammelt an das Programm (eine Mail), keine Einzel-Ereignisse; spätere Admin-Erstattung einzeln", cancels[0]?.refunds?.length === 3 && cancels[0].refunds.filter(item => item.correction?.pdf && item.correction?.xml).length === 2 && cancels[0].refunds.some(item => item.refund.status === "open") && !refundEvents.some(event => event.payment.id === pp.body.id || event.payment.id === card.body.id) && refundEvents.filter(event => event.payment.id === bank.body.id && event.details.refund.status === "done" && event.details.correction?.pdf).length === 1],
+    ["Kündigen: alle Erstattungen mit Rechnungskorrektur gesammelt an das Programm (eine Mail), keine Einzel-Ereignisse; spätere Admin-Erstattung einzeln", notices[0]?.refunds?.length === 3 && notices[0].refunds.filter(item => item.correction?.pdf && item.correction?.xml).length === 2 && notices[0].refunds.some(item => item.refund.status === "open") && notices[0].email === "kunde@example.de" && !refundEvents.some(event => event.payment.id === pp.body.id || event.payment.id === card.body.id) && refundEvents.filter(event => event.payment.id === bank.body.id && event.details.refund.status === "done" && event.details.correction?.pdf).length === 1],
     ["Programm informiert: bezahlte Zeit endet am Ende des angefangenen Monats", cancels[0]?.customerId === "k1" && cancels[0].accessUntil === Cancellation.addMonths(Date.parse("2027-02-01T09:00:00.000Z"), 1).toISOString() && cancels[0].withdrawal === false],
-    ["Widerruf über Kündigen: voller Betrag, Ende sofort, angegebene IBAN, Eingangsbestätigung", k2Cancel.body.withdrawal === true && k2Cancel.body.totalCents === 1200 && cancels[1].accessUntil === iso(k2Clock) && k2Admin.refundAdmin.iban === "DE89370400440532013000" && cancels[1].withdrawalRecord?.viaAccount === true && !withdrawalEvent && withdrawals.some(item => item.viaAccount)],
+    ["Widerruf über Kündigen: voller Betrag, Ende sofort, angegebene IBAN, Eingangsbestätigung", k2Cancel.body.withdrawal === true && k2Cancel.body.totalCents === 1200 && cancels[1].accessUntil === iso(k2Clock) && k2Admin.refundAdmin.iban === "DE89370400440532013000" && cancels[1].withdrawalRecord?.viaAccount === true && notices[1]?.withdrawalRecord?.viaAccount === true && !withdrawalEvent && withdrawals.some(item => item.viaAccount)],
 
     ["Zwei Käufe (3 + 9 Monate) am selben Tag gekündigt: beide voll erstattet (24 €), zwei Erstattungen bei PayPal", k4Preview.totalCents === 2400 && k4Preview.items.length === 2 && k4Cancel.body.totalCents === 2400 && k4Refunds.join(",") === "18.00,6.00" && [k4First, k4Second].every(id => k4Mine.find(payment => payment.id === id)?.refund?.status === "done")],
     ["Widerruf mehrerer Zahlungen: Admin sieht alle Zahlungen mit Stand der Erstattung", k4Withdrawal?.payments?.length === 2 && k4Withdrawal.payments.every(payment => payment.refund?.status === "done")],
-    ["Erstattung scheitert: Stand 'failed', Ereignis für Mails; Admin 'Erneut versuchen' erledigt sie (nur Admin, nur einmal)", k5Cancel.status === 200 && k5Failed === "failed" && cancels.find(item => item.customerId === "k5")?.refunds?.[0]?.refund.status === "failed" && k5FailedEvent === undefined && k5RetryForeign.status === 404 && k5Retry.status === 200 && k5Retry.body.ok === true && k5After.status === "done" && Boolean(k5After.correctionNumber) && k5RetryAgain.status === 404],
+    ["Erstattung scheitert: Stand 'failed', Ereignis für Mails; Admin 'Erneut versuchen' erledigt sie (nur Admin, nur einmal)", k5Cancel.status === 200 && k5Failed === "failed" && k5Notice?.refunds?.[0]?.refund.status === "failed" && k5FailedEvent === undefined && k5RetryForeign.status === 404 && k5Retry.status === 200 && k5Retry.body.ok === true && k5After.status === "done" && Boolean(k5After.correctionNumber) && k5RetryAgain.status === 404],
+    ["Störung bei PayPal (503): nach 30 s erneut, 3. Versuch klappt; eine Mail erst danach mit 'erstattet', keine Einzelmails", k6Cancel.status === 200 && k6Right === "retrying" && !k6NoticeEarly && k6After.refund.status === "done" && k6After.refund.attempts === 3 && k6Notices.length === 1 && k6Notices[0].refunds[0].refund.status === "done" && Boolean(k6Notices[0].refunds[0].correction?.pdf) && k6RefundEvents === 0],
+    ["Dauerstörung: 5 Versuche, dann eine Mail mit 'wird erledigt'; stündlich weiter, Erfolg -> Einzelmail mit Rechnungskorrektur", k7Failed.status === "failed" && k7Failed.attempts === 5 && k7Failed.transient === true && Boolean(k7Failed.nextAttemptAt) && k7Notices.length === 1 && k7Notices[0].refunds[0].refund.status === "failed" && k7Early === "failed" && k7After.status === "done" && k7After.attempts === 6 && k7DoneEvents.length === 1 && Boolean(k7DoneEvents[0].details.correction?.pdf)],
     ["Verlängern: letzte Bestellung (Monate, Zahlungsart) wird vorgeschlagen", mineLast?.months === 2 && mineLast.method === "card"],
     ["Vertrag kündigen und Konto löschen: Programm erfährt 'sofort löschen'", cancels[1]?.deleteData === true && cancels[1].deleteNow === true && cancels[0].deleteNow === false],
     ["Konto: Kündigung kürzt die bezahlte Zeit und schickt eine Bestätigung", afterCancel.paidUntil === "2027-04-01T10:00:00.000Z" && afterCancel.cancelled?.deleteData === false && cancelMail?.text.includes("1. April 2027") && cancelMail.text.includes("60 Tage")],

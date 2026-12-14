@@ -158,15 +158,35 @@ export class AccountHandler {
      * Bezahlbaustein: Kündigung. Bezahlte Zeit auf accessUntil kürzen und merken, ob die Daten zum Ende gelöscht
      * werden sollen (sofort, wenn die Zeit schon vorbei ist - z.B. beim Widerruf).
      */
-    async contractCancelled({ customerId, accessUntil, deleteData, deleteNow = false, withdrawal, refundCents = null, waivedCents = 0, refunds = null, withdrawalRecord = null }) {
+    /**
+     * Kündigung aus dem Bezahlbaustein. Zwei Schritte: sofort die bezahlte Zeit kürzen (notify: false), die
+     * Sammelmail kommt, sobald alle Erstattungen erledigt bzw. ausgereizt sind (onlyNotify: true). Ohne diese
+     * Angaben beides auf einmal.
+     */
+    async contractCancelled(info) {
+        const { customerId, accessUntil, deleteData, deleteNow = false, withdrawal } = info;
         const account = await this.accounts.get(customerId).catch(() => null);
-        if (!account) return;
         const now = this.now();
-        await this.accounts.update(account.id, data => {
-            data.paidUntil = accessUntil;
-            data.cancelled = { at: new Date(now).toISOString(), accessUntil, deleteData: Boolean(deleteData), withdrawal: Boolean(withdrawal) };
-            data.paymentNotice = null;
-        });
+        if (!info.onlyNotify) {
+            if (!account) return;
+            await this.accounts.update(account.id, data => {
+                data.paidUntil = accessUntil;
+                data.cancelled = { at: new Date(now).toISOString(), accessUntil, deleteData: Boolean(deleteData), withdrawal: Boolean(withdrawal) };
+                data.paymentNotice = null;
+            });
+        }
+        const email = info.email ?? account?.email;
+        if (info.notify !== false && email) await this.contractCancelMail({ ...info, email, since: info.createdAt ? Date.parse(info.createdAt) : now });
+        // Beim "Vertrag kündigen und Konto löschen" löscht die Konto-Route gleich danach (mit Abmelden)
+        if (!info.onlyNotify && account && deleteData && !deleteNow && Date.parse(accessUntil) <= now + 60 * 1000) {
+            await this.removeAccountData(await this.accounts.get(account.id));
+        }
+    }
+
+    /** Die eine Mail zur Kündigung (Kunde) und die Sammelmail an den Betreiber. */
+    async contractCancelMail({ email, since, accessUntil, deleteData, deleteNow = false, withdrawal, refundCents = null, waivedCents = 0, refunds = null, withdrawalRecord = null }) {
+        const account = { email };
+        const now = since;
         const until = AccountHandler.formatDay(accessUntil);
         const endsNow = deleteNow || Date.parse(accessUntil) <= now + 60 * 1000;
         const euro = cents => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
@@ -183,6 +203,7 @@ export class AccountHandler {
                 done: `erstattet - zurück auf ${target}`,
                 open: `wird auf ${target} überwiesen`,
                 processing: `wird erstattet - zurück auf ${target}`,
+                retrying: `wird erstattet - zurück auf ${target}`,
                 failed: `konnte nicht automatisch erstattet werden - wir erledigen das für Sie (zurück auf ${target})`,
                 waived: "keine Erstattung möglich (keine Kontoangaben)"
             }[item.refund.status] ?? item.refund.status;
@@ -192,7 +213,7 @@ export class AccountHandler {
         const files = corrections.flatMap(correction => [
             { filename: `${correction.number}.pdf`, content: correction.pdf, contentType: "application/pdf" },
             { filename: `${correction.number}.xml`, content: correction.xml, contentType: "application/xml" }
-        ]);
+        ]).filter(file => file.content);
         const pending = (list ?? []).some(item => ["open", "failed", "processing"].includes(item.refund?.status));
 
         await this.mailTo(account.email, null, withdrawal ? "Bestätigung Ihres Widerrufs und Ihrer Kündigung - Bewerbungsmanager" : "Ihre Kündigung ist bestätigt - Bewerbungsmanager", [
@@ -245,8 +266,6 @@ export class AccountHandler {
                 corrections.length ? `Rechnungskorrekturen im Anhang: ${corrections.map(correction => correction.number).join(", ")}.` : ""
             ].filter(line => line !== null && line !== undefined).filter((line, index, all) => line !== "" || (index > 0 && all[index - 1] !== "")), files, "owner");
         }
-        // Beim "Vertrag kündigen und Konto löschen" löscht die Konto-Route gleich danach (mit Abmelden)
-        if (deleteData && endsNow && !deleteNow) await this.removeAccountData(await this.accounts.get(account.id));
     }
 
     /** Wohin eine Erstattung geht (Text für Mails). */

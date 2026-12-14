@@ -23,8 +23,8 @@ export class PayPalProvider {
         // Zeitgrenze je Anfrage: hängt PayPal, bleibt der Käufer sonst auf der PayPal-Seite stehen
         this.fetch = (url, init = {}) => fetchImpl(url, { signal: AbortSignal.timeout(PayPalProvider.TIMEOUT_MS), ...init })
             .catch(error => {
-                if (error?.name === "TimeoutError" || error?.name === "AbortError") throw new PaymentError(504, "PayPal antwortet nicht (Zeitüberschreitung).");
-                throw new PaymentError(502, `PayPal ist nicht erreichbar (${error?.cause?.code ?? error?.message ?? "Netzwerkfehler"}).`);
+                if (error?.name === "TimeoutError" || error?.name === "AbortError") throw new PaymentError(504, "PayPal antwortet nicht (Zeitüberschreitung).", { transient: true });
+                throw new PaymentError(502, `PayPal ist nicht erreichbar (${error?.cause?.code ?? error?.message ?? "Netzwerkfehler"}).`, { transient: true });
             });
         this.token = null;
     }
@@ -40,7 +40,7 @@ export class PayPalProvider {
             body: "grant_type=client_credentials"
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.access_token) throw new PaymentError(502, "PayPal ist gerade nicht erreichbar (Anmeldung).");
+        if (!response.ok || !data.access_token) throw new PaymentError(502, "PayPal ist gerade nicht erreichbar (Anmeldung).", { transient: response.status >= 500 || response.status === 429 });
         this.token = { value: data.access_token, expires: Date.now() + (Number(data.expires_in) || 300) * 1000 };
         return this.token.value;
     }
@@ -163,7 +163,7 @@ export class PayPalProvider {
             }
         });
         if (!result.ok || !result.data?.id) {
-            throw new PaymentError(502, `PayPal hat die Erstattung abgelehnt (${result.data?.name ?? result.status}).`);
+            throw new PaymentError(502, `PayPal hat die Erstattung abgelehnt (${result.data?.name ?? result.status}).`, { transient: result.status >= 500 || result.status === 429 });
         }
         return { refundId: result.data.id, status: result.data.status };
     }

@@ -41,6 +41,7 @@ export class PaymentWidget {
         done: "Erstattet",
         open: "Erstattung wird überwiesen",
         processing: "Erstattung in Bearbeitung",
+        retrying: "Erstattung in Bearbeitung",
         failed: "Erstattung wird von Hand erledigt"
     };
 

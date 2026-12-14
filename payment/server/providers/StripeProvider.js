@@ -23,8 +23,8 @@ export class StripeProvider {
         // Zeitgrenze je Anfrage: hängt Stripe, bleibt der Käufer sonst beim Zurückleiten stehen
         this.fetch = (url, init = {}) => fetchImpl(url, { signal: AbortSignal.timeout(StripeProvider.TIMEOUT_MS), ...init })
             .catch(error => {
-                if (error?.name === "TimeoutError" || error?.name === "AbortError") throw new PaymentError(504, "Stripe antwortet nicht (Zeitüberschreitung).");
-                throw new PaymentError(502, `Stripe ist nicht erreichbar (${error?.cause?.code ?? error?.message ?? "Netzwerkfehler"}).`);
+                if (error?.name === "TimeoutError" || error?.name === "AbortError") throw new PaymentError(504, "Stripe antwortet nicht (Zeitüberschreitung).", { transient: true });
+                throw new PaymentError(502, `Stripe ist nicht erreichbar (${error?.cause?.code ?? error?.message ?? "Netzwerkfehler"}).`, { transient: true });
             });
     }
 
@@ -99,9 +99,9 @@ export class StripeProvider {
     async refund(sessionId, amountCents, requestId) {
         const session = await this.api(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`);
         const intent = typeof session.data?.payment_intent === "string" ? session.data.payment_intent : session.data?.payment_intent?.id;
-        if (!session.ok || !intent) throw new PaymentError(502, "Stripe-Zahlung für die Erstattung nicht gefunden.");
+        if (!session.ok || !intent) throw new PaymentError(502, "Stripe-Zahlung für die Erstattung nicht gefunden.", { transient: session.status >= 500 || session.status === 429 });
         const result = await this.api("/v1/refunds", { method: "POST", body: { payment_intent: intent, amount: amountCents, reason: "requested_by_customer" }, idempotencyKey: requestId });
-        if (!result.ok || !result.data?.id) throw new PaymentError(502, `Stripe hat die Erstattung abgelehnt (${result.data?.error?.code ?? result.status}).`);
+        if (!result.ok || !result.data?.id) throw new PaymentError(502, `Stripe hat die Erstattung abgelehnt (${result.data?.error?.code ?? result.status}).`, { transient: result.status >= 500 || result.status === 429 });
         return { refundId: result.data.id, status: result.data.status };
     }
 
