@@ -41,3 +41,43 @@
    color: #b3261e;
    border-left: 4px solid #d32f2f;
 }
+
+/* Version: Verlauf aller Versionen (aufklappbar, scrollt bei vielen Einträgen) */
+.data-version .data-history {
+   margin-top: 6px;
+}
+
+.data-version .data-history-list {
+   max-height: 420px;
+   margin: 8px 0 0;
+   padding: 0 8px 0 1.4em;
+   overflow-y: auto;
+   font-size: 13px;
+   line-height: 1.5;
+}
+
+.data-version .data-history-list > li {
+   margin-bottom: 10px;
+}
+
+.data-version .data-history-list > li > span {
+   color: var(--text-muted, #64748b);
+}
+
+.data-version .data-history-list ul {
+   margin: 2px 0 0;
+   padding-left: 1.2em;
+   list-style: disc;
+}
+
+.subsection-display .field.data-version .data-history-list ul {
+   margin: 2px 0 0;
+   padding: 0 0 0 1.2em;
+   border: 0;
+   background: none;
+   box-shadow: none;
+}
+
+.data-version .data-history-list {
+   border-left: 2px solid var(--border-color, #e2e8f0);
+}

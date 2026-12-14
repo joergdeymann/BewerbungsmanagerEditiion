@@ -118,3 +118,22 @@ main .app-header {
       min-width: 100%;
    }
 }
+
+/* Hauptnavigation: aktueller Bereich (aria-current) - heller Knopf mit farbiger Unterkante */
+.app-header > nav > button.nav-current {
+   background: #ffffff;
+   color: #202b38;
+   box-shadow: inset 0 -3px 0 var(--primary, #4f46e5);
+   font-weight: 600;
+}
+
+.app-header > nav > button.nav-current:hover {
+   background: #ffffff;
+   color: #202b38;
+}
+
+.app-header > nav > button.primary.nav-current {
+   background: var(--primary, #4f46e5);
+   color: #ffffff;
+   box-shadow: 0 0 0 2px #ffffff;
+}
