@@ -70,23 +70,87 @@ async function adminRequest(path, body = null) {
     return data;
 }
 
-/** Konten als Tabelle (nur Admin). */
+/** Was der Benutzer freigeben kann (wie AccountConstants.ADMIN_ACCESS_FIELDS). */
+const ACCESS_LABEL = { paidUntil: "Bezahlt bis", email: "E-Mail", login: "Anmeldung zurücksetzen", cancellation: "Kündigung aufheben" };
+let accountList = [];
+
+/** Konten als Tabelle (nur Admin). Zeile anklicken = Konto bearbeiten. */
 export async function listAccounts() {
     const { accounts } = await adminRequest("/api/account/admin/list");
+    accountList = accounts;
     if (!accounts.length) return "<p>Keine Konten.</p>";
     const rows = accounts.map(account => `
-        <tr>
+        <tr class="admin-row-click" data-account-id="${escapeHtml(account.id)}" tabindex="0" title="Konto ansehen und bearbeiten">
             <td>${escapeHtml(account.email)}</td>
             <td>${account.finished ? "ja" : "nein (wird nach 30 Tagen ohne Nutzung gelöscht)"}</td>
             <td>${day(account.lastSeenAt)}</td>
             <td>${day(account.paidUntil)}</td>
             <td>${account.deleteAt ? `<strong>${day(account.deleteAt)}</strong>` : "-"}</td>
+            <td>${account.adminAccess ? `<span class="admin-badge admin-badge--ok">bis ${day(account.adminAccess.until)}</span>` : `<span class="admin-badge">keine</span>`}</td>
         </tr>`).join("");
-    return `<table class="admin-table"><thead><tr><th>E-Mail</th><th>Eingerichtet</th><th>Zuletzt genutzt</th><th>Bezahlt bis</th><th>Löschung am</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return `<table class="admin-table"><thead><tr><th>E-Mail</th><th>Eingerichtet</th><th>Zuletzt genutzt</th><th>Bezahlt bis</th><th>Löschung am</th><th>Freigabe</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-/** Zahlung erfassen: bezahlt bis (YYYY-MM-DD) oder leer. */
-export async function setPaidUntil(email, paidUntil) {
-    const result = await adminRequest("/api/account/admin/paid", { email, paidUntil: paidUntil || null });
-    return result.paidUntil ? `${result.email}: bezahlt bis ${day(result.paidUntil)}.` : `${result.email}: keine Zahlungspflicht.`;
+export function accountById(id) {
+    return accountList.find(account => account.id === id) ?? null;
+}
+
+/** Inhalt des Bearbeiten-Fensters: alle Daten; änderbar nur, was der Benutzer freigegeben hat. */
+export function accountDialogHtml(account) {
+    const access = account.adminAccess;
+    const may = field => Boolean(access?.fields.includes(field));
+    const lock = field => may(field) ? "" : "disabled";
+    const dateValue = value => value ? new Date(value).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }) : "";
+    const row = (label, value) => `<div class="admin-kv"><span>${label}</span><strong>${value}</strong></div>`;
+    return `
+        <h2>Konto bearbeiten</h2>
+        <div class="admin-kv-grid">
+            ${row("E-Mail", escapeHtml(account.email))}
+            ${row("Angelegt", day(account.createdAt))}
+            ${row("Zuletzt genutzt", day(account.lastSeenAt))}
+            ${row("Anmeldung", `${account.passkeys} Passkey${account.passkeys === 1 ? "" : "s"}${account.totp ? ", Code-App" : ""}, ${account.recoveryCodesLeft} Codes`)}
+            ${row("Bezahlt bis", day(account.paidUntil))}
+            ${row("Gekündigt", account.cancelled ? `am ${day(account.cancelled.at)}${account.cancelled.deleteData ? " (Daten löschen)" : ""}` : "nein")}
+            ${row("Löschung am", account.deleteAt ? day(account.deleteAt) : "-")}
+        </div>
+        <div class="admin-access ${access ? "admin-access--ok" : "admin-access--none"}">
+            ${access
+                ? `<strong>Freigabe des Benutzers bis ${day(access.until)}:</strong> ${access.fields.map(field => escapeHtml(ACCESS_LABEL[field] ?? field)).join(", ")}`
+                : `<strong>Keine Freigabe.</strong> Ändern geht erst, wenn der Benutzer es erlaubt: Mein Konto → Persönliche Daten → „Freigabe für den Support“.`}
+        </div>
+        <form id="accountEditForm" class="admin-edit" data-id="${escapeHtml(account.id)}">
+            <label class="${lock("paidUntil") ? "admin-locked" : ""}">Bezahlt bis
+                <span class="admin-inline">
+                    <input type="date" name="paidUntil" value="${dateValue(account.paidUntil)}" ${lock("paidUntil")}>
+                    <button type="button" class="secondary" data-clear="paidUntil" ${lock("paidUntil")}>Leeren</button>
+                </span>
+                <small>Leer = keine Laufzeit (keine Zahlungspflicht, kein Abgleich).</small>
+            </label>
+            <label class="${lock("email") ? "admin-locked" : ""}">E-Mail-Adresse (Anmeldung)
+                <input type="email" name="email" value="${escapeHtml(account.email)}" ${lock("email")}>
+            </label>
+            <label class="admin-check ${lock("login") ? "admin-locked" : ""}"><input type="checkbox" name="resetLogin" ${lock("login")}> Anmeldung zurücksetzen (Passkeys, Code-App, Codes entfernen; Benutzer richtet mit dem Anmeldelink neu ein)</label>
+            <label class="admin-check ${lock("cancellation") || !account.cancelled ? "admin-locked" : ""}"><input type="checkbox" name="clearCancellation" ${lock("cancellation") || (account.cancelled ? "" : "disabled")}> Kündigung aufheben</label>
+            ${account.adminChanges?.length ? `<details class="admin-history"><summary>Bisherige Änderungen (${account.adminChanges.length})</summary><ul>${account.adminChanges.map(entry => `<li>${day(entry.at)}: ${escapeHtml(entry.changes.join("; "))}</li>`).join("")}</ul></details>` : ""}
+            <p class="admin-hint">Der Benutzer bekommt zu jeder Änderung eine Mail.</p>
+            <div class="admin-dialog-actions">
+                <button type="button" class="secondary" data-close>Schließen</button>
+                <button type="submit" class="primary" ${access ? "" : "disabled"}>Änderungen speichern</button>
+            </div>
+            <div class="admin-dialog-message"></div>
+        </form>`;
+}
+
+/** Änderungen aus dem Formular (nur geänderte Felder) speichern. */
+export async function saveAccount(form, account) {
+    const changes = {};
+    const value = name => form.elements[name];
+    const dateValue = account.paidUntil ? new Date(account.paidUntil).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }) : "";
+    if (!value("paidUntil").disabled && value("paidUntil").value !== dateValue) changes.paidUntil = value("paidUntil").value;
+    if (!value("email").disabled && value("email").value.trim().toLowerCase() !== account.email) changes.email = value("email").value.trim();
+    if (!value("resetLogin").disabled && value("resetLogin").checked) changes.resetLogin = true;
+    if (!value("clearCancellation").disabled && value("clearCancellation").checked) changes.clearCancellation = true;
+    if (!Object.keys(changes).length) return "Nichts geändert.";
+    const result = await adminRequest("/api/account/admin/update", { id: account.id, changes });
+    return result.changed.length ? `Gespeichert: ${result.changed.join("; ")}.` : "Nichts geändert.";
 }

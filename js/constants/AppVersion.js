@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0047";
+    static VERSION = "1.00.0049";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,18 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0049", date: "2026-12-14", changes: [
+                "Zugang wiederherstellen: der Link nach der Schutzfrist gilt 24 Stunden (statt 2)"
+            ]
+        },
+        {
+            version: "1.00.0048", date: "2026-12-14", changes: [
+                "Mein Konto → Persönliche Daten: \"Freigabe für den Support\" - der Benutzer erlaubt befristet (höchstens 30 Tage), was der Admin ändern darf; zurückziehen jederzeit, Verlauf der Änderungen",
+                "Admin → Konten: Zeile anklicken zeigt alle Daten; ändern (Bezahlt bis setzen oder leeren, E-Mail, Anmeldung zurücksetzen, Kündigung aufheben) nur mit Freigabe, Mail an den Benutzer",
+                "Zugang verloren: nach der Schutzfrist von 72 Stunden kommt automatisch eine Mail mit Einmal-Link (2 Stunden gültig) zum Neu-Einrichten"
+            ]
+        },
         {
             version: "1.00.0047", date: "2026-12-14", changes: [
                 "Adminbereich moderner und leserlicher: Karten auf hellgrauem Grund, Reiterleiste bleibt oben, flache einheitliche Knöpfe, kompakte Tabellen mit kleinem Spaltenkopf",

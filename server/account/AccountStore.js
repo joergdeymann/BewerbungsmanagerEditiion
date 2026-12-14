@@ -105,6 +105,24 @@ export class AccountStore {
     }
 
     /**
+     * Neue E-Mail-Adresse (Anmeldung) für ein Konto: Verzeichnis umstellen.
+     * @param {string} id Konto-Id.
+     * @param {string} email Normalisierte neue Adresse (darf noch keinem Konto gehören).
+     * @returns {Promise<boolean>} false, wenn die Adresse schon vergeben ist.
+     */
+    async changeEmail(id, email) {
+        const taken = await this.index.update(index => {
+            if (index.emails[email] && index.emails[email] !== id) return true;
+            Object.keys(index.emails).forEach(key => { if (index.emails[key] === id) delete index.emails[key]; });
+            index.emails[email] = id;
+            return false;
+        });
+        if (taken) return false;
+        await this.store(id).update(data => { data.email = email; });
+        return true;
+    }
+
+    /**
      * Ändert ein Konto und speichert es (Passkey-Verzeichnis wird mitgeführt).
      * @param {string} id Konto-Id.
      * @param {Function} change Bekommt das Konto.

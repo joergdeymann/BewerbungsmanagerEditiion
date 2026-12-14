@@ -21,6 +21,12 @@ export class AccountConstants {
     // erst nach dieser Wartezeit. Meldet sich in der Zeit jemand mit dem zweiten Faktor an (der echte
     // Besitzer), wird abgebrochen. Ohne Wartezeit würde der Zugriff auf das Postfach allein reichen.
     static ACCESS_RECOVERY_DELAY_HOURS = 72;
+    // Nach der Schutzfrist kommt automatisch eine Mail mit einem Einmal-Link, so lange gültig
+    static ACCESS_RECOVERY_LINK_TTL_MS = 24 * 60 * 60 * 1000;
+
+    // Freigabe für den Admin (Support): was er mit Erlaubnis des Benutzers ändern darf, höchstens so lange
+    static ADMIN_ACCESS_FIELDS = ["paidUntil", "email", "login", "cancellation"];
+    static ADMIN_ACCESS_MAX_DAYS = 30;
 
     // Code-App (TOTP, RFC 6238)
     static TOTP_DIGITS = 6;

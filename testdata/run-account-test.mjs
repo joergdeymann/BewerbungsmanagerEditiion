@@ -344,9 +344,19 @@ const afterCancel = await owner.call("/api/account/link", { token: tokenFromMail
 
 // erneut anfordern, 72 Stunden warten -> zurückgesetzt, alle Geräte abgemeldet, Daten bleiben
 const again = await lost.call("/api/account/access-recovery", { pending: afterCancel.body.pending });
-clock += 72 * 60 * 60 * 1000 + 60000;
-await lost.call("/api/account/start", { email: "verloren@example.de" });
+const againMail = mails.at(-1);
+clock += 71 * 60 * 60 * 1000;
+await handler.cleanup();
+const linkTooEarly = mails.some(mail => mail.subject.startsWith("Zugang jetzt neu einrichten"));
+clock += 60 * 60 * 1000 + 60000;
+await handler.cleanup();
+const linkMail = mails.at(-1);
+const linkMailCount = () => mails.filter(mail => mail.subject.startsWith("Zugang jetzt neu einrichten")).length;
+await handler.cleanup();
+const linkOnce = linkMailCount() === 1;
+clock += 23 * 60 * 60 * 1000;     // 23 Stunden später: Link (24 Stunden) gilt noch
 const ready = await lost.call("/api/account/link", { token: tokenFromMail() });
+const reuse = await lost.call("/api/account/link", { token: /#\/konto\/link\/([A-Za-z0-9_-]+)/.exec(linkMail.text)[1] });
 const resetMail = mails.at(-1);
 const ownerAfterReset = await owner.call("/api/account/me", null, "GET");
 const deviceAfterReset = await otherDevice.call("/api/account/me", null, "GET");
@@ -354,6 +364,10 @@ const newSetup = await lost.call("/api/account/totp/setup", { pending: ready.bod
 const newSecret = newSetup.body.secret.replace(/\s/g, "");
 const newConfirm = await lost.call("/api/account/totp/confirm", { pending: ready.body.pending, code: Totp.code(newSecret, Totp.step(clock)) });
 const dataKept = await lost.call("/api/sync", { records: [], deleted: {} });
+// Link verfällt nach 24 Stunden
+const expiringLink = await handler.sendRecoveryLink(await handler.accounts.findByEmail("verloren@example.de"), "http://localhost");
+clock += 24 * 60 * 60 * 1000 + 60000;
+const recoveryExpired = await new Browser().call("/api/account/link", { token: /#\/konto\/link\/([A-Za-z0-9_-]+)/.exec(expiringLink)[1] });
 
 // ---------- Aufräumen: fertige Konten bleiben, angefangene nach 30 Tagen weg, Zahlung abgelaufen -> 60 Tage ----------
 const day = 24 * 60 * 60 * 1000;
@@ -376,17 +390,49 @@ clock += 31 * day;
 const removedIdle = await handler.cleanup();
 const idleFileKept = await fs.stat(path.join(tempDir, "documents", idleMe.body.documentsId)).then(() => true, () => false);
 
-// Admin: Zahlung erfassen (nur direkt über localhost)
+// Admin: Zahlung erfassen (nur direkt über localhost, nur mit Freigabe des Benutzers)
 const admin = new Browser();
 const notAdmin = await fetch(base + "/api/account/admin/paid", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "1.2.3.4" }, body: JSON.stringify({ email: "ruhend@example.de", paidUntil: "2027-01-01" }) });
 const paidDate = new Date(clock).toISOString().slice(0, 10);
+const withoutConsent = await admin.call("/api/account/admin/paid", { email: "ruhend@example.de", paidUntil: paidDate });
+// Freigabe für den Test direkt setzen (der Benutzer ist abgemeldet; der Weg über die Oberfläche wird unten geprüft)
+const grantDirect = async email => {
+    const account = await handler.accounts.findByEmail(email);
+    await handler.accounts.update(account.id, data => { data.adminAccess = { fields: ["paidUntil"], until: new Date(clock + 3650 * day).toISOString(), grantedAt: new Date(clock).toISOString() }; });
+};
+await grantDirect("ruhend@example.de");
 const paid = await admin.call("/api/account/admin/paid", { email: "ruhend@example.de", paidUntil: paidDate });
 const list = await admin.call("/api/account/admin/list", null, "GET");
 const renew = await makeAccount("verlaengert@example.de");
+await grantDirect("verlaengert@example.de");
 await admin.call("/api/account/admin/paid", { email: "verlaengert@example.de", paidUntil: paidDate });
 
+// Freigabe über das Konto: Benutzer erlaubt E-Mail und Laufzeit, Admin ändert, Benutzer bekommt Mail; anderes bleibt gesperrt
+const helpMe = await renew.call("/api/account/me", null, "GET");
+const grantTooLong = await renew.call("/api/account/admin-access", { fields: ["email"], until: new Date(clock + 40 * day).toISOString().slice(0, 10) });
+const grantNone = await renew.call("/api/account/admin-access", { fields: [], until: new Date(clock + 5 * day).toISOString().slice(0, 10) });
+const grant = await renew.call("/api/account/admin-access", { fields: ["email", "paidUntil", "unbekannt"], until: new Date(clock + 5 * day).toISOString().slice(0, 10) });
+const renewId = (await handler.accounts.findByEmail("verlaengert@example.de")).id;
+const mailsBeforeEdit = mails.length;
+const forbiddenReset = await admin.call("/api/account/admin/update", { id: renewId, changes: { resetLogin: true } });
+const edit = await admin.call("/api/account/admin/update", { id: renewId, changes: { email: "neu@example.de", paidUntil: "" } });
+const editMails = mails.slice(mailsBeforeEdit).map(mail => mail.to).sort().join(",");
+const afterEdit = (await renew.call("/api/account/me", null, "GET")).body;
+const oldGone = await handler.accounts.findByEmail("verlaengert@example.de");
+const taken = await admin.call("/api/account/admin/update", { id: renewId, changes: { email: "ruhend@example.de" } });
+await admin.call("/api/account/admin/update", { id: renewId, changes: { email: "verlaengert@example.de", paidUntil: paidDate } });
+const revoke = await renew.call("/api/account/admin-access/revoke", {});
+const afterRevoke = await admin.call("/api/account/admin/update", { id: renewId, changes: { paidUntil: "" } });
+await grantDirect("verlaengert@example.de");
+const consentOk = withoutConsent.status === 403 && grantTooLong.status === 400 && grantNone.status === 400 && grant.status === 200
+    && grant.body.adminAccess.fields.join(",") === "email,paidUntil"
+    && forbiddenReset.status === 403 && edit.status === 200 && edit.body.changed.length === 2
+    && editMails === "neu@example.de,verlaengert@example.de" && afterEdit.email === "neu@example.de" && afterEdit.paidUntil === null
+    && afterEdit.adminChanges.length === 2 && afterEdit.adminAccess?.fields.length === 2 && !oldGone
+    && taken.status === 409 && revoke.status === 200 && afterRevoke.status === 403;
+
 // paidUntil = Ende des Tages paidDate (23:59 MEZ); Tage ab dort zählen
-const paidUntilMs = Date.parse(paid.body.paidUntil);
+const paidUntilMs = Date.parse(list.body.accounts.find(account => account.email === "ruhend@example.de").paidUntil);
 const subjects = () => mails.filter(mail => mail.to === "ruhend@example.de").map(mail => mail.subject);
 const at = async days => { clock = paidUntilMs + days * day + 60000; await handler.cleanup(); return subjects().length; };
 const mailsStart = subjects().length;
@@ -410,6 +456,7 @@ server.close();
 await fs.rm(tempDir, { recursive: true, force: true });
 
 const checks = [
+    ["Freigabe: Admin ändert nur mit Erlaubnis des Benutzers (Felder, höchstens 30 Tage), Mail an alte und neue Adresse, zurückziehen sperrt wieder", consentOk],
     ["CBOR: Map, Liste, negative Zahlen, Bytes, true", cborOk],
     ["Code-App: RFC-6238-Beispiel (Zeit 59 s -> 287082)", rfcCode === "287082"],
     ["Code-App: aktueller Code gilt, gleicher Code nicht zweimal", verifyStep !== null && replay === null],
@@ -445,6 +492,7 @@ const checks = [
     ["Wiederherstellung: nur nach dem Link, Mail mit Zeitpunkt, doppelt angefordert gleicher Zeitpunkt", noPending.status === 400 && requested.status === 200 && requestMail.subject.includes("wiederhergestellt") && requestedAgain.body.already === true && requestedAgain.body.readyAt === requested.body.readyAt && requestMailCount === 1],
     ["Wiederherstellung: vor Ablauf der 72 Stunden weiter zweiter Schritt, mit Zeitpunkt", early.body.stage === "second-factor" && early.body.accessRecovery?.readyAt === requested.body.readyAt && early.body.recovered === false],
     ["Wiederherstellung: Anmeldung des Besitzers bricht ab (Mail)", ownerLogin.status === 200 && cancelMail.subject.includes("abgebrochen") && afterCancel.body.accessRecovery === null],
+    ["Wiederherstellung: nach der Schutzfrist (72 Std.) kommt automatisch genau eine Mail mit Einmal-Link, 24 Stunden gültig", againMail.text.includes("24 Stunden") && !linkTooEarly && linkMail.subject.startsWith("Zugang jetzt neu einrichten") && linkMail.text.includes("24 Stunden") && linkOnce && ready.status === 200 && reuse.status === 400 && recoveryExpired.status === 400],
     ["Wiederherstellung: nach 72 Stunden zurückgesetzt, neu einrichten, alle Geräte abgemeldet", again.status === 200 && ready.body.stage === "setup" && ready.body.recovered === true && resetMail.subject.includes("zurückgesetzt") && ownerAfterReset.body.loggedIn === false && deviceAfterReset.body.loggedIn === false],
     ["Wiederherstellung: neuer zweiter Faktor, Daten erhalten", newConfirm.status === 200 && newConfirm.body.recoveryCodes?.length === 10 && dataKept.body.records.some(record => record.id === "bleibt")],
     ["Aufräumen: fertiges Konto bleibt nach 31 Tagen ohne Nutzung (mit Dateien), angefangenes wird gelöscht", !removedIdle.includes("ruhend@example.de") && removedIdle.includes("angefangen@example.de") && Boolean(idleUpload.link) && idleFileKept],

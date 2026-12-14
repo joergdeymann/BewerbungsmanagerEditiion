@@ -84,6 +84,14 @@ export class AccountController {
         return this.api.requestAccessRecovery(pending);
     }
 
+    grantAdminAccess(fields, until) {
+        return this.api.grantAdminAccess(fields, until);
+    }
+
+    revokeAdminAccess() {
+        return this.api.revokeAdminAccess();
+    }
+
     newRecoveryCodes() {
         return this.api.newRecoveryCodes();
     }

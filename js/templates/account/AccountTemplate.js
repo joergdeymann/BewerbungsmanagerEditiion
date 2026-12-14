@@ -152,12 +152,13 @@ export class AccountTemplate {
             <div class="field">
                 <label>Alles verloren (auch die Wiederherstellungscodes)?</label>
                 ${state.accessRecovery ? `
-                    <p class="data-status--info account-notice">Die Wiederherstellung ist angefordert. Ab
-                       <strong>${esc(this.dateTime(state.accessRecovery.readyAt))}</strong> einfach einen neuen Link
-                       anfordern - dann richtest du einen neuen Passkey oder eine Code-App ein.</p>` : `
-                    <p class="muted">Du kannst den Zugang zurücksetzen lassen; deine Daten bleiben erhalten. Zum Schutz
-                       vor fremdem Zugriff dauert das 3 Tage. Meldest du dich in der Zeit doch mit Passkey oder Code an,
-                       wird abgebrochen. Du bekommst zu jedem Schritt eine E-Mail.</p>
+                    <p class="data-status--info account-notice">Die Wiederherstellung ist angefordert. Am
+                       <strong>${esc(this.dateTime(state.accessRecovery.readyAt))}</strong> bekommst du automatisch eine
+                       E-Mail mit einem Link (24 Stunden gültig), über den du einen neuen Passkey oder eine Code-App einrichtest.</p>` : `
+                    <p class="muted">Passkey verloren oder kein Zugriff mehr auf die Code-App? Du kannst den Zugang
+                       zurücksetzen lassen; deine Daten bleiben erhalten. Zum Schutz vor fremdem Zugriff gilt eine
+                       Wartezeit von 3 Tagen - danach kommt eine E-Mail mit einem Link (24 Stunden gültig). Meldest du dich
+                       in der Zeit doch mit Passkey oder Code an, wird abgebrochen.</p>
                     <div><button type="button" class="secondary" id="accountAccessRecovery">Zugang wiederherstellen</button></div>`}
             </div>
         `;
@@ -227,6 +228,7 @@ export class AccountTemplate {
                     title: "Rechnungsadresse",
                     text: "Gibst du bei der nächsten Bestellung unter \"Zahlung\" an oder änderst sie dort. Sie steht dann auf der Rechnung."
                 })}
+                ${this.adminAccessCard(me)}
                 ${this.card({
                     title: "Sicherung",
                     text: "Alle Bewerbungen und Kontakte kannst du jederzeit als Datei herunterladen.",
@@ -306,6 +308,52 @@ export class AccountTemplate {
                         ${actions ? `<div class="account-actions">${actions}</div>` : ""}
                     </div>` : ""}
             </section>`;
+    }
+
+    /** Was der Admin mit Freigabe ändern darf (Schlüssel wie auf dem Server). */
+    static ADMIN_ACCESS = [
+        ["paidUntil", "Bezahlt bis (Laufzeit setzen oder leeren)"],
+        ["email", "E-Mail-Adresse (Anmeldung)"],
+        ["login", "Anmeldung zurücksetzen (Passkeys, Code-App, Codes)"],
+        ["cancellation", "Kündigung aufheben"]
+    ];
+
+    /** Freigabe für den Support: der Benutzer erlaubt dem Admin befristet, bestimmte Daten zu ändern. */
+    adminAccessCard(me) {
+        const access = me.adminAccess;
+        const label = key => AccountTemplate.ADMIN_ACCESS.find(([field]) => field === key)?.[1] ?? key;
+        const until = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+        const max = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+        const min = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+        const history = (me.adminChanges ?? []).length ? `
+            <details class="account-history">
+                <summary>Änderungen durch den Support (${me.adminChanges.length})</summary>
+                <ul>${me.adminChanges.map(entry => `<li><strong>${esc(this.dateTime(entry.at))}</strong> ${esc(entry.changes.join("; "))}</li>`).join("")}</ul>
+            </details>` : "";
+        if (access) {
+            return this.card({
+                title: "Freigabe für den Support",
+                badge: ["warn", `Freigegeben bis ${this.date(access.until)}`],
+                body: `<ul class="account-list">${access.fields.map(field => `<li>${esc(label(field))}</li>`).join("")}</ul>${history}`,
+                text: "Der Support darf diese Daten bis zum angegebenen Tag ändern. Jede Änderung bekommst du per Mail.",
+                actions: `<button type="button" class="danger" id="accountAdminAccessRevoke">Freigabe zurückziehen</button>`
+            });
+        }
+        return this.card({
+            title: "Freigabe für den Support",
+            badge: ["neutral", "Keine Freigabe"],
+            body: `
+                <form id="accountAdminAccessForm" class="account-access-form">
+                    <p class="account-card-text">Brauchst du Hilfe, zum Beispiel bei der Laufzeit oder einer neuen E-Mail-Adresse? Dann erlaube dem Support hier, bestimmte Daten zu ändern - nur bis zu dem Tag, den du wählst.</p>
+                    <fieldset class="account-access-fields">
+                        <legend>Der Support darf ändern:</legend>
+                        ${AccountTemplate.ADMIN_ACCESS.map(([field, text]) => `<label class="data-option account-check"><input type="checkbox" name="adminAccess" value="${field}"> ${esc(text)}</label>`).join("")}
+                    </fieldset>
+                    <label class="account-access-until">Gültig bis <input type="date" id="accountAdminAccessUntil" value="${until}" min="${min}" max="${max}" required></label>
+                    <div class="account-actions"><button type="submit" class="primary">Freigabe erteilen</button></div>
+                </form>
+                ${history}`
+        });
     }
 
     /** Läuft gerade eine bezahlte, nicht gekündigte Zeit (dann kann gekündigt werden)? */
