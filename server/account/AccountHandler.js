@@ -186,7 +186,7 @@ export class AccountHandler {
                 failed: `konnte nicht automatisch erstattet werden - wir erledigen das für Sie (zurück auf ${target})`,
                 waived: "keine Erstattung möglich (keine Kontoangaben)"
             }[item.refund.status] ?? item.refund.status;
-            return `  ${item.payment.reference}: ${amount} ${state}`;
+            return `  ${item.payment.reference}:  ${amount} ${state}`;
         });
         const corrections = (list ?? []).map(item => item.correction).filter(Boolean);
         const files = corrections.flatMap(correction => [
@@ -197,7 +197,9 @@ export class AccountHandler {
 
         await this.mailTo(account.email, null, withdrawal ? "Bestätigung Ihres Widerrufs und Ihrer Kündigung - Bewerbungsmanager" : "Ihre Kündigung ist bestätigt - Bewerbungsmanager", [
             withdrawal ? "wir haben Ihren Widerruf bzw. Ihre Kündigung erhalten und bestätigen sie hiermit." : "wir haben Ihre Kündigung erhalten und bestätigen sie hiermit.",
-            received ? `Eingang: ${received} Uhr (${withdrawalRecord.contract}).` : "",
+            "",
+            received ? `  Eingang:  ${received} Uhr` : "",
+            received ? `  Vertrag:  ${withdrawalRecord.contract.replace(/^Kündigung im Konto:\s*/, "")}` : "",
             "",
             endsNow ? "Die bezahlte Nutzung endet sofort." : `Sie können Ihr Konto noch bis zum ${until} nutzen.`,
             deleteData
@@ -207,8 +209,10 @@ export class AccountHandler {
                 "",
                 refundLines.length ? "Erstattung:" : "Eine Erstattung fällt nicht an (nur der angefangene Monat ist offen).",
                 ...refundLines,
-                refundLines.length > 1 && refundCents ? `  Zusammen: ${euro(refundCents)}` : "",
+                refundLines.length > 1 && refundCents ? `  Zusammen:  ${euro(refundCents)}` : "",
+                "",
                 corrections.length ? `Die Rechnungskorrektur${corrections.length > 1 ? "en" : ""} ${corrections.map(correction => correction.number).join(", ")} finden Sie im Anhang (PDF und E-Rechnung). Je nach Anbieter sehen Sie die Gutschrift nach wenigen Tagen.` : "",
+                "",
                 pending ? "Für noch offene Erstattungen erhalten Sie eine Bestätigung mit der Rechnungskorrektur, sobald sie erfolgt sind." : ""
             ] : [
                 refundCents === 0 ? "" : "Zur Erstattung erhalten Sie eine gesonderte E-Mail."
@@ -228,7 +232,7 @@ export class AccountHandler {
                 : `  ${item.payment.reference}: automatische Erstattung über ${item.payment.provider} fehlgeschlagen (${item.refund.error}) - im Adminbereich "Erneut versuchen" oder beim Anbieter von Hand.`);
             await this.mailTo(owner, null, `${withdrawal ? "Widerruf" : "Kündigung"}: ${account.email}${refundCents ? ` - Erstattung ${euro(refundCents)}` : ""} - Bewerbungsmanager`, [
                 `${account.email} hat ${withdrawal ? "widerrufen (Kündigung im Konto innerhalb von 14 Tagen)" : "gekündigt"}.`,
-                received ? `Eingang: ${received} Uhr - ${withdrawalRecord.contract}` : "",
+                received ? `Eingang: ${received} Uhr (${withdrawalRecord.contract}).` : "",
                 endsNow ? "Nutzung endet sofort." : `Nutzung bis ${until}.`,
                 deleteData ? "Konto wird gelöscht." : "",
                 "",

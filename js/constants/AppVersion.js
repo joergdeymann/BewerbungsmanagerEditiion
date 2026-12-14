@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0044";
+    static VERSION = "1.00.0045";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,11 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0045", date: "2026-12-14", changes: [
+                "Kündigungsmail: Eingang, Vertrag und Erstattungen je Zahlung als übersichtliche Tabelle (liefen vorher in einer Zeile zusammen)"
+            ]
+        },
         {
             version: "1.00.0044", date: "2026-12-14", changes: [
                 "Adminbereich Werkzeuge: Mail-Protokoll (Zeit, Empfänger, Betreff, Anhänge mit Größe, Ergebnis und Antwort des Mailservers)"

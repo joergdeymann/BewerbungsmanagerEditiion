@@ -292,7 +292,7 @@ await handler.contractCancelled({
     ]
 });
 const combinedMails = mails.slice(mailsBeforeCombined).filter(mail => mail.to === "sammel@example.de");
-const combinedOk = combinedMails.length === 1 && combinedMails[0].attachments.length === 4 && /BM-A: 6,00\s€ erstattet/.test(combinedMails[0].text) && /BM-B: 18,00\s€ erstattet/.test(combinedMails[0].text) && /Zusammen: 24,00\s€/.test(combinedMails[0].text) && /RK-1, RK-2/.test(combinedMails[0].text) && /Eingang:/.test(combinedMails[0].text);
+const combinedOk = combinedMails.length === 1 && combinedMails[0].attachments.length === 4 && /BM-A:\s+6,00\s€ erstattet/.test(combinedMails[0].text) && /BM-B:\s+18,00\s€ erstattet/.test(combinedMails[0].text) && /Zusammen:\s+24,00\s€/.test(combinedMails[0].text) && /RK-1, RK-2/.test(combinedMails[0].text) && /Eingang:/.test(combinedMails[0].text);
 
 // Reaktivieren durch neue Laufzeit
 await handler.extendPaid({ customerId: account.id, months: 1, amountCents: 200, currency: "EUR", reference: "BM-NEU" });
