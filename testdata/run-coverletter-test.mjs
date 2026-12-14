@@ -9,6 +9,8 @@ import { LetterPdf } from "../js/ui/coverletter/LetterPdf.js";
 import { ProfileModel } from "../js/models/ProfileModel.js";
 import { ApplicationModel } from "../js/models/ApplicationModel.js";
 import { AiHandler } from "../server/ai/AiHandler.js";
+import { SpellCheck } from "../js/ui/coverletter/SpellCheck.js";
+import { SpellCheckHandler } from "../server/ai/SpellCheckHandler.js";
 
 let passed = 0;
 let failed = 0;
@@ -295,6 +297,66 @@ for (const layout of ["din", "modern", "compact"]) {
     if (layout === "modern") check("PDF modern: Farbe der Vorlage", styled.includes("0.082 0.502 0.239 rg") && styled.includes("0.082 0.502 0.239 RG"));
     if (layout === "compact") check("PDF kompakt: 12 pt Text", styled.includes("/F1 12 Tf"));
 }
+
+// ---------- Rechtschreibprüfung ----------
+const joinedCheck = SpellCheck.join([
+    { id: "subject", label: "Betreff", text: "Bewerbung als Einkaüfer" },
+    { id: "empty", label: "Leer", text: "  " },
+    { id: "body", label: "Anschreiben", text: "Sehr geehrte Frau Schulz,\n\nich habe das das gemacht." }
+]);
+check("Prüfung: Bereiche verbunden, leere ausgelassen", joinedCheck.ranges.length === 2 && joinedCheck.text === "Bewerbung als Einkaüfer\n\nSehr geehrte Frau Schulz,\n\nich habe das das gemacht.");
+const bodyStart = joinedCheck.ranges[1].start;
+const ltMatches = [
+    { offset: 14, length: 9, message: "Tippfehler", replacements: [{ value: "Einkäufer" }], rule: { category: { name: "Rechtschreibung" } } },
+    { offset: bodyStart + 36, length: 7, message: "Wortwiederholung", replacements: [{ value: "das" }] },
+    { offset: bodyStart + 44, length: 7, message: "Später", replacements: [{ value: "erledigt" }] }
+];
+const found = SpellCheck.split(ltMatches, joinedCheck);
+check("Prüfung: Fundstellen den Bereichen zugeordnet", found[0].segment === "subject" && found[0].found === "Einkaüfer" && found[1].segment === "body" && found[1].found === "das das" && found[1].offset === 36);
+check("Prüfung: Ausschnitt und Vorschläge", found[1].before.endsWith("ich habe ") && found[1].after.startsWith(" gemacht") && found[0].replacements[0] === "Einkäufer");
+const shifted = SpellCheck.shift(found, found[1], "das");
+check("Prüfung: nach Übernahme spätere Stelle verschoben", shifted.length === 2 && shifted.find(item => item.key === found[2].key).offset === found[2].offset - 4 && shifted.find(item => item.key === found[0].key).offset === 14);
+
+let ltCalls = [];
+const ltFetch = (failPublic) => async (url, init) => {
+    ltCalls.push(url);
+    if (url.startsWith("https://api.languagetool.org")) {
+        if (failPublic) throw new TypeError("Failed to fetch");
+        return { ok: true, status: 200, json: async () => ({ matches: [{ offset: 0, length: 3 }] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ matches: [{ offset: 1, length: 2 }] }) };
+};
+let direct = await SpellCheck.check("Text", { fetch: ltFetch(false) });
+check("Prüfung: öffentlich direkt aus dem Browser", direct[0].offset === 0 && ltCalls.length === 1);
+ltCalls = [];
+const viaServer = await SpellCheck.check("Text", { fetch: ltFetch(true) });
+check("Prüfung: Ersatzweg über den eigenen Server", viaServer[0].offset === 1 && ltCalls[1] === "/api/spellcheck");
+ltCalls = [];
+await SpellCheck.check("Text", { own: true, fetch: ltFetch(false) });
+check("Prüfung: eigener LanguageTool-Server nur über /api/spellcheck", ltCalls.length === 1 && ltCalls[0] === "/api/spellcheck");
+let tooLong = null;
+try { await SpellCheck.check("x".repeat(20000), { fetch: ltFetch(false) }); } catch (error) { tooLong = error.message; }
+check("Prüfung: zu langer Text abgelehnt", tooLong?.includes("zu lang"));
+
+const scCalls = [];
+const scFetch = async (url, init) => { scCalls.push({ url, body: String(init.body) }); return { ok: true, status: 200, json: async () => ({ matches: [{ offset: 2, length: 4, message: "M", replacements: [{ value: "a" }, { value: "b" }], rule: { id: "X", category: { name: "Grammatik" } }, context: { text: "geheim" } }] }) }; };
+const scCall = async (handler, text) => {
+    const req = { method: "POST", headers: { "content-type": "application/json" }, socket: { remoteAddress: "127.0.0.1" }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ text })); } };
+    const res = { status: 0, body: null, writeHead(status) { this.status = status; }, end(data) { this.body = JSON.parse(data); } };
+    await handler.handle(req, res, "/api/spellcheck", "POST");
+    return res;
+};
+const publicHandler = new SpellCheckHandler({ env: {}, fetch: scFetch });
+let sc = await scCall(publicHandler, "Hallo Welt");
+check("Server-Prüfung: öffentliche Schnittstelle, de-DE", sc.status === 200 && scCalls[0].url === "https://api.languagetool.org/v2/check" && scCalls[0].body.includes("language=de-DE"));
+check("Server-Prüfung: nur nötige Felder zurück", sc.body.matches[0].offset === 2 && !("context" in sc.body.matches[0]) && sc.body.matches[0].rule.category.name === "Grammatik");
+const ownHandler = new SpellCheckHandler({ env: { LANGUAGETOOL_URL: "http://127.0.0.1:8081" }, fetch: scFetch });
+await scCall(ownHandler, "Hallo");
+check("Server-Prüfung: eigener Server mit /v2/check", scCalls.at(-1).url === "http://127.0.0.1:8081/v2/check");
+let lastSc = 0;
+for (let i = 0; i < 11; i++) lastSc = (await scCall(publicHandler, "x")).status;
+check("Server-Prüfung: höchstens 10 je Minute und IP", lastSc === 429);
+check("Status meldet eigenen Prüf-Server", new AiHandler({ accounts: store, env: { LANGUAGETOOL_URL: "http://127.0.0.1:8081" } }).status(null).spellCheckOwn === true && handler.status(null).spellCheckOwn === false);
 
 console.log(`${passed} OK, ${failed} Fehler`);
 process.exit(failed ? 1 : 0);

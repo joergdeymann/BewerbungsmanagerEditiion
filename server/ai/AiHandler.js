@@ -105,7 +105,9 @@ export class AiHandler {
             balanceCents: balance,
             priceCents: this.priceCents,
             letters: Math.floor(balance / this.priceCents),
-            openRouterModel: AiHandler.OPENROUTER_MODEL
+            openRouterModel: AiHandler.OPENROUTER_MODEL,
+            // Eigener LanguageTool-Server eingerichtet: Prüfung auch automatisch
+            spellCheckOwn: /^https?:\/\//i.test(String(this.env.LANGUAGETOOL_URL ?? "").trim())
         };
     }
 

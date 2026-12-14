@@ -633,3 +633,80 @@
    white-space: pre-wrap;
    color: var(--text-muted, #475569);
 }
+
+/* ---------- Rechtschreibprüfung ---------- */
+
+.cover-letter__toolbar button.cover-letter__check-button {
+   min-width: 0;
+   padding: 0 12px;
+}
+
+.cover-letter__toolbar button.cover-letter__check-button--changed {
+   border-color: #f59e0b;
+   background: #fffbeb;
+   color: #92400e;
+}
+
+.cover-letter__check-panel:empty {
+   display: none;
+}
+
+.cover-letter__check-panel {
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+}
+
+.cover-letter__check-ok {
+   align-self: flex-start;
+   margin: 0;
+   padding: 4px 10px;
+}
+
+.cover-letter__findings {
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+
+.cover-letter__finding {
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+   padding: 8px 10px;
+   border: 1px solid #fde68a;
+   border-left: 4px solid #f59e0b;
+   border-radius: var(--radius-sm, 6px);
+   background: #fffbeb;
+   font-size: 14px;
+}
+
+.cover-letter__finding-head {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 4px 10px;
+}
+
+.cover-letter__finding-where {
+   font-weight: 600;
+   color: #92400e;
+}
+
+.cover-letter__finding-context {
+   color: var(--text-muted, #475569);
+   font-size: 13px;
+}
+
+.cover-letter__finding-context mark {
+   padding: 0 2px;
+   border-radius: 3px;
+   background: #fecaca;
+   color: #7f1d1d;
+}
+
+.cover-letter__finding .cover-letter__actions button {
+   min-width: 0;
+}

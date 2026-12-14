@@ -8,6 +8,7 @@ import { InfoPrompt } from "../../views/windows/InfoPrompt.js";
 import { VerifyPrompt } from "../../views/windows/VerifyPrompt.js";
 import { Toast } from "../../views/windows/Toast.js";
 import { FormatUtils } from "../../utils/FormatUtils.js";
+import { SpellCheck } from "../../ui/coverletter/SpellCheck.js";
 
 /**
  * Bereich "Anschreiben generieren" unter "Bewerbung & Ausgabe": Ereignisse und Anzeige.
@@ -26,6 +27,8 @@ export class CoverLetterSectionEvent {
         this.answer = "";
         this.busy = false;
         this.timers = {};
+        // Rechtschreibprüfung: { busy, error, matches, checkedText, changed }
+        this.check = null;
     }
 
     /**
@@ -80,6 +83,7 @@ export class CoverLetterSectionEvent {
             busy: this.busy,
             uploads: this.controller.uploads(this.application),
             emailTo: this.controller.emailRecipient(this.application),
+            check: this.check,
             promptText: task.full,
             promptLength: task.full.length,
             truncated: task.truncated,
@@ -102,6 +106,7 @@ export class CoverLetterSectionEvent {
             row.querySelector('[data-cl-action="text-edit"]')?.setAttribute("aria-expanded", "true");
         });
         if (scroll && top !== undefined) scroll.scrollTop = top;
+        this.updateCheckState(false);
     }
 
     /** Kopfzeilen, Zähler, Auftrag und Briefansicht aktualisieren, ohne Eingabefelder zu ersetzen. */
@@ -130,6 +135,7 @@ export class CoverLetterSectionEvent {
         const returnLine = container.querySelector(".letter-page__return");
         const sourceReturn = temp.querySelector(".letter-page__return");
         if (returnLine && sourceReturn) returnLine.innerHTML = sourceReturn.innerHTML;
+        this.updateCheckState();
         const service = container.querySelector("[data-cl-service]");
         if (service) service.textContent = this.template.serviceText(this.aiStatus);
         const date = container.querySelector(".letter-page__date");
@@ -222,6 +228,7 @@ export class CoverLetterSectionEvent {
         if (target.dataset.draftEmail) {
             this.draft.email = { ...(this.draft.email ?? {}), [target.dataset.draftEmail]: target.value };
             this.saveDraftLater();
+            this.later("light", () => this.refreshLight(), 400);
             return;
         }
         if (target.dataset.draftField) {
@@ -371,6 +378,17 @@ export class CoverLetterSectionEvent {
     }
 
     async onClick(event) {
+        const fix = event.target.closest("[data-cl-fix]");
+        if (fix) {
+            this.applyFix(fix.dataset.clFix, Number(fix.dataset.fixIndex));
+            return;
+        }
+        const ignore = event.target.closest("[data-cl-ignore]");
+        if (ignore && this.check?.matches) {
+            this.check.matches = this.check.matches.filter(match => match.key !== ignore.dataset.clIgnore);
+            this.drawCheck();
+            return;
+        }
         const format = event.target.closest("[data-cl-format]");
         if (format) {
             const editor = this.container.querySelector("[data-cl-editor]");
@@ -491,6 +509,9 @@ export class CoverLetterSectionEvent {
                 await this.flush();
                 location.href = this.controller.mailto(this.application, this.profile, this.draft);
                 break;
+            case "spellcheck":
+                await this.runCheck();
+                break;
             case "pdf-download":
                 await this.showPdf();
                 break;
@@ -500,6 +521,145 @@ export class CoverLetterSectionEvent {
             default:
                 break;
         }
+    }
+
+    // ---------- Rechtschreibprüfung ----------
+
+    /** Absätze des Brieftextes im Editor (in Reihenfolge). */
+    bodyBlocks() {
+        const editor = this.container.querySelector("[data-cl-editor]");
+        return editor ? [...editor.querySelectorAll("p, li")].filter(element => !element.querySelector("p, li")) : [];
+    }
+
+    /** Zu prüfende Bereiche mit aktuellem Text. */
+    segments() {
+        const email = this.draft.email;
+        return [
+            { id: "subject", label: "Betreff", text: this.draft.subject ?? "" },
+            { id: "body", label: "Anschreiben", text: this.bodyBlocks().map(block => block.textContent).join(SpellCheck.SEPARATOR) },
+            ...(email ? [
+                { id: "emailSubject", label: "E-Mail-Betreff", text: email.subject ?? "" },
+                { id: "emailText", label: "E-Mail", text: email.text ?? "" }
+            ] : [])
+        ];
+    }
+
+    segmentText(id) {
+        return this.segments().find(segment => segment.id === id)?.text ?? "";
+    }
+
+    async runCheck() {
+        if (!this.container.querySelector("[data-cl-editor]")) return;
+        await this.flush();
+        const joined = SpellCheck.join(this.segments());
+        if (!joined.text.trim()) return;
+        this.check = { busy: true };
+        this.drawCheck();
+        try {
+            const matches = await SpellCheck.check(joined.text, { own: !!this.aiStatus?.spellCheckOwn });
+            this.check = { matches: SpellCheck.split(matches, joined), checkedText: joined.text, changed: false };
+        } catch (error) {
+            this.check = { error: error.message || "Die Prüfung ist fehlgeschlagen." };
+        }
+        this.drawCheck();
+    }
+
+    drawCheck() {
+        const panel = this.container?.querySelector("[data-cl-check]");
+        if (panel) panel.innerHTML = this.template.checkPanel(this.check);
+        this.updateCheckState(false);
+    }
+
+    /** Knopf "Text prüfen" hervorheben, wenn der Text seit der letzten Prüfung geändert wurde; ggf. automatisch prüfen. */
+    updateCheckState(maybeAuto = true) {
+        const button = this.container?.querySelector('[data-cl-action="spellcheck"]');
+        if (!button || !this.container.querySelector("[data-cl-editor]")) return;
+        const current = SpellCheck.join(this.segments()).text;
+        const changed = !this.check?.checkedText || this.check.checkedText !== current;
+        button.classList.toggle("cover-letter__check-button--changed", changed && !!this.draft.createdAt);
+        button.textContent = changed && this.check?.checkedText ? "✓ Text prüfen (geändert)" : "✓ Text prüfen";
+        if (this.check?.matches && changed && !this.check.changed) {
+            this.check.changed = true;
+            const panel = this.container.querySelector("[data-cl-check]");
+            if (panel) panel.innerHTML = this.template.checkPanel(this.check);
+        }
+        // Nur mit eigenem LanguageTool-Server automatisch (die öffentliche Schnittstelle erlaubt das nicht)
+        if (maybeAuto && changed && this.aiStatus?.spellCheckOwn && this.draft.html && !this.check?.busy) {
+            this.later("spell", () => this.runCheck(), 3000);
+        }
+    }
+
+    /** Vorschlag übernehmen: Text im passenden Bereich ersetzen, übrige Fundstellen verschieben. */
+    async applyFix(key, index) {
+        const match = this.check?.matches?.find(item => item.key === key);
+        if (!match) return;
+        const replacement = match.replacements[index] ?? "";
+        const text = this.segmentText(match.segment);
+        if (text.slice(match.offset, match.offset + match.length) !== match.found) {
+            Toast.show("Der Text wurde inzwischen geändert - bitte neu prüfen.", "warning");
+            return;
+        }
+        if (match.segment === "body") {
+            if (!this.replaceInBody(match.offset, match.length, replacement)) {
+                Toast.show("Die Stelle wurde nicht gefunden - bitte neu prüfen.", "warning");
+                return;
+            }
+            this.draft.html = CoverLetterHtml.sanitize(this.container.querySelector("[data-cl-editor]"));
+        } else {
+            const updated = text.slice(0, match.offset) + replacement + text.slice(match.offset + match.length);
+            if (match.segment === "subject") {
+                this.draft.subject = updated;
+                const input = this.container.querySelector('[data-draft-field="subject"]');
+                if (input) input.value = updated;
+            } else {
+                const field = match.segment === "emailSubject" ? "subject" : "text";
+                this.draft.email = { ...this.draft.email, [field]: updated };
+                const input = this.container.querySelector(`[data-draft-email="${field}"]`);
+                if (input) input.value = updated;
+            }
+        }
+        this.draft.confirmedAt = "";
+        this.check.matches = SpellCheck.shift(this.check.matches, match, replacement);
+        this.check.checkedText = SpellCheck.join(this.segments()).text;
+        this.check.changed = false;
+        this.saveDraftLater();
+        this.drawCheck();
+        this.refreshLight();
+    }
+
+    /** Ersetzt im Editor ab Position (über alle Absätze gezählt wie in segments()). */
+    replaceInBody(offset, length, replacement) {
+        let start = offset;
+        for (const block of this.bodyBlocks()) {
+            const blockLength = block.textContent.length;
+            if (start <= blockLength) {
+                if (start + length > blockLength) return false;
+                const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+                const range = document.createRange();
+                let position = 0;
+                let startSet = false;
+                let node;
+                while ((node = walker.nextNode())) {
+                    const end = position + node.nodeValue.length;
+                    if (!startSet && start <= end) {
+                        range.setStart(node, start - position);
+                        startSet = true;
+                    }
+                    if (startSet && start + length <= end) {
+                        range.setEnd(node, start + length - position);
+                        range.deleteContents();
+                        if (replacement) range.insertNode(document.createTextNode(replacement));
+                        block.normalize();
+                        return true;
+                    }
+                    position = end;
+                }
+                return false;
+            }
+            start -= blockLength + SpellCheck.SEPARATOR.length;
+            if (start < 0) return false;
+        }
+        return false;
     }
 
     async addEmpty(kind) {

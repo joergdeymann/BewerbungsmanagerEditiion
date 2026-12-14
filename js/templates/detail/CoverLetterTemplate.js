@@ -365,11 +365,11 @@ export class CoverLetterTemplate {
                 </label>
                 <label class="cover-letter__field">
                     <span>Betreff</span>
-                    <input type="text" data-draft-email="subject" value="${HtmlUtils.escape(email.subject ?? "")}">
+                    <input type="text" data-draft-email="subject" value="${HtmlUtils.escape(email.subject ?? "")}" spellcheck="true" lang="de">
                 </label>
                 <label class="cover-letter__field">
                     <span>Text</span>
-                    <textarea data-draft-email="text" rows="8">${HtmlUtils.escape(email.text ?? "")}</textarea>
+                    <textarea data-draft-email="text" rows="8" spellcheck="true" lang="de">${HtmlUtils.escape(email.text ?? "")}</textarea>
                 </label>
                 <pre class="cover-letter__signature-text" aria-label="Wird angehängt">${HtmlUtils.escape(signature.join("\n"))}</pre>
                 <div class="cover-letter__actions">
@@ -378,6 +378,38 @@ export class CoverLetterTemplate {
                 </div>
                 <p class="cover-letter__hint">Anschreiben (PDF) und Lebenslauf im E-Mail-Programm bitte selbst anhängen.</p>
             </section>`;
+    }
+
+    /**
+     * Ergebnis der Rechtschreibprüfung: Fundstellen mit Ausschnitt und Vorschlägen zum Übernehmen.
+     * @param {{busy?: boolean, error?: string, matches?: object[], checkedAt?: string, changed?: boolean}|null} check
+     */
+    checkPanel(check) {
+        if (!check) return "";
+        if (check.busy) return `<p class="cover-letter__hint">Text wird geprüft ...</p>`;
+        if (check.error) return `<p class="cover-letter__warning">${HtmlUtils.escape(check.error)}</p>`;
+        if (!check.matches) return "";
+        const head = check.changed
+            ? `<p class="cover-letter__hint">Text seit der letzten Prüfung geändert - bitte erneut prüfen.</p>`
+            : "";
+        if (!check.matches.length) {
+            return `${head}<p class="cover-letter__badge cover-letter__badge--ok cover-letter__check-ok">✓ Keine Fehler gefunden (LanguageTool)</p>`;
+        }
+        const items = check.matches.map(match => `
+            <li class="cover-letter__finding" data-match="${HtmlUtils.escape(match.key)}">
+                <div class="cover-letter__finding-head">
+                    <span class="cover-letter__finding-where">${HtmlUtils.escape(match.label)}</span>
+                    <span>${HtmlUtils.escape(match.message)}</span>
+                </div>
+                <div class="cover-letter__finding-context">…${HtmlUtils.escape(match.before)}<mark>${HtmlUtils.escape(match.found)}</mark>${HtmlUtils.escape(match.after)}…</div>
+                <div class="cover-letter__actions">
+                    ${match.replacements.map((value, index) => `<button type="button" class="primary" data-cl-fix="${HtmlUtils.escape(match.key)}" data-fix-index="${index}">${HtmlUtils.escape(value || "(entfernen)")}</button>`).join("")}
+                    <button type="button" data-cl-ignore="${HtmlUtils.escape(match.key)}">Ignorieren</button>
+                </div>
+            </li>`).join("");
+        return `${head}
+            <p class="cover-letter__label">${check.matches.length} mögliche${check.matches.length === 1 ? "r Fehler" : " Fehler"} (LanguageTool) - Vorschlag anklicken übernimmt ihn</p>
+            <ul class="cover-letter__findings">${items}</ul>`;
     }
 
     editStep(state) {
@@ -402,7 +434,7 @@ export class CoverLetterTemplate {
                 <div class="cover-letter__stack">
                     <label class="cover-letter__field">
                         <span>Betreff</span>
-                        <input type="text" data-draft-field="subject" value="${HtmlUtils.escape(draft.subject ?? "")}">
+                        <input type="text" data-draft-field="subject" value="${HtmlUtils.escape(draft.subject ?? "")}" spellcheck="true" lang="de">
                     </label>
                     <label class="cover-letter__field">
                         <span>Anlagen (optional)</span>
@@ -417,8 +449,11 @@ export class CoverLetterTemplate {
                 <button type="button" data-cl-format="insertUnorderedList" title="Aufzählung">• Liste</button>
                 <button type="button" data-cl-format="undo" title="Rückgängig (Strg+Z)">↶</button>
                 <button type="button" data-cl-format="redo" title="Wiederholen (Strg+Y)">↷</button>
+                <button type="button" class="cover-letter__check-button" data-cl-action="spellcheck" title="Rechtschreibung und Grammatik von Betreff, Brief und E-Mail prüfen (LanguageTool)">✓ Text prüfen</button>
                 <span class="cover-letter__saved" data-cl-saved>${draft.updatedAt ? `gespeichert ${HtmlUtils.escape(state.formatTime(draft.updatedAt))}` : ""}</span>
             </div>
+
+            <div class="cover-letter__check-panel" data-cl-check aria-live="polite">${this.checkPanel(state.check)}</div>
 
             <article class="${pageClass}" aria-label="Briefansicht (Vorlage ${HtmlUtils.escape(template.name)})">
                 <header class="letter-page__head">
