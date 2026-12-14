@@ -52,6 +52,7 @@ const qH = Cancellation.quote([pay("H", { ordered: T0 - 20 * DAY, start: T0 - 20
 // ---------- 2. Ablauf über den Bezahlbaustein ----------
 let clock = Date.parse("2027-02-01T09:00:00.000Z");
 const calls = [];
+let failNextRefund = false;
 const paypalOrders = new Map();
 const stripeSessions = new Map();
 async function fakeFetch(url, init = {}) {
@@ -73,6 +74,10 @@ async function fakeFetch(url, init = {}) {
             return json(201, { id: capture[1], status: "COMPLETED", purchase_units: [{ reference_id: unit.reference_id, payments: { captures: [{ id: `CAP-${capture[1]}`, status: "COMPLETED", custom_id: unit.custom_id, amount: unit.amount }] } }] });
         }
         const refund = /^\/v2\/payments\/captures\/([^/]+)\/refund$/.exec(target.pathname);
+        if (refund && failNextRefund) {
+            failNextRefund = false;
+            return json(422, { name: "UNPROCESSABLE_ENTITY", details: [{ issue: "TRANSACTION_REFUSED" }] });
+        }
         if (refund) return json(201, { id: `REF-${refund[1]}`, status: "COMPLETED" });
     }
     if (target.host === "stripe.test") {
@@ -92,7 +97,7 @@ async function fakeFetch(url, init = {}) {
     return json(404, {});
 }
 
-const customers = { k1: { id: "k1", name: "kunde@example.de", email: "kunde@example.de" }, k2: { id: "k2", name: "fremd@example.de", email: "fremd@example.de" }, k3: { id: "k3", name: "ohne@example.de", email: "ohne@example.de" } };
+const customers = { k5: { id: "k5", name: "fehl@example.de", email: "fehl@example.de" }, k4: { id: "k4", name: "zwei@example.de", email: "zwei@example.de" }, k1: { id: "k1", name: "kunde@example.de", email: "kunde@example.de" }, k2: { id: "k2", name: "fremd@example.de", email: "fremd@example.de" }, k3: { id: "k3", name: "ohne@example.de", email: "ohne@example.de" } };
 const events = [];
 const cancels = [];
 const paidUntil = {};
@@ -222,6 +227,36 @@ const k3Mine = (await call("/mine", { customer: "k3" })).body.payments.find(paym
 const k3Admin = (await call("/admin/list", { admin: true })).body.payments.find(payment => payment.id === k3.body.id);
 const refundEventsAfterK3 = events.filter(event => event.type === "refund").length;
 const withdrawals = (await call("/admin/withdrawals", { admin: true })).body.withdrawals;
+
+// Kunde 4 (Fehlermeldung aus dem Betrieb): erst 3 Monate, dann 9 Monate per PayPal, am selben Tag gekündigt
+// -> beide Zahlungen sind im Widerruf: 6 € + 18 € = 24 € zurück, zwei Erstattungen bei PayPal
+const k4Buy = async months => {
+    const started = await call("/start", { body: { months, method: "paypal" }, customer: "k4" });
+    const token = new URL(started.body.redirectUrl).searchParams.get("token");
+    await call(`/return/paypal?pid=${started.body.id}&token=${token}`, { customer: "k4" });
+    clock += 10 * 60 * 1000;
+    return started.body.id;
+};
+const k4First = await k4Buy(3);
+const k4Second = await k4Buy(9);
+const k4Preview = (await call("/contract-preview", { customer: "k4" })).body;
+const k4CallsBefore = calls.length;
+const k4Cancel = await call("/contract-cancel", { body: { confirm: true }, customer: "k4" });
+const k4Refunds = calls.slice(k4CallsBefore).filter(item => /\/refund$/.test(item.path)).map(item => JSON.parse(item.body).amount.value).sort();
+const k4Mine = (await call("/mine", { customer: "k4" })).body.payments;
+const k4Withdrawal = (await call("/admin/withdrawals", { admin: true })).body.withdrawals.find(item => item.email === "zwei@example.de");
+
+// Kunde 5: Erstattung bei PayPal scheitert -> "failed", Kunde und Admin informiert; Admin "Erneut versuchen" -> erledigt
+const k5Started = await call("/start", { body: { months: 2, method: "paypal" }, customer: "k5" });
+await call(`/return/paypal?pid=${k5Started.body.id}&token=${new URL(k5Started.body.redirectUrl).searchParams.get("token")}`, { customer: "k5" });
+failNextRefund = true;
+const k5Cancel = await call("/contract-cancel", { body: { confirm: true }, customer: "k5" });
+const k5Failed = (await call("/mine", { customer: "k5" })).body.payments[0].refund.status;
+const k5FailedEvent = events.filter(event => event.type === "refund" && event.payment.id === k5Started.body.id).at(-1)?.details.refund.status;
+const k5RetryForeign = await call("/admin/refund-retry", { body: { id: k5Started.body.id } });
+const k5Retry = await call("/admin/refund-retry", { body: { id: k5Started.body.id }, admin: true });
+const k5After = (await call("/mine", { customer: "k5" })).body.payments[0].refund;
+const k5RetryAgain = await call("/admin/refund-retry", { body: { id: k5Started.body.id }, admin: true });
 server.close();
 
 // ---------- 3. Konto: Kürzen, 60 Tage aufheben, Reaktivieren ----------
@@ -284,6 +319,9 @@ const results = [
     ["Programm informiert: bezahlte Zeit endet am Ende des angefangenen Monats", cancels[0]?.customerId === "k1" && cancels[0].accessUntil === Cancellation.addMonths(Date.parse("2027-02-01T09:00:00.000Z"), 1).toISOString() && cancels[0].withdrawal === false],
     ["Widerruf über Kündigen: voller Betrag, Ende sofort, angegebene IBAN, Eingangsbestätigung", k2Cancel.body.withdrawal === true && k2Cancel.body.totalCents === 1200 && cancels[1].accessUntil === iso(k2Clock) && k2Admin.refundAdmin.iban === "DE89370400440532013000" && withdrawalEvent?.details.withdrawal.viaAccount === true && withdrawals.some(item => item.viaAccount)],
 
+    ["Zwei Käufe (3 + 9 Monate) am selben Tag gekündigt: beide voll erstattet (24 €), zwei Erstattungen bei PayPal", k4Preview.totalCents === 2400 && k4Preview.items.length === 2 && k4Cancel.body.totalCents === 2400 && k4Refunds.join(",") === "18.00,6.00" && [k4First, k4Second].every(id => k4Mine.find(payment => payment.id === id)?.refund?.status === "done")],
+    ["Widerruf mehrerer Zahlungen: Admin sieht alle Zahlungen mit Stand der Erstattung", k4Withdrawal?.payments?.length === 2 && k4Withdrawal.payments.every(payment => payment.refund?.status === "done")],
+    ["Erstattung scheitert: Stand 'failed', Ereignis für Mails; Admin 'Erneut versuchen' erledigt sie (nur Admin, nur einmal)", k5Cancel.status === 200 && k5Failed === "failed" && k5FailedEvent === "failed" && k5RetryForeign.status === 404 && k5Retry.status === 200 && k5Retry.body.ok === true && k5After.status === "done" && Boolean(k5After.correctionNumber) && k5RetryAgain.status === 404],
     ["Verlängern: letzte Bestellung (Monate, Zahlungsart) wird vorgeschlagen", mineLast?.months === 2 && mineLast.method === "card"],
     ["Vertrag kündigen und Konto löschen: Programm erfährt 'sofort löschen'", cancels[1]?.deleteData === true && cancels[1].deleteNow === true && cancels[0].deleteNow === false],
     ["Konto: Kündigung kürzt die bezahlte Zeit und schickt eine Bestätigung", afterCancel.paidUntil === "2027-04-01T10:00:00.000Z" && afterCancel.cancelled?.deleteData === false && cancelMail?.text.includes("1. April 2027") && cancelMail.text.includes("60 Tage")],

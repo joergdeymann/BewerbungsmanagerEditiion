@@ -41,6 +41,7 @@ import { Cancellation } from "./Cancellation.js";
  *   GET  /admin/invoice?id=...&format=pdf|xml   Rechnung, nur Admin
  *   GET  /admin/withdrawals, POST /admin/withdrawal-done {id}   Widerrufe, nur Admin
  *   POST /admin/refund-done {id}     Erstattung (Überweisung oder fehlgeschlagene) von Hand erledigt, nur Admin
+ *   POST /admin/refund-retry {id}    fehlgeschlagene Erstattung bei PayPal/Stripe erneut auslösen, nur Admin
  */
 export class PaymentModule {
     static PREFIX = "/api/payment";
@@ -223,6 +224,7 @@ export class PaymentModule {
                 case "GET /contract-preview": return this.json(res, 200, await this.contractPreview(req));
                 case "POST /contract-cancel": return this.json(res, 200, await this.contractCancel(req, await this.readJson(req)));
                 case "POST /admin/refund-done": return this.json(res, 200, await this.adminRefundDone(req, await this.readJson(req)));
+                case "POST /admin/refund-retry": return this.json(res, 200, await this.adminRefundRetry(req, await this.readJson(req)));
                 case "GET /invoice": return this.sendInvoice(res, await this.customerInvoice(req, url.searchParams.get("id")), url.searchParams.get("format"), url.searchParams.get("doc"));
                 case "GET /admin/invoice": return this.sendInvoice(res, await this.adminInvoice(req, url.searchParams.get("id")), url.searchParams.get("format"), url.searchParams.get("doc"));
                 case "POST /withdraw": return this.json(res, 200, await this.withdraw(req, await this.readJson(req)));
@@ -551,9 +553,16 @@ export class PaymentModule {
         const result = [];
         for (const item of list.slice(0, 200)) {
             const payment = item.paymentId ? await this.store.get(item.paymentId) : null;
+            // Kündigung im Konto kann mehrere Zahlungen betreffen (z.B. Kauf + Verlängerung): alle zeigen
+            const others = [];
+            for (const id of (item.paymentIds ?? []).filter(id => id !== item.paymentId)) {
+                const other = await this.store.get(id);
+                if (other) others.push({ ...this.publicPayment(other), customerEmail: other.customerEmail, paidAt: other.paidAt });
+            }
             result.push({
                 ...item,
                 payment: payment ? { ...this.publicPayment(payment), customerEmail: payment.customerEmail, paidAt: payment.paidAt } : null,
+                payments: [...(payment ? [{ ...this.publicPayment(payment), customerEmail: payment.customerEmail, paidAt: payment.paidAt }] : []), ...others],
                 // Frist: 14 Tage ab Vertragsschluss (Bestellung)
                 inTime: payment ? Date.parse(item.createdAt) - Date.parse(payment.createdAt) <= (PaymentModule.WITHDRAWAL_DAYS + 1) * 24 * 60 * 60 * 1000 : null
             });
@@ -684,6 +693,7 @@ export class PaymentModule {
                 email: String(customer.email ?? "").toLowerCase(),
                 reference: references[0],
                 paymentId: first.id,
+                paymentIds: quote.items.filter(item => item.type === "withdrawal").map(item => item.payment.id),
                 emailMatches: true,
                 createdAt: at,
                 done: true,
@@ -773,6 +783,23 @@ export class PaymentModule {
         if (!changed) throw new PaymentError(404, "Keine offene Erstattung zu dieser Zahlung.");
         await this.finishRefund(id);
         return { ok: true };
+    }
+
+    /** Fehlgeschlagene automatische Erstattung (PayPal/Stripe) erneut auslösen - z.B. wenn die Zahlung beim Anbieter noch nicht freigegeben war. */
+    async adminRefundRetry(req, body) {
+        this.requireAdmin(req);
+        const id = String(body.id ?? "");
+        const changed = await this.store.update(data => {
+            const payment = data[id];
+            if (!payment?.refund || payment.refund.status !== "failed" || payment.provider === "bank") return false;
+            payment.refund.status = "processing";
+            payment.refund.retriedAt = new Date(this.now()).toISOString();
+            delete payment.refund.error;
+            return true;
+        });
+        if (!changed) throw new PaymentError(404, "Keine fehlgeschlagene Erstattung zu dieser Zahlung.");
+        const result = await this.processRefund(id);
+        return { ok: result.status === "done", status: result.status, error: (await this.store.get(id))?.refund?.error ?? null };
     }
 
     async cancel(req, body) {
