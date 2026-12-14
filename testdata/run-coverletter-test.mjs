@@ -88,6 +88,32 @@ check("Kursiv und maskiert", parsed.html.includes("<em>Gespräch</em> &amp; Ihre
 check("Codeblock entfernt", CoverLetterHtml.fromAnswer("```\nBetreff: X\n\nHallo\n```").html === "<p>Hallo</p>");
 check("Leere Antwort", CoverLetterHtml.fromAnswer("  ").html === "");
 
+// Anschreiben und E-Mail in einer Antwort
+const withEmailTask = CoverLetterPrompt.build({ app, profile, companyTexts: texts, documentTexts: [], withEmail: true, current: "Alt", currentEmail: "Alte Mail" });
+check("E-Mail: Form im Auftrag (Trennzeile, Anhang, keine Grußformel)", withEmailTask.system.includes(CoverLetterPrompt.EMAIL_MARKER) && withEmailTask.system.includes("im Anhang") && withEmailTask.prompt.includes("danach die E-Mail"));
+check("E-Mail: bisherige Mail zum Überarbeiten", withEmailTask.prompt.includes("Bisherige E-Mail") && withEmailTask.prompt.includes("Alte Mail"));
+check("Ohne E-Mail: keine Trennzeile im Auftrag", !task.system.includes(CoverLetterPrompt.EMAIL_MARKER));
+const both = CoverLetterHtml.fromAnswer([
+    "Betreff: Bewerbung als Sachbearbeiter Einkauf",
+    "",
+    "Sehr geehrte Frau Dr. Schulz,",
+    "",
+    "erster Absatz.",
+    "",
+    "**=== E-MAIL ===**",
+    "Betreff: Bewerbung Sachbearbeiter Einkauf (EK-42)",
+    "",
+    "Sehr geehrte Frau Dr. Schulz,",
+    "",
+    "anbei sende ich Ihnen meine **Unterlagen**.",
+    "",
+    "Mit freundlichen Grüßen",
+    "Max"
+].join("\n"));
+check("E-Mail: Anschreiben endet vor der Trennzeile", both.html === "<p>Sehr geehrte Frau Dr. Schulz,</p><p>erster Absatz.</p>" && both.subject === "Bewerbung als Sachbearbeiter Einkauf");
+check("E-Mail: Betreff und Text, ohne Gruß und Markdown", both.email?.subject === "Bewerbung Sachbearbeiter Einkauf (EK-42)" && both.email.text === "Sehr geehrte Frau Dr. Schulz,\n\nanbei sende ich Ihnen meine Unterlagen.");
+check("Ohne E-Mail-Teil: email = null", parsed.email === null);
+
 const blocks = CoverLetterHtml.toBlocks(parsed.html);
 check("Blöcke: 4 Absätze + 2 Listenpunkte", blocks.length === 5 && blocks.filter(block => block.type === "li").length === 2);
 check("Blöcke: fett erhalten", blocks[1].runs.some(run => run.bold && run.text === "erfolgreich"));

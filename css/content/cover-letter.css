@@ -596,3 +596,40 @@
 .letter-page--compact .letter-page__body p {
    margin-bottom: 7px;
 }
+
+/* ---------- E-Mail-Anschreiben ---------- */
+
+.cover-letter__email {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+   max-width: 794px;
+   width: 100%;
+   margin: 4px auto 0;
+   padding: 14px 16px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-md, 10px);
+   background: #ffffff;
+   box-sizing: border-box;
+}
+
+.cover-letter__email h3 {
+   margin: 0;
+   font-size: 15px;
+}
+
+.cover-letter__email input[readonly] {
+   background: var(--bg-sub, #f8fafc);
+   color: var(--text-muted, #64748b);
+}
+
+.cover-letter__signature-text {
+   margin: 0;
+   padding: 8px 10px;
+   border-left: 3px solid var(--border-color, #cbd5e1);
+   background: var(--bg-sub, #f8fafc);
+   font: inherit;
+   font-size: 13px;
+   white-space: pre-wrap;
+   color: var(--text-muted, #475569);
+}

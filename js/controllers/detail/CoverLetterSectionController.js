@@ -47,6 +47,9 @@ export class CoverLetterSectionController {
                 recipient: this.recipient(application),
                 attachments: "",
                 wish: "",
+                // Kurzes E-Mail-Anschreiben (für den Versand der Unterlagen) im selben Auftrag
+                withEmail: true,
+                email: null,
                 createdAt: "",
                 updatedAt: "",
                 confirmedAt: ""
@@ -56,6 +59,8 @@ export class CoverLetterSectionController {
         draft.companyTexts = Array.isArray(draft.companyTexts) ? draft.companyTexts : [];
         draft.recipient = Array.isArray(draft.recipient) ? draft.recipient : [];
         if (!draft.recipient.length) draft.recipient = this.recipient(application);
+        if (typeof draft.withEmail !== "boolean") draft.withEmail = true;
+        if (draft.email && typeof draft.email !== "object") draft.email = null;
         return draft;
     }
 
@@ -92,7 +97,9 @@ export class CoverLetterSectionController {
             companyTexts: draft.companyTexts,
             documentTexts: profile.documentTexts.filter(entry => this.isDocumentSelected(draft, entry.id)),
             current: options.revise && draft.html ? CoverLetterHtml.toText(draft.html) : "",
-            wish: draft.wish
+            wish: draft.wish,
+            withEmail: draft.withEmail,
+            currentEmail: options.revise && draft.email?.text ? draft.email.text : ""
         });
     }
 
@@ -111,9 +118,31 @@ export class CoverLetterSectionController {
         draft.html = result.html;
         if (result.subject) draft.subject = result.subject;
         else if (!draft.subject) draft.subject = this.defaultSubject(application);
+        if (result.email) {
+            draft.email = { subject: result.email.subject || draft.subject || this.defaultSubject(application), text: result.email.text };
+        }
         draft.createdAt = new Date().toISOString();
         draft.confirmedAt = "";
         return true;
+    }
+
+    /** E-Mail-Adresse für die Bewerbung: Ansprechpartner, sonst Firma. */
+    emailRecipient(application) {
+        const contact = CoverLetterPrompt.contact(application);
+        return String(contact?.email || application.company?.email || "").trim();
+    }
+
+    /** Fertiger Text der E-Mail: Text der KI, Grußformel der Vorlage, Name und Kontakt. */
+    emailBody(profile, draft) {
+        const signature = [profile.activeTemplate.closing, profile.name, profile.phone ? `Tel. ${profile.phone}` : "", profile.email].filter(Boolean);
+        return `${String(draft.email?.text ?? "").trim()}\n\n${signature.join("\n")}`;
+    }
+
+    /** mailto-Link (Anhänge muss der Benutzer im Mailprogramm selbst anfügen). */
+    mailto(application, profile, draft) {
+        const subject = encodeURIComponent(draft.email?.subject || draft.subject || "");
+        const body = encodeURIComponent(this.emailBody(profile, draft));
+        return `mailto:${encodeURIComponent(this.emailRecipient(application)).replace(/%40/g, "@")}?subject=${subject}&body=${body}`;
     }
 
     defaultSubject(application) {

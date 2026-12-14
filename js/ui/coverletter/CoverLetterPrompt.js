@@ -4,6 +4,8 @@
  * Reine Funktionen (ohne DOM), damit sie in Node getestet werden können.
  */
 export class CoverLetterPrompt {
+    /** Trennzeile zwischen Anschreiben und E-Mail in der Antwort der KI. */
+    static EMAIL_MARKER = "=== E-MAIL ===";
     static TEXT_MAX = 15000;
     static TOTAL_MAX = 45000;
 
@@ -72,9 +74,11 @@ export class CoverLetterPrompt {
      * @param {{title: string, text: string}[]} input.documentTexts Ausgewählte Texte aus den eigenen Unterlagen.
      * @param {string} [input.current] Bisheriger Text (Klartext) zum Überarbeiten.
      * @param {string} [input.wish] Zusätzlicher Wunsch des Benutzers.
+     * @param {boolean} [input.withEmail] Zusätzlich ein kurzes E-Mail-Anschreiben (für den Versand der Unterlagen).
+     * @param {string} [input.currentEmail] Bisherige E-Mail (Klartext) zum Überarbeiten.
      * @returns {{system: string, prompt: string, full: string, truncated: boolean}} Auftrag.
      */
-    static build({ app, profile, companyTexts, documentTexts, current = "", wish = "" }) {
+    static build({ app, profile, companyTexts, documentTexts, current = "", wish = "", withEmail = false, currentEmail = "" }) {
         const salutation = CoverLetterPrompt.salutation(CoverLetterPrompt.contact(app));
         const rules = String(profile?.rules ?? "").split("\n").map(rule => rule.replace(/^[-*•\d.)\s]+/, "").trim()).filter(Boolean);
 
@@ -87,7 +91,14 @@ export class CoverLetterPrompt {
             "Zeile 1: \"Betreff: \" und ein kurzer Betreff mit der Stellenbezeichnung" + (app.job?.referenceNumber ? " und der Kennziffer" : "") + ".",
             `Dann eine Leerzeile, dann genau diese Anrede: ${salutation}`,
             "Dann die Absätze, getrennt durch Leerzeilen.",
-            "Keine Grußformel, keinen Namen, keine Anschrift, kein Datum - das ergänzt das Programm."
+            "Keine Grußformel, keinen Namen, keine Anschrift, kein Datum - das ergänzt das Programm.",
+            ...(withEmail ? [
+                "",
+                `Danach zusätzlich eine kurze E-Mail, mit der die Bewerbung als Anhang verschickt wird. Form: eine Zeile "${CoverLetterPrompt.EMAIL_MARKER}",`,
+                "dann \"Betreff: \" mit einem kurzen Betreff, eine Leerzeile, dieselbe Anrede, dann 3 bis 5 kurze Sätze:",
+                "Interesse an der Stelle in einem Satz, ein bis zwei stärkste Punkte, Hinweis auf Anschreiben und Lebenslauf im Anhang, Bitte um ein Gespräch.",
+                "Das Anschreiben nicht wiederholen. Für die E-Mail gelten dieselben Regeln. Keine Grußformel, keinen Namen, keine Kontaktdaten."
+            ] : [])
         ].join("\n");
 
         let truncated = false;
@@ -125,13 +136,19 @@ export class CoverLetterPrompt {
         if (String(current).trim()) {
             sections.push("# Bisheriger Entwurf (bitte überarbeiten, nicht von vorn anfangen)", limit(current), "");
         }
+        if (withEmail && String(currentEmail).trim()) {
+            sections.push("# Bisherige E-Mail (bitte ebenfalls überarbeiten)", limit(currentEmail), "");
+        }
         if (String(wish).trim()) sections.push("# Mein zusätzlicher Wunsch", String(wish).trim(), "");
-        sections.push("# Auftrag", "Schreibe jetzt das Anschreiben für diese Stelle nach den Regeln und in der vorgegebenen Form.");
+        const task = withEmail
+            ? "Schreibe jetzt das Anschreiben und danach die E-Mail für diese Stelle nach den Regeln und in der vorgegebenen Form."
+            : "Schreibe jetzt das Anschreiben für diese Stelle nach den Regeln und in der vorgegebenen Form.";
+        sections.push("# Auftrag", task);
 
         let prompt = sections.join("\n").replace(/\n{3,}/g, "\n\n");
         if (prompt.length > CoverLetterPrompt.TOTAL_MAX) {
             truncated = true;
-            prompt = `${prompt.slice(0, CoverLetterPrompt.TOTAL_MAX)}\n[... gekürzt]\n\n# Auftrag\nSchreibe jetzt das Anschreiben für diese Stelle nach den Regeln und in der vorgegebenen Form.`;
+            prompt = `${prompt.slice(0, CoverLetterPrompt.TOTAL_MAX)}\n[... gekürzt]\n\n# Auftrag\n${task}`;
         }
         return { system, prompt, full: `${system}\n\n${prompt}`, truncated };
     }

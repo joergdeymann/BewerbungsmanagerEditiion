@@ -174,7 +174,7 @@ export class AiHandler {
                 body: JSON.stringify({
                     model,
                     temperature: 0.6,
-                    max_tokens: 1500,
+                    max_tokens: 2200,
                     messages: [
                         { role: "system", content: system },
                         { role: "user", content: prompt }

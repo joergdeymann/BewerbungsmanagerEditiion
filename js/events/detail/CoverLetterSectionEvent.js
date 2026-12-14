@@ -79,6 +79,7 @@ export class CoverLetterSectionEvent {
             answer: this.answer,
             busy: this.busy,
             uploads: this.controller.uploads(this.application),
+            emailTo: this.controller.emailRecipient(this.application),
             promptText: task.full,
             promptLength: task.full.length,
             truncated: task.truncated,
@@ -218,6 +219,11 @@ export class CoverLetterSectionEvent {
             this.later("light", () => this.refreshLight(), 250);
             return;
         }
+        if (target.dataset.draftEmail) {
+            this.draft.email = { ...(this.draft.email ?? {}), [target.dataset.draftEmail]: target.value };
+            this.saveDraftLater();
+            return;
+        }
         if (target.dataset.draftField) {
             const name = target.dataset.draftField;
             this.draft[name] = name === "recipient" ? target.value.split("\n").map(line => line.trim()).filter(Boolean) : target.value;
@@ -279,6 +285,12 @@ export class CoverLetterSectionEvent {
         if (target.name === "coverLetterMode") {
             this.profile.aiMode = target.value;
             await this.controller.saveProfile(this.profile);
+            this.render();
+            return;
+        }
+        if (target.matches("[data-cl-with-email]")) {
+            this.draft.withEmail = target.checked;
+            await this.controller.saveDraft(this.application);
             this.render();
             return;
         }
@@ -463,6 +475,21 @@ export class CoverLetterSectionEvent {
                 break;
             case "generate":
                 await this.generate();
+                break;
+            case "email-copy": {
+                await this.flush();
+                const text = `Betreff: ${this.draft.email?.subject ?? ""}\n\n${this.controller.emailBody(this.profile, this.draft)}`;
+                try {
+                    await navigator.clipboard.writeText(text);
+                    Toast.show("E-Mail-Text kopiert.", "success");
+                } catch {
+                    await new InfoPrompt().show("Kopieren ging nicht automatisch. Bitte den Text markieren und kopieren.", "Kopieren");
+                }
+                break;
+            }
+            case "email-open":
+                await this.flush();
+                location.href = this.controller.mailto(this.application, this.profile, this.draft);
                 break;
             case "pdf-download":
                 await this.showPdf();

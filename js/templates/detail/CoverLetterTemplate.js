@@ -219,6 +219,10 @@ export class CoverLetterTemplate {
                 <span>Wunsch an die KI (optional)</span>
                 <input type="text" data-draft-field="wish" value="${HtmlUtils.escape(state.draft.wish ?? "")}" placeholder="z.B. meine Erfahrung im Kundenservice betonen">
             </label>
+            <label class="cover-letter__check">
+                <input type="checkbox" data-cl-with-email ${state.draft.withEmail ? "checked" : ""}>
+                <span>Auch ein kurzes E-Mail-Anschreiben schreiben (zum Verschicken der Unterlagen per E-Mail)</span>
+            </label>
             ${hasDraft ? `
             <label class="cover-letter__check">
                 <input type="checkbox" data-cl-revise ${state.revise ? "checked" : ""}>
@@ -342,6 +346,40 @@ export class CoverLetterTemplate {
             </div>`;
     }
 
+    /** E-Mail-Anschreiben: Betreff und Text bearbeiten, Unterschrift wird angehängt, kopieren oder im Mailprogramm öffnen. */
+    emailBlock(state) {
+        const email = state.draft.email;
+        if (!email) {
+            return state.draft.withEmail
+                ? `<p class="cover-letter__hint">E-Mail-Anschreiben: kommt beim nächsten Erstellen mit (im KI-Chat: Auftrag neu kopieren).</p>`
+                : "";
+        }
+        const profile = state.profile;
+        const signature = [profile.activeTemplate.closing, profile.name, profile.phone ? `Tel. ${profile.phone}` : "", profile.email].filter(Boolean);
+        return `
+            <section class="cover-letter__email" aria-label="E-Mail-Anschreiben">
+                <h3 class="cover-letter__label">E-Mail-Anschreiben</h3>
+                <label class="cover-letter__field">
+                    <span>An ${state.emailTo ? "" : "(keine E-Mail-Adresse bei Firma oder Ansprechpartner)"}</span>
+                    <input type="text" value="${HtmlUtils.escape(state.emailTo)}" readonly>
+                </label>
+                <label class="cover-letter__field">
+                    <span>Betreff</span>
+                    <input type="text" data-draft-email="subject" value="${HtmlUtils.escape(email.subject ?? "")}">
+                </label>
+                <label class="cover-letter__field">
+                    <span>Text</span>
+                    <textarea data-draft-email="text" rows="8">${HtmlUtils.escape(email.text ?? "")}</textarea>
+                </label>
+                <pre class="cover-letter__signature-text" aria-label="Wird angehängt">${HtmlUtils.escape(signature.join("\n"))}</pre>
+                <div class="cover-letter__actions">
+                    <button type="button" data-cl-action="email-copy">Text kopieren</button>
+                    <button type="button" data-cl-action="email-open">Im E-Mail-Programm öffnen</button>
+                </div>
+                <p class="cover-letter__hint">Anschreiben (PDF) und Lebenslauf im E-Mail-Programm bitte selbst anhängen.</p>
+            </section>`;
+    }
+
     editStep(state) {
         const draft = state.draft;
         if (!draft.html) {
@@ -399,6 +437,8 @@ export class CoverLetterTemplate {
                 <div>${HtmlUtils.escape(profile.name)}</div>
                 <div class="letter-page__attachments" data-cl-preview="attachments">${draft.attachments ? `<strong>Anlagen</strong> ${HtmlUtils.escape(draft.attachments)}` : ""}</div>
             </article>
+
+            ${this.emailBlock(state)}
 
             <div class="cover-letter__actions cover-letter__actions--end">
                 <button type="button" data-cl-action="pdf-download">PDF ansehen</button>
