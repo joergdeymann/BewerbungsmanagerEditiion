@@ -25,6 +25,7 @@ import { Mailer } from "./server/account/Mailer.js";
 import { AdminAuth } from "./server/admin/AdminAuth.js";
 import { CronHandler } from "./server/CronHandler.js";
 import { AiHandler } from "./server/ai/AiHandler.js";
+import { SpellCheckHandler } from "./server/ai/SpellCheckHandler.js";
 
 // Port und Adresse über Umgebungsvariablen; Standard nur lokal erreichbar (ein Webserver davor leitet weiter).
 // Im eigenen Netz erreichbar machen: HOST=0.0.0.0
@@ -55,6 +56,8 @@ const legalHandler = new LegalHandler(__dirname);
 accountHandler.legal = legalHandler; // AGB und Widerrufsbelehrung als Anhang der Bestellbestätigung
 // KI für das Anschreiben (Mistral); Schlüssel des Betreibers AI_API_KEY im Adminbereich
 const aiHandler = new AiHandler({ accounts: accountHandler.accounts });
+// Rechtschreibprüfung (LanguageTool; eigener Server über LANGUAGETOOL_URL)
+const spellCheckHandler = new SpellCheckHandler();
 
 // Bezahlbaustein (payment/, Blackbox): Einstellungen aus PAYMENT_*, PAYPAL_*, STRIPE_*, BANK_*;
 // nach bestätigter Zahlung verlängert das Konto seine Laufzeit (paidUntil)
@@ -135,6 +138,10 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (await aiHandler.handle(req, res, pathname, method)) {
+            return;
+        }
+
+        if (await spellCheckHandler.handle(req, res, pathname, method)) {
             return;
         }
 

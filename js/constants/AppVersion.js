@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0058";
+    static VERSION = "1.00.0059";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,13 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0059", date: "2026-12-14", changes: [
+                "Anschreiben: Knopf \"Text prüfen\" - Rechtschreibung und Grammatik von Betreff, Brief und E-Mail mit LanguageTool (kostenlos); Fundstellen mit Ausschnitt, Vorschlag anklicken übernimmt ihn",
+                "Nach dem Bearbeiten wird der Knopf hervorgehoben (\"geändert\"); mit eigenem LanguageTool-Server (Admin) prüft die App automatisch",
+                "Rote Wellenlinien des Browsers jetzt auch in Betreff und E-Mail-Text"
+            ]
+        },
         {
             version: "1.00.0058", date: "2026-12-14", changes: [
                 "Anschreiben generieren: in derselben KI-Anfrage zusätzlich ein kurzes E-Mail-Anschreiben (abschaltbar) - Betreff und Text bearbeiten, Grußformel, Name und Kontakt werden angehängt, kopieren oder im E-Mail-Programm öffnen (an Ansprechpartner bzw. Firma)"
