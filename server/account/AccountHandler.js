@@ -158,7 +158,7 @@ export class AccountHandler {
      * Bezahlbaustein: Kündigung. Bezahlte Zeit auf accessUntil kürzen und merken, ob die Daten zum Ende gelöscht
      * werden sollen (sofort, wenn die Zeit schon vorbei ist - z.B. beim Widerruf).
      */
-    async contractCancelled({ customerId, accessUntil, deleteData, deleteNow = false, withdrawal, refundCents = null, waivedCents = 0 }) {
+    async contractCancelled({ customerId, accessUntil, deleteData, deleteNow = false, withdrawal, refundCents = null, waivedCents = 0, refunds = null, withdrawalRecord = null }) {
         const account = await this.accounts.get(customerId).catch(() => null);
         if (!account) return;
         const now = this.now();
@@ -169,20 +169,86 @@ export class AccountHandler {
         });
         const until = AccountHandler.formatDay(accessUntil);
         const endsNow = deleteNow || Date.parse(accessUntil) <= now + 60 * 1000;
-        await this.mailTo(account.email, null, "Ihre Kündigung ist bestätigt - Bewerbungsmanager", [
+        const euro = cents => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
+
+        // Eine Mail für alles: Kündigung, Eingang des Widerrufs, Erstattung je Zahlung, Rechnungskorrekturen im Anhang
+        const list = Array.isArray(refunds) ? refunds : null;
+        const received = withdrawalRecord
+            ? new Date(withdrawalRecord.createdAt).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "full", timeStyle: "medium" })
+            : null;
+        const refundLines = (list ?? []).filter(item => item.refund && (item.refund.amountCents > 0 || item.refund.waivedCents > 0)).map(item => {
+            const target = AccountHandler.refundTargetText(item.payment, item.refund);
+            const amount = euro(item.refund.amountCents || item.refund.waivedCents || 0);
+            const state = {
+                done: `erstattet - zurück auf ${target}`,
+                open: `wird auf ${target} überwiesen`,
+                processing: `wird erstattet - zurück auf ${target}`,
+                failed: `konnte nicht automatisch erstattet werden - wir erledigen das für Sie (zurück auf ${target})`,
+                waived: "keine Erstattung möglich (keine Kontoangaben)"
+            }[item.refund.status] ?? item.refund.status;
+            return `  ${item.payment.reference}: ${amount} ${state}`;
+        });
+        const corrections = (list ?? []).map(item => item.correction).filter(Boolean);
+        const files = corrections.flatMap(correction => [
+            { filename: `${correction.number}.pdf`, content: correction.pdf, contentType: "application/pdf" },
+            { filename: `${correction.number}.xml`, content: correction.xml, contentType: "application/xml" }
+        ]);
+        const pending = (list ?? []).some(item => ["open", "failed", "processing"].includes(item.refund?.status));
+
+        await this.mailTo(account.email, null, withdrawal ? "Bestätigung Ihres Widerrufs und Ihrer Kündigung - Bewerbungsmanager" : "Ihre Kündigung ist bestätigt - Bewerbungsmanager", [
             withdrawal ? "wir haben Ihren Widerruf bzw. Ihre Kündigung erhalten und bestätigen sie hiermit." : "wir haben Ihre Kündigung erhalten und bestätigen sie hiermit.",
+            received ? `Eingang: ${received} Uhr (${withdrawalRecord.contract}).` : "",
             "",
             endsNow ? "Die bezahlte Nutzung endet sofort." : `Sie können Ihr Konto noch bis zum ${until} nutzen.`,
             deleteData
                 ? (endsNow ? "Wie gewünscht, wird Ihr Konto mit allen Daten jetzt gelöscht." : `Wie gewünscht, löschen wir Ihr Konto mit allen Daten zum ${until}.`)
                 : "Ihre Daten bewahren wir danach noch 60 Tage auf. In dieser Zeit können Sie Ihr Konto mit einer neuen Laufzeit wieder aktivieren; danach wird es gelöscht.",
+            ...(list ? [
+                "",
+                refundLines.length ? "Erstattung:" : "Eine Erstattung fällt nicht an (nur der angefangene Monat ist offen).",
+                ...refundLines,
+                refundLines.length > 1 && refundCents ? `  Zusammen: ${euro(refundCents)}` : "",
+                corrections.length ? `Die Rechnungskorrektur${corrections.length > 1 ? "en" : ""} ${corrections.map(correction => correction.number).join(", ")} finden Sie im Anhang (PDF und E-Rechnung). Je nach Anbieter sehen Sie die Gutschrift nach wenigen Tagen.` : "",
+                pending ? "Für noch offene Erstattungen erhalten Sie eine Bestätigung mit der Rechnungskorrektur, sobald sie erfolgt sind." : ""
+            ] : [
+                refundCents === 0 ? "" : "Zur Erstattung erhalten Sie eine gesonderte E-Mail."
+            ]),
             waivedCents > 0
-                ? `Sie haben keine Kontoangaben gemacht. Ohne Kontoinhaber und IBAN können wir Ihnen ${new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(waivedCents / 100)} nicht zurückzahlen und der ${withdrawal ? "gesetzlichen Pflicht zur Rückzahlung nach Ihrem Widerruf" : "Pflicht zur Erstattung"} nicht nachkommen.`
-                : "",
-            refundCents === 0 ? "" : "Zur Erstattung erhalten Sie eine gesonderte E-Mail."
-        ].filter(Boolean));
+                ? `Sie haben keine Kontoangaben gemacht. Ohne Kontoinhaber und IBAN können wir Ihnen ${euro(waivedCents)} nicht zurückzahlen und der ${withdrawal ? "gesetzlichen Pflicht zur Rückzahlung nach Ihrem Widerruf" : "Pflicht zur Erstattung"} nicht nachkommen.`
+                : ""
+        ].filter(line => line !== null && line !== undefined && line !== false).filter((line, index, all) => line !== "" || (index > 0 && all[index - 1] !== "")), files);
+
+        // Betreiber: ebenfalls eine Mail (Widerruf, Erstattungen, was noch zu tun ist, Kopien der Rechnungskorrekturen)
+        const owner = AccountHandler.ownerEmail();
+        if (owner && list) {
+            const todo = list.filter(item => ["open", "failed"].includes(item.refund?.status)).map(item => item.refund.status === "open"
+                ? (item.refund.iban
+                    ? `  ${item.payment.reference}: ${euro(item.refund.amountCents)} an ${item.refund.holder} überweisen, IBAN ${item.refund.iban}, Zweck "Erstattung ${item.payment.reference}" (GiroCode im Adminbereich).`
+                    : `  ${item.payment.reference}: ${euro(item.refund.amountCents)} auf das Absenderkonto zurücküberweisen (Kontoauszug), Zweck "Erstattung ${item.payment.reference}".`)
+                : `  ${item.payment.reference}: automatische Erstattung über ${item.payment.provider} fehlgeschlagen (${item.refund.error}) - im Adminbereich "Erneut versuchen" oder beim Anbieter von Hand.`);
+            await this.mailTo(owner, null, `${withdrawal ? "Widerruf" : "Kündigung"}: ${account.email}${refundCents ? ` - Erstattung ${euro(refundCents)}` : ""} - Bewerbungsmanager`, [
+                `${account.email} hat ${withdrawal ? "widerrufen (Kündigung im Konto innerhalb von 14 Tagen)" : "gekündigt"}.`,
+                received ? `Eingang: ${received} Uhr - ${withdrawalRecord.contract}` : "",
+                endsNow ? "Nutzung endet sofort." : `Nutzung bis ${until}.`,
+                deleteData ? "Konto wird gelöscht." : "",
+                "",
+                refundLines.length ? "Erstattungen:" : "Keine Erstattung.",
+                ...refundLines,
+                todo.length ? "" : "",
+                todo.length ? "Noch zu tun:" : "",
+                ...todo,
+                todo.length ? "Danach im Adminbereich unter \"Zahlungen & Rechnungen\" auf \"Überwiesen\" bzw. \"Erstattet\" klicken (erstellt die Rechnungskorrektur)." : "",
+                corrections.length ? `Rechnungskorrekturen im Anhang: ${corrections.map(correction => correction.number).join(", ")}.` : ""
+            ].filter(line => line !== null && line !== undefined).filter((line, index, all) => line !== "" || (index > 0 && all[index - 1] !== "")), files, "owner");
+        }
         // Beim "Vertrag kündigen und Konto löschen" löscht die Konto-Route gleich danach (mit Abmelden)
         if (deleteData && endsNow && !deleteNow) await this.removeAccountData(await this.accounts.get(account.id));
+    }
+
+    /** Wohin eine Erstattung geht (Text für Mails). */
+    static refundTargetText(payment, refund) {
+        if (payment.provider === "bank") return refund?.iban ? `Ihr Bankkonto (IBAN …${refund.iban.slice(-4)})` : "das Konto, von dem Sie überwiesen haben";
+        return payment.method === "card" ? "Ihre Kreditkarte" : "Ihr PayPal-Konto";
     }
 
     /**
@@ -403,7 +469,7 @@ export class AccountHandler {
         const refund = details.refund ?? payment?.refund;
         if (!payment || !refund) return;
         const amount = new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(refund.amountCents / 100);
-        const target = payment.provider === "bank" ? (refund.iban ? `Ihr Bankkonto (IBAN …${refund.iban.slice(-4)})` : "das Konto, von dem Sie überwiesen haben") : payment.method === "card" ? "Ihre Kreditkarte" : "Ihr PayPal-Konto";
+        const target = AccountHandler.refundTargetText(payment, refund);
         const correction = details.correction;
         const files = correction ? [
             { filename: `${correction.number}.pdf`, content: correction.pdf, contentType: "application/pdf" },

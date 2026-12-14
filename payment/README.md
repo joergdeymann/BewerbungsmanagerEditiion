@@ -86,7 +86,7 @@ Rechnungsadresse (`billing`). Keine Rechtsberatung.
   fehlgeschlagene automatische Erstattungen ebenso.
 - Danach Rechnungskorrektur `RK-<Jahr>-00001` (PDF + UBL CreditNote 381 mit Bezug auf die Rechnung), Ereignis
   `refund` (details.refund, details.correction mit pdf/xml) für Mails an Kunde und Betreiber.
-- `options.onCancel({customerId, accessUntil, deleteData, deleteNow, withdrawal, refundCents, waivedCents})`: Programm kürzt die bezahlte Zeit.
+- `options.onCancel({customerId, accessUntil, deleteData, deleteNow, withdrawal, refundCents, waivedCents, refunds, withdrawalRecord})`: Programm kürzt die bezahlte Zeit. Mit `onCancel` gibt es beim Kündigen keine einzelnen Ereignisse `refund`/`withdrawal`: `refunds` (`[{payment, refund, correction}]`, `correction` mit `number`, `pdf`, `xml`) und `withdrawalRecord` kommen gesammelt hier an, damit der Kunde **eine** Mail bekommt. Spätere Erstattungen (Admin "Überwiesen", "Erneut versuchen") melden sich weiter einzeln als `refund`.
 - Client: `client/CancelWidget.js` (Vorschau, optionale IBAN, Bestätigung); `PaymentWidget` zeigt Erstattungen
   und Rechnungskorrekturen in der Zahlungsliste.
 
