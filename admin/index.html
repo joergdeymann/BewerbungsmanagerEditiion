@@ -39,19 +39,15 @@
 
         <section class="admin-panel" data-panel="konten" role="tabpanel">
             <h2>Konten</h2>
-            <p class="muted">Bezahlt bis: wird bei Zahlungen automatisch verlängert; hier von Hand setzen (z.B. Gutschrift).
-               Ist das Datum vorbei, bekommt das Konto Erinnerungen (Tag 20, 40, 58) und wird an Tag 60 gelöscht.
-               Leer = keine Zahlungspflicht.</p>
+            <p class="muted">Zeile anklicken: alle Daten des Kontos ansehen. Ändern (z.B. Bezahlt bis setzen oder leeren, E-Mail, Anmeldung zurücksetzen) geht nur mit Freigabe des Benutzers - er erteilt sie befristet unter Mein Konto → Persönliche Daten. Ist Bezahlt bis vorbei, bekommt das Konto Erinnerungen (Tag 20, 40, 58) und wird an Tag 60 gelöscht.</p>
             <div class="admin-card">
-            <form id="paidForm" class="admin-row">
-                <input id="paidEmail" type="email" placeholder="E-Mail des Kontos" required>
-                <input id="paidUntil" type="date">
-                <button type="submit" class="primary">Speichern</button>
+            <div class="admin-row">
                 <button type="button" class="secondary" id="accountsButton">Aktualisieren</button>
-            </form>
+            </div>
             <div id="accountsTable"></div>
             </div>
         </section>
+        <dialog id="accountDialog" class="admin-dialog"></dialog>
 
         <section class="admin-panel" data-panel="zahlungen" role="tabpanel">
             <h2>Zahlungen &amp; Rechnungen</h2>
@@ -113,7 +109,7 @@
     </main>
 
     <script type="module">
-        import { seed, clear, backup, listAccounts, setPaidUntil } from "/admin/admin.js";
+        import { seed, clear, backup, listAccounts, accountById, accountDialogHtml, saveAccount } from "/admin/admin.js";
         import { PasskeyClient } from "/js/api/PasskeyClient.js";
         import { AppVersion } from "/js/constants/AppVersion.js";
         import { PaymentAdmin } from "/payment/client/PaymentAdmin.js";
@@ -347,14 +343,44 @@
             } catch (error) { toolMessage(error.message, "error"); }
         };
         showSystem().catch(() => {});
-        document.getElementById("paidForm").onsubmit = event => {
-            event.preventDefault();
-            run("Zahlung", async () => {
-                const message = await setPaidUntil(document.getElementById("paidEmail").value, document.getElementById("paidUntil").value);
-                await showAccounts();
-                return message;
-            })();
-        };
+        // Konten: Zeile anklicken -> Daten ansehen/bearbeiten (mit Freigabe des Benutzers)
+        const accountDialog = document.getElementById("accountDialog");
+        function openAccount(id) {
+            const account = accountById(id);
+            if (!account) return;
+            accountDialog.innerHTML = accountDialogHtml(account);
+            const form = accountDialog.querySelector("#accountEditForm");
+            const message = accountDialog.querySelector(".admin-dialog-message");
+            accountDialog.querySelector("[data-close]").onclick = () => accountDialog.close();
+            accountDialog.querySelector('[data-clear="paidUntil"]').onclick = () => { form.elements.paidUntil.value = ""; };
+            form.onsubmit = async event => {
+                event.preventDefault();
+                if (form.elements.resetLogin.checked && !confirm(`Anmeldung von ${account.email} wirklich zurücksetzen? Alle Passkeys, die Code-App und die Codes werden entfernt.`)) return;
+                message.className = "admin-dialog-message";
+                message.textContent = "Wird gespeichert ...";
+                try {
+                    const text = await saveAccount(form, account);
+                    await showAccounts();
+                    const fresh = accountById(account.id);
+                    if (fresh && text !== "Nichts geändert.") openAccount(fresh.id);
+                    const target = accountDialog.querySelector(".admin-dialog-message");
+                    target.className = "admin-dialog-message admin-message admin-message--ok";
+                    target.textContent = text;
+                } catch (error) {
+                    message.className = "admin-dialog-message admin-message admin-message--error";
+                    message.textContent = error.message;
+                }
+            };
+            if (!accountDialog.open) accountDialog.showModal();
+        }
+        document.getElementById("accountsTable").addEventListener("click", event => {
+            const row = event.target.closest("[data-account-id]");
+            if (row) openAccount(row.dataset.accountId);
+        });
+        document.getElementById("accountsTable").addEventListener("keydown", event => {
+            const row = event.target.closest("[data-account-id]");
+            if (row && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openAccount(row.dataset.accountId); }
+        });
     </script>
 </body>
 </html>

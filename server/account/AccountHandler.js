@@ -96,6 +96,11 @@ export class AccountHandler {
             const account = await this.accounts.get(id).catch(() => null);
             if (!account) continue;
 
+            // Zugang wiederherstellen: Schutzfrist vorbei -> Mail mit Einmal-Link (24 Stunden gültig)
+            if (account.accessRecovery && !account.accessRecovery.linkSentAt && Date.parse(account.accessRecovery.readyAt) <= now) {
+                await this.sendRecoveryLink(account, options.baseUrl);
+            }
+
             if (!this.hasSecondFactor(account)) {
                 if (AccountStore.lastActivity(account) < now - AccountConstants.UNFINISHED_ACCOUNT_MAX_IDLE_DAYS * day) {
                     await this.removeAccountData(account);
@@ -339,22 +344,6 @@ export class AccountHandler {
      * @param {string} email Konto.
      * @param {string|null} paidUntil Datum (YYYY-MM-DD) oder null (keine Zahlungspflicht).
      */
-    async setPaidUntil(email, paidUntil) {
-        const account = await this.accounts.findByEmail(AccountStore.normalizeEmail(email));
-        if (!account) throw new AccountError(404, "Konto nicht gefunden.");
-        let value = null;
-        if (paidUntil) {
-            const date = new Date(`${paidUntil}T23:59:59+01:00`);
-            if (Number.isNaN(date.getTime())) throw new AccountError(400, "Ungültiges Datum.");
-            value = date.toISOString();
-        }
-        await this.accounts.update(account.id, data => {
-            data.paidUntil = value;
-            data.paymentNotice = null;
-        });
-        return { email: account.email, paidUntil: value };
-    }
-
     /**
      * Bezahlbaustein: Zahlung bestätigt -> Laufzeit verlängern (ab heute bzw. ab Ende der bezahlten Zeit),
      * Erinnerungen zurücksetzen. Die Bestätigung mit Rechnung schickt paymentEvent("paid").
@@ -579,12 +568,19 @@ export class AccountHandler {
             const account = await this.accounts.get(id).catch(() => null);
             if (!account) continue;
             result.push({
+                id: account.id,
                 email: account.email,
                 createdAt: account.createdAt,
                 lastSeenAt: account.lastSeenAt ?? account.lastLoginAt ?? null,
                 finished: this.hasSecondFactor(account),
+                passkeys: account.passkeys.length,
+                totp: Boolean(account.totp),
+                recoveryCodesLeft: account.recoveryCodes.length,
                 paidUntil: account.paidUntil ?? null,
-                deleteAt: this.paymentDeleteAt(account)
+                deleteAt: this.paymentDeleteAt(account),
+                cancelled: account.cancelled && account.cancelled.accessUntil === account.paidUntil ? account.cancelled : null,
+                adminAccess: this.activeAdminAccess(account),
+                adminChanges: (account.adminChanges ?? []).slice(0, 10)
             });
         }
         return result.sort((a, b) => a.email.localeCompare(b.email));
@@ -632,7 +628,10 @@ export class AccountHandler {
             "POST /api/account/delete": body => this.deleteAccount(req, res, body),
             "POST /api/sync": body => this.syncData(req, body),
             "GET /api/account/admin/list": () => this.requireAdmin(req, () => this.listAccounts().then(accounts => ({ accounts }))),
-            "POST /api/account/admin/paid": body => this.requireAdmin(req, () => this.setPaidUntil(body.email, body.paidUntil))
+            "POST /api/account/admin/paid": body => this.requireAdmin(req, () => this.adminUpdate(req, { email: body.email, changes: { paidUntil: body.paidUntil ?? "" } })),
+            "POST /api/account/admin/update": body => this.requireAdmin(req, () => this.adminUpdate(req, body)),
+            "POST /api/account/admin-access": body => this.grantAdminAccess(req, body),
+            "POST /api/account/admin-access/revoke": () => this.revokeAdminAccess(req)
         };
 
         const route = routes[`${method} ${pathname}`];
@@ -695,8 +694,118 @@ export class AccountHandler {
             paidUntil: account.paidUntil ?? null,
             deleteAt: this.paymentDeleteAt(account),
             cancelled: account.cancelled && account.cancelled.accessUntil === account.paidUntil
-                ? { at: account.cancelled.at, deleteData: account.cancelled.deleteData } : null
+                ? { at: account.cancelled.at, deleteData: account.cancelled.deleteData } : null,
+            adminAccess: this.activeAdminAccess(account),
+            adminChanges: (account.adminChanges ?? []).slice(0, 5)
         };
+    }
+
+    // ---------- Freigabe für den Admin (Support) ----------
+
+    /** Gültige Freigabe (oder null): welche Daten der Admin bis wann ändern darf. */
+    activeAdminAccess(account) {
+        const access = account.adminAccess;
+        if (!access || Date.parse(access.until) <= this.now()) return null;
+        return { fields: access.fields, until: access.until, grantedAt: access.grantedAt };
+    }
+
+    /** Benutzer erlaubt dem Admin, bestimmte Daten bis zu einem Datum zu ändern. */
+    async grantAdminAccess(req, body) {
+        const account = this.requireAccount(req);
+        const fields = [...new Set((Array.isArray(body.fields) ? body.fields : []).map(String))]
+            .filter(field => AccountConstants.ADMIN_ACCESS_FIELDS.includes(field));
+        if (!fields.length) throw new AccountError(400, "Bitte auswählen, was der Admin ändern darf.");
+        const until = new Date(`${String(body.until ?? "")}T23:59:59+01:00`);
+        const now = this.now();
+        if (Number.isNaN(until.getTime()) || until.getTime() <= now) throw new AccountError(400, "Bitte ein Datum in der Zukunft wählen.");
+        if (until.getTime() > now + (AccountConstants.ADMIN_ACCESS_MAX_DAYS + 1) * 24 * 60 * 60 * 1000) {
+            throw new AccountError(400, `Die Freigabe gilt höchstens ${AccountConstants.ADMIN_ACCESS_MAX_DAYS} Tage.`);
+        }
+        const adminAccess = { fields, until: until.toISOString(), grantedAt: new Date(now).toISOString() };
+        await this.accounts.update(account.id, data => { data.adminAccess = adminAccess; });
+        return { adminAccess };
+    }
+
+    async revokeAdminAccess(req) {
+        const account = this.requireAccount(req);
+        await this.accounts.update(account.id, data => { data.adminAccess = null; });
+        return { ok: true };
+    }
+
+    /**
+     * Admin ändert Kontodaten - nur, was der Benutzer freigegeben hat und solange die Freigabe gilt.
+     * changes: paidUntil ("JJJJ-MM-TT" oder "" = leeren), email, resetLogin (true), clearCancellation (true).
+     * Jede Änderung wird am Konto vermerkt und dem Benutzer per Mail mitgeteilt.
+     */
+    async adminUpdate(req, body) {
+        const account = body.id ? await this.accounts.get(String(body.id)).catch(() => null) : await this.accounts.findByEmail(AccountStore.normalizeEmail(body.email));
+        if (!account) throw new AccountError(404, "Konto nicht gefunden.");
+        const access = this.activeAdminAccess(account);
+        const changes = body.changes ?? {};
+        const allowed = field => {
+            if (!access?.fields.includes(field)) {
+                throw new AccountError(403, "Dafür fehlt die Freigabe des Benutzers. Er erteilt sie unter Mein Konto → Persönliche Daten → Freigabe für den Support.");
+            }
+        };
+        const done = [];
+        const now = new Date(this.now()).toISOString();
+
+        if ("paidUntil" in changes) {
+            allowed("paidUntil");
+            let value = null;
+            if (changes.paidUntil) {
+                const date = new Date(`${changes.paidUntil}T23:59:59+01:00`);
+                if (Number.isNaN(date.getTime())) throw new AccountError(400, "Ungültiges Datum.");
+                value = date.toISOString();
+            }
+            if ((account.paidUntil ?? null) !== value) {
+                await this.accounts.update(account.id, data => { data.paidUntil = value; data.paymentNotice = null; });
+                done.push(value ? `Bezahlt bis auf ${AccountHandler.formatDay(value)} gesetzt` : "Bezahlt bis geleert (keine Laufzeit)");
+            }
+        }
+        if (changes.clearCancellation) {
+            allowed("cancellation");
+            if (account.cancelled) {
+                await this.accounts.update(account.id, data => { data.cancelled = null; });
+                done.push("Kündigung aufgehoben");
+            }
+        }
+        if (changes.resetLogin) {
+            allowed("login");
+            await this.accounts.update(account.id, data => {
+                data.passkeys = [];
+                data.totp = null;
+                data.recoveryCodes = [];
+                data.accessRecovery = null;
+            });
+            await this.sessions.removeAccount(account.id);
+            done.push("Anmeldung zurückgesetzt (Passkeys, Code-App und Wiederherstellungscodes entfernt, alle Geräte abgemeldet)");
+        }
+        const oldEmail = account.email;
+        if (changes.email !== undefined && AccountStore.normalizeEmail(changes.email) !== oldEmail) {
+            allowed("email");
+            const email = AccountStore.normalizeEmail(changes.email);
+            if (!email) throw new AccountError(400, "Bitte eine gültige E-Mail-Adresse eingeben.");
+            if (!(await this.accounts.changeEmail(account.id, email))) throw new AccountError(409, "Diese E-Mail-Adresse gehört schon zu einem anderen Konto.");
+            done.push(`E-Mail-Adresse von ${oldEmail} auf ${email} geändert`);
+        }
+        if (!done.length) return { ok: true, changed: [] };
+
+        await this.accounts.update(account.id, data => {
+            data.adminChanges = [{ at: now, changes: done }, ...(data.adminChanges ?? [])].slice(0, 50);
+        });
+        const updated = await this.accounts.get(account.id);
+        const lines = [
+            "mit Ihrer Freigabe hat der Support folgende Daten Ihres Kontos geändert:",
+            "",
+            ...done.map(change => `- ${change}`),
+            "",
+            `Ihre Freigabe gilt noch bis ${AccountHandler.formatDay(access.until)}. Sie können sie unter Mein Konto → Persönliche Daten jederzeit zurückziehen.`,
+            ...(changes.resetLogin ? ["", "Melden Sie sich mit dem Anmeldelink neu an und richten Sie einen neuen Passkey oder eine Code-App ein."] : [])
+        ];
+        await this.notify(req, updated, "Ihre Kontodaten wurden geändert - Bewerbungsmanager", lines);
+        if (updated.email !== oldEmail) await this.notify(req, { ...updated, email: oldEmail }, "Ihre Kontodaten wurden geändert - Bewerbungsmanager", lines);
+        return { ok: true, changed: done };
     }
 
     // ---------- 1. E-Mail ----------
@@ -792,21 +901,50 @@ export class AccountHandler {
 
         const now = this.now();
         const readyAt = new Date(now + AccountConstants.ACCESS_RECOVERY_DELAY_HOURS * 60 * 60 * 1000).toISOString();
+        const { origin } = AccessControl.appOrigin(req);
         await this.accounts.update(account.id, data => {
-            data.accessRecovery = { requestedAt: new Date(now).toISOString(), readyAt };
+            data.accessRecovery = { requestedAt: new Date(now).toISOString(), readyAt, origin };
         });
 
+        const hours = Math.round(AccountConstants.ACCESS_RECOVERY_LINK_TTL_MS / 3600000);
         await this.notify(req, account, "Ihr Zugang wird wiederhergestellt - Bewerbungsmanager", [
-            "für Ihr Konto wurde angefordert, den Zugang zurückzusetzen (Passkey, Code-App und",
-            "Wiederherstellungscodes werden entfernt, Ihre Daten bleiben erhalten).",
+            "für Ihr Konto wurde angefordert, den Zugang zurückzusetzen (Passkey, Code-App und Wiederherstellungscodes werden entfernt, Ihre Daten bleiben erhalten).",
             "",
-            `Ab ${AccountHandler.formatDate(readyAt)} können Sie mit einem neuen Link aus der Anmeldung`,
-            "einen neuen Passkey oder eine Code-App einrichten.",
+            `Zu Ihrem Schutz gilt eine Wartezeit von ${AccountConstants.ACCESS_RECOVERY_DELAY_HOURS} Stunden. Danach (ab ${AccountHandler.formatDate(readyAt)}) schicken wir Ihnen automatisch eine E-Mail mit einem Link, über den Sie einen neuen Passkey oder eine Code-App einrichten. Der Link gilt ${hours} Stunden.`,
             "",
-            "Waren Sie das nicht? Melden Sie sich einfach wie gewohnt mit Passkey oder Code-App an -",
-            "das bricht die Wiederherstellung sofort ab."
+            "Waren Sie das nicht? Melden Sie sich einfach wie gewohnt mit Passkey oder Code-App an - das bricht die Wiederherstellung sofort ab."
         ]);
         return { readyAt };
+    }
+
+    /**
+     * Nach der Schutzfrist: Link zum Neu-Einrichten verschicken (eindeutiger Code, nur einmal, 24 Stunden gültig).
+     * Wer ihn verpasst, meldet sich mit der E-Mail-Adresse an - auch der normale Anmeldelink setzt dann zurück.
+     */
+    async sendRecoveryLink(account, baseUrl) {
+        const now = this.now();
+        const token = crypto.randomBytes(32).toString("base64url");
+        await this.links.update(links => {
+            Object.keys(links).forEach(key => { if (links[key].expires <= now) delete links[key]; });
+            links[AccountStore.hash(token)] = { email: account.email, expires: now + AccountConstants.ACCESS_RECOVERY_LINK_TTL_MS, recovery: true };
+        });
+        await this.accounts.update(account.id, data => {
+            if (data.accessRecovery) data.accessRecovery.linkSentAt = new Date(now).toISOString();
+        });
+        const origin = baseUrl || process.env.APP_URL || account.accessRecovery?.origin || "";
+        const link = `${origin}/#/konto/link/${token}`;
+        const until = new Date(now + AccountConstants.ACCESS_RECOVERY_LINK_TTL_MS).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "long", timeStyle: "short" });
+        await this.mailTo(account.email, origin, "Zugang jetzt neu einrichten - Bewerbungsmanager", [
+            "die Wartezeit zum Schutz Ihres Kontos ist vorbei. Mit diesem Link richten Sie Ihren Zugang neu ein (neuer Passkey oder Code-App) - Ihre Daten bleiben erhalten:",
+            "",
+            link,
+            "",
+            `Der Link gilt nur einmal und nur bis ${until} Uhr (${Math.round(AccountConstants.ACCESS_RECOVERY_LINK_TTL_MS / 3600000)} Stunden).`,
+            "Verpasst? Dann auf der Seite Mein Konto Ihre E-Mail-Adresse eingeben - mit dem neuen Anmeldelink geht es genauso.",
+            "",
+            "Haben Sie die Wiederherstellung nicht angefordert? Dann antworten Sie bitte auf diese E-Mail."
+        ]);
+        return link;
     }
 
     async resetSecondFactor(req, account) {

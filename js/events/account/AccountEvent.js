@@ -95,6 +95,16 @@ export class AccountEvent {
             await this.controller.removeTotp();
             await view.showLoggedIn({ message: "Code-App entfernt.", messageType: "ok" });
         });
+        this.form("#accountAdminAccessForm", async () => {
+            const fields = [...root.querySelectorAll('input[name="adminAccess"]:checked')].map(input => input.value);
+            const until = root.querySelector("#accountAdminAccessUntil").value;
+            await this.controller.grantAdminAccess(fields, until);
+            await view.showLoggedIn({ message: "Freigabe erteilt.", messageType: "ok" });
+        });
+        this.click("#accountAdminAccessRevoke", async () => {
+            await this.controller.revokeAdminAccess();
+            await view.showLoggedIn({ message: "Freigabe zurückgezogen.", messageType: "ok" });
+        });
         this.click("#accountNewCodes", async () => {
             const result = await this.controller.newRecoveryCodes();
             view.setState({ name: "codes", codes: result.recoveryCodes, email: view.me?.email });

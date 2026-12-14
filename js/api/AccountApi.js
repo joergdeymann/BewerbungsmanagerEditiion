@@ -43,6 +43,8 @@ export class AccountApi {
     static totpLogin(pending, code) { return AccountApi.request("/api/account/totp/login", { pending, code }); }
     static recoveryLogin(pending, code) { return AccountApi.request("/api/account/recovery/login", { pending, code }); }
     static requestAccessRecovery(pending) { return AccountApi.request("/api/account/access-recovery", { pending }); }
+    static grantAdminAccess(fields, until) { return AccountApi.request("/api/account/admin-access", { fields, until }); }
+    static revokeAdminAccess() { return AccountApi.request("/api/account/admin-access/revoke", {}); }
     static newRecoveryCodes() { return AccountApi.request("/api/account/recovery/new", {}); }
     static removePasskey(id) { return AccountApi.request("/api/account/passkey/remove", { id }); }
     static removeTotp() { return AccountApi.request("/api/account/totp/remove", {}); }
