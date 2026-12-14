@@ -2,6 +2,7 @@
 import { AccessControl } from "../AccessControl.js";
 import { SETTINGS } from "./SettingsDefinitions.js";
 import { MailLayout } from "../account/MailLayout.js";
+import { MailLog } from "../account/Mailer.js";
 import dns from "node:dns/promises";
 import { PaymentModule } from "../../payment/server/PaymentModule.js";
 
@@ -75,6 +76,7 @@ export class AdminHandler {
                 return true;
             }
             if (route === "GET /system") return send(200, await this.system(req));
+            if (route === "GET /mail-log") return send(200, { entries: await MailLog.read() });
             if (route === "POST /cron-run" && this.cronRun) return send(200, await this.cronRun());
             if (route === "GET /einvoice-check") return send(200, this.getPayment().eInvoiceCheck());
             if (req.method !== "POST") return send(404, { error: "Unbekannte Anfrage." });

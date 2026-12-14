@@ -435,3 +435,9 @@ a.button {
 .admin-version ul { margin: 0 0 0 1.2rem; padding: 0; }
 .admin-version li { margin: 2px 0; }
 .admin-version-badge { font-size: 0.75rem; font-weight: bold; color: #fff; background: #6366f1; border-radius: 10px; padding: 1px 8px; vertical-align: middle; }
+
+/* Mail-Protokoll */
+.admin-mail-log td { vertical-align: top; font-size: 13px; }
+.admin-mail-log small { color: #64748b; word-break: break-word; }
+.admin-mail-log--sent strong { color: #15803d; }
+.admin-mail-log--error strong { color: #b91c1c; }

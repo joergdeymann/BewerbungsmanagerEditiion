@@ -2,7 +2,10 @@
 // Prüft den Aufbau der Mails: Anrede "Guten Tag," / Gruß / Unterschrift / Fußzeile (MailLayout), HTML-Fassung als
 // multipart/alternative, Anhänge, Reply-To, Absendername (Mailer.build).
 import { MailLayout } from "../server/account/MailLayout.js";
-import { Mailer } from "../server/account/Mailer.js";
+import { Mailer, MailLog } from "../server/account/Mailer.js";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { AdminHandler } from "../server/admin/AdminHandler.js";
 
 Object.assign(process.env, {
@@ -42,7 +45,22 @@ const dnsMissing = await handler.mailDns(async () => { throw new Error("ENOTFOUN
 process.env.SMTP_USER = "postfach@andere.de";
 const dnsMismatch = await handler.mailDns(resolver);
 
+// Mail-Protokoll: jeder Versuch mit Empfänger, Betreff, Anhängen und Ergebnis (hier ohne Mailserver: "outbox")
+const logDir = await fs.mkdtemp(path.join(os.tmpdir(), "bm-maillog-"));
+MailLog.file = path.join(logDir, "mail-log.json");
+const outbox = new Mailer({ host: "", outboxDir: path.join(logDir, "mail"), log: () => {} });
+await Promise.all([
+    outbox.send({ to: "kunde@web.de", subject: "Erste", text: "a", attachments: [{ filename: "RK-1.pdf", content: Buffer.alloc(2048) }] }),
+    outbox.send({ to: "kunde@web.de", subject: "Zweite", text: "b" })
+]);
+const failing = new Mailer({ host: "127.0.0.1", port: 1, tls: "none", log: () => {} });
+failing.timeoutMs = 2000;
+await failing.send({ to: "kunde@web.de", subject: "Dritte", text: "c" }).catch(() => {});
+const mailLog = await MailLog.read();
+await fs.rm(logDir, { recursive: true, force: true });
+
 const checks = [
+    ["Mail-Protokoll: jede Mail mit Empfänger, Betreff, Anhängen (KB) und Ergebnis, neueste zuerst, auch Fehler", mailLog.length === 3 && mailLog[0].subject === "Dritte" && mailLog[0].result === "error" && Boolean(mailLog[0].reply) && mailLog.some(entry => entry.subject === "Erste" && entry.result === "outbox" && entry.attachments[0] === "RK-1.pdf (2 KB)") && mailLog.every(entry => entry.to === "kunde@web.de" && !("text" in entry))],
     ["Spam-Schutz-Prüfung: SPF, DKIM (key1) und DMARC erkannt", dnsOk.ok && dnsOk.dkim.join() === "key1" && /✓ SPF/.test(dnsOk.message) && /✓ DKIM/.test(dnsOk.message) && /✓ DMARC/.test(dnsOk.message)],
     ["Spam-Schutz-Prüfung: fehlende Einträge mit konkreter Anleitung, abweichende Postfach-Domain gemeldet", !dnsMissing.ok && /✗ DKIM fehlt - WEB.DE verlangt DKIM/.test(dnsMissing.message) && /key1._domainkey.webhosting.systems/.test(dnsMissing.message) && !dnsMismatch.ok && /verschiedene Domains/.test(dnsMismatch.message)],
     ["Kunde: 'Guten Tag,' - Inhalt - 'Mit freundlichen Grüßen' - Unterschrift wie gewünscht", customer.text.startsWith("Guten Tag,\n\nvielen Dank") && customer.text.includes("Mit freundlichen Grüßen\n\nIhr Bewerbungsmanager-Team\nJörg Deymann\nbewerbungsmanager.dd-office.de")],
