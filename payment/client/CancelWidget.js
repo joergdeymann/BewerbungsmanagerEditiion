@@ -310,7 +310,7 @@ export class CancelWidget {
             const result = await this.request("/contract-cancel", this.cancelBody(bank === "waive"));
             const failed = result.refunds.filter(item => item.status === "failed").length;
             // Je Zahlung zeigen, was erstattet wurde (so ist sofort sichtbar, ob alle Zahlungen berücksichtigt sind)
-            const state = { done: "erstattet", open: "wird überwiesen", processing: "in Bearbeitung", failed: "nicht geklappt - wir erledigen es von Hand" };
+            const state = { done: "erstattet", open: "wird überwiesen", processing: "in Bearbeitung", retrying: "wird erstattet (PayPal/Stripe kurz gestört, wird automatisch wiederholt)", failed: "nicht geklappt - wir erledigen es" };
             const lines = (result.refunds ?? []).filter(item => item.amountCents).map(item => `${item.reference}: ${this.money(item.amountCents)} ${state[item.status] ?? item.status}`);
             this.message = ["ok", `Gekündigt. ${result.totalCents ? `Erstattung insgesamt ${this.money(result.totalCents)}` : result.waivedCents ? "Ohne Kontoangaben keine Erstattung" : "Keine Erstattung"}${lines.length > 1 ? ` (${lines.join("; ")})` : failed ? " - die automatische Erstattung hat nicht geklappt, wir erledigen sie von Hand" : ""}. Eine Bestätigung kommt per E-Mail.`];
             this.open = false;

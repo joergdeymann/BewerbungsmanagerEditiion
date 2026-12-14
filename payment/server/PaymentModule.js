@@ -106,6 +106,10 @@ export class PaymentModule {
         this.bank = options.bank?.iban && options.bank?.holder ? new BankTransferProvider(options.bank) : null;
         this.invoices = options.invoice?.invoiceDir ? new InvoiceService({ ...options.invoice, now: this.now }) : null;
         this.withdrawals = PaymentStore.forDir(options.dataDir, "withdrawals.json");
+        // Kündigungen, deren Sammelmail noch aussteht (wartet, bis alle Erstattungen erledigt bzw. ausgereizt sind)
+        this.cancellations = PaymentStore.forDir(options.dataDir, "cancellations.json");
+        this.refundRetryMs = options.refundRetryMs ?? PaymentModule.REFUND_RETRY_MS;
+        this.retryTimers = new Map();
         this.links = { terms: "#/agb", withdrawal: "#/widerruf", withdraw: "#/widerrufen", ...(options.links ?? {}) };
         this.withdrawHits = new Map();
     }
@@ -650,6 +654,7 @@ export class PaymentModule {
         const now = this.now();
         const at = new Date(now).toISOString();
 
+        const cancellationId = crypto.randomBytes(8).toString("hex");
         const quote = await this.store.update(data => {
             const list = Object.values(data).filter(payment => payment.customerId === customer.id);
             const result = Cancellation.quote(list, now);
@@ -673,6 +678,7 @@ export class PaymentModule {
                     ...(waived ? { waivedCents: item.amountCents } : {}),
                     status: waived ? "waived" : item.amountCents > 0 ? "processing" : "none",
                     at,
+                    cancellationId,
                     ...(bank && !waived ? { iban, holder } : {})
                 };
             }
@@ -680,18 +686,12 @@ export class PaymentModule {
             return result;
         });
 
-        // Mit onCancel bekommt der Kunde EINE Mail (Kündigung, Widerruf, alle Erstattungen, alle Rechnungskorrekturen)
-        const combined = typeof this.options.onCancel === "function";
-        const results = [];
-        for (const item of quote.items) {
-            if (item.amountCents > 0 && !(item.payment.provider === "bank" && !iban)) results.push(await this.processRefund(item.payment.id, { quiet: combined }));
-        }
-
-        // Widerruf (14 Tage): wie über die Widerrufsfunktion festhalten und bestätigen
+        // Widerruf (14 Tage): wie über die Widerrufsfunktion festhalten (die Bestätigung steht in der Sammelmail)
+        let withdrawalRecord = null;
         if (quote.withdrawal) {
             const references = quote.items.filter(item => item.type === "withdrawal").map(item => item.payment.reference);
             const first = quote.items.find(item => item.type === "withdrawal").payment;
-            const withdrawal = {
+            withdrawalRecord = {
                 id: crypto.randomBytes(12).toString("hex"),
                 name: customer.name || customer.email,
                 contract: `Kündigung im Konto: ${references.join(", ")}`,
@@ -705,25 +705,36 @@ export class PaymentModule {
                 doneAt: at,
                 viaAccount: true
             };
-            await this.withdrawals.update(data => { data[withdrawal.id] = withdrawal; });
+            const record = withdrawalRecord;
+            await this.withdrawals.update(data => { data[record.id] = record; });
             for (const item of quote.items.filter(entry => entry.type === "withdrawal")) {
-                await this.patch(item.payment.id, { withdrawal: { id: withdrawal.id, at } });
+                await this.patch(item.payment.id, { withdrawal: { id: record.id, at } });
             }
-            if (!combined) await this.event("withdrawal", first, { withdrawal });
-            quote.withdrawalRecord = withdrawal;
+            if (!this.options.onCancel) await this.event("withdrawal", first, { withdrawal: record });
         }
 
-        // Stand je Zahlung für die Sammelmail (inkl. Verzicht ohne Kontodaten und "keine Erstattung")
-        const refunds = [];
-        for (const item of quote.items) {
-            const payment = structuredClone(await this.store.get(item.payment.id));   // Stand jetzt (Speicher ändert sich später)
-            const result = results.find(entry => entry.reference === payment.reference);
-            refunds.push({ payment, refund: payment.refund, correction: result?.correction ?? null });
-        }
-        await this.options.onCancel?.({
-            customerId: customer.id, accessUntil: quote.accessUntil, deleteData, deleteNow, withdrawal: quote.withdrawal,
-            refundCents: quote.totalCents, waivedCents: quote.waivedCents, refunds, withdrawalRecord: quote.withdrawalRecord ?? null
+        // Sammelmail vormerken: geht raus, sobald jede Erstattung erledigt oder ausgereizt ist (bei Störungen des
+        // Anbieters nach bis zu 5 Versuchen im Abstand von 30 Sekunden)
+        await this.cancellations.update(data => {
+            data[cancellationId] = {
+                id: cancellationId, customerId: customer.id, email: customer.email ?? null, createdAt: at,
+                accessUntil: quote.accessUntil, deleteData, deleteNow, withdrawal: quote.withdrawal,
+                refundCents: quote.totalCents, waivedCents: quote.waivedCents, withdrawalRecord,
+                paymentIds: quote.items.map(item => item.payment.id), notified: false
+            };
         });
+
+        const results = [];
+        for (const item of quote.items) {
+            if (item.amountCents > 0 && !(item.payment.provider === "bank" && !iban)) results.push(await this.processRefund(item.payment.id));
+        }
+
+        // Programm: bezahlte Zeit sofort kürzen (die Mail kommt über notifyCancellations)
+        await this.options.onCancel?.({
+            customerId: customer.id, email: customer.email ?? null, accessUntil: quote.accessUntil, deleteData, deleteNow, withdrawal: quote.withdrawal,
+            refundCents: quote.totalCents, waivedCents: quote.waivedCents, withdrawalRecord, notify: false
+        });
+        await this.notifyCancellations();
 
         return {
             ok: true,
@@ -735,37 +746,140 @@ export class PaymentModule {
         };
     }
 
+    static REFUND_RETRY_MS = 30 * 1000;           // Abstand der schnellen Wiederholungen
+    static REFUND_FAST_ATTEMPTS = 5;              // Versuche insgesamt, bevor gemeldet wird
+    static REFUND_HOURLY_MS = 60 * 60 * 1000;     // danach stündlich (über das Aufräumen)
+
+    /** Erstattung gilt als abgeschlossen für die Mail: erledigt, bei dir offen, verzichtet/keine, oder ausgereizt. */
+    static refundSettled(refund) {
+        if (!refund) return true;
+        if (["done", "open", "waived", "none"].includes(refund.status)) return true;
+        return refund.status === "failed";
+    }
+
+    /** Gehört die Erstattung zu einer Kündigung, deren Sammelmail noch aussteht? */
+    async cancellationPending(cancellationId) {
+        if (!cancellationId) return false;
+        const record = await this.cancellations.get(cancellationId);
+        return Boolean(record && !record.notified);
+    }
+
+    /**
+     * Sammelmails verschicken, deren Erstattungen alle abgeschlossen sind (genau einmal, auch bei mehreren
+     * Prozessen). Wird nach jedem Erstattungsversuch und stündlich aufgerufen.
+     */
+    async notifyCancellations() {
+        const notify = this.options.onCancelNotify ?? (this.options.onCancel ? info => this.options.onCancel({ ...info, notify: true, onlyNotify: true }) : null);
+        for (const record of await this.cancellations.list()) {
+            if (record.notified) continue;
+            const payments = [];
+            for (const id of record.paymentIds) payments.push(await this.store.get(id));
+            if (!payments.every(payment => PaymentModule.refundSettled(payment?.refund))) continue;
+            const claimed = await this.cancellations.update(data => {
+                if (!data[record.id] || data[record.id].notified) return false;
+                data[record.id].notified = true;
+                data[record.id].notifiedAt = new Date(this.now()).toISOString();
+                return true;
+            });
+            if (!claimed) continue;
+            const refunds = [];
+            for (const payment of payments.filter(Boolean)) {
+                const stored = payment.refund?.correction;
+                const correction = stored ? {
+                    number: stored.number,
+                    pdf: await this.invoices?.read(stored.path),
+                    xml: stored.xmlPath ? await this.invoices?.read(stored.xmlPath) : null
+                } : null;
+                refunds.push({ payment: structuredClone(payment), refund: structuredClone(payment.refund), correction: correction?.pdf ? correction : null });
+            }
+            try {
+                await notify?.({ ...record, refunds });
+            } catch (error) {
+                console.error("[Zahlung] Kündigungsmail:", error);
+            }
+        }
+    }
+
+    /** Nächsten schnellen Versuch planen (Zeitgeber; geht er verloren, z.B. Neustart, holt das Aufräumen ihn nach). */
+    scheduleRefundRetry(id) {
+        clearTimeout(this.retryTimers.get(id));
+        const timer = setTimeout(() => {
+            this.retryTimers.delete(id);
+            this.processRefund(id).catch(error => console.error("[Zahlung] Erstattung (Wiederholung):", error));
+        }, this.refundRetryMs);
+        timer.unref?.();
+        this.retryTimers.set(id, timer);
+    }
+
+    /** Stündlich: fällige Wiederholungen (auch nach Neustart verlorene) und ausstehende Sammelmails. */
+    async retryRefunds() {
+        const now = this.now();
+        let retried = 0;
+        for (const payment of await this.store.list()) {
+            const refund = payment.refund;
+            if (!refund || !refund.nextAttemptAt || Date.parse(refund.nextAttemptAt) > now) continue;
+            if (!(refund.status === "retrying" || (refund.status === "failed" && refund.transient))) continue;
+            retried++;
+            await this.processRefund(payment.id);
+        }
+        await this.notifyCancellations();
+        return retried;
+    }
+
     /**
      * Erstattung einer Zahlung auslösen (PayPal/Stripe) bzw. für den Admin vormerken (Überweisung).
      * Bei Erfolg: Rechnungskorrektur und Ereignis "refund".
      */
-    async processRefund(id, { quiet = false } = {}) {
+    async processRefund(id, { quiet = false, manual = false } = {}) {
         const payment = await this.store.get(id);
         const refund = payment?.refund;
-        if (!refund || refund.status !== "processing") return { reference: payment?.reference, status: refund?.status ?? null };
+        const ready = refund && (refund.status === "processing" || refund.status === "retrying" || (refund.status === "failed" && (manual || refund.transient)));
+        if (!ready) return { reference: payment?.reference, status: refund?.status ?? null };
 
+        const attempts = (refund.attempts ?? 0) + 1;
+        const now = this.now();
         let update = {};
         try {
             if (payment.provider === "bank") {
                 update = { status: "open" };
             } else if (payment.details?.captureId) {
                 const result = await this.paypalFor(payment).refund(payment.details.captureId, refund.amountCents, payment.currency, `refund-${refund.id}`, `Erstattung ${payment.reference}`);
-                update = { status: "done", providerRefundId: result.refundId, providerStatus: result.status, doneAt: new Date(this.now()).toISOString() };
+                update = { status: "done", providerRefundId: result.refundId, providerStatus: result.status, doneAt: new Date(now).toISOString() };
             } else if (payment.details?.sessionId) {
                 const result = await this.stripeFor(payment).refund(payment.details.sessionId, refund.amountCents, `refund-${refund.id}`);
-                update = { status: "done", providerRefundId: result.refundId, providerStatus: result.status, doneAt: new Date(this.now()).toISOString() };
+                update = { status: "done", providerRefundId: result.refundId, providerStatus: result.status, doneAt: new Date(now).toISOString() };
             } else {
                 throw new PaymentError(502, "Zur Zahlung fehlt die Kennung des Anbieters.");
             }
+            update = { ...update, attempts, error: null, nextAttemptAt: null };
         } catch (error) {
-            update = { status: "failed", error: error.message };
-            console.error("[Zahlung] Erstattung:", error.message);
+            // Vorübergehende Störung (5xx, 429, Zeitüberschreitung): 5 Versuche im Abstand von 30 s, danach stündlich
+            const transient = error.transient === true;
+            const fast = transient && attempts < PaymentModule.REFUND_FAST_ATTEMPTS;
+            update = {
+                status: fast ? "retrying" : "failed",
+                attempts,
+                error: error.message,
+                transient,
+                nextAttemptAt: transient ? new Date(now + (fast ? this.refundRetryMs : PaymentModule.REFUND_HOURLY_MS)).toISOString() : null
+            };
+            console.error(`[Zahlung] Erstattung ${payment.reference} (Versuch ${attempts}):`, error.message);
         }
         await this.store.update(data => { Object.assign(data[id].refund, update); });
+
+        // Mails: gehört die Erstattung zu einer noch nicht gemeldeten Kündigung, kommt alles in der Sammelmail.
+        // Sonst: Erfolg immer melden; Scheitern nur beim ersten Mal (nicht bei jeder stündlichen Wiederholung)
+        const silent = quiet || await this.cancellationPending(refund.cancellationId);
         let correction = null;
-        if (update.status === "done") correction = await this.finishRefund(id, { quiet });
-        else if (!quiet) await this.event("refund", { ...payment, refund: { ...refund, ...update } }, { refund: { ...refund, ...update } });
-        return { reference: payment.reference, status: update.status, amountCents: refund.amountCents, target: PaymentModule.refundTarget(payment), correction };
+        if (update.status === "done") {
+            correction = await this.finishRefund(id, { quiet: silent });
+        } else if (update.status === "retrying") {
+            this.scheduleRefundRetry(id);
+        } else if (!silent && !manual && refund.status !== "failed") {
+            await this.event("refund", { ...payment, refund: { ...refund, ...update } }, { refund: { ...refund, ...update } });
+        }
+        if (refund.cancellationId) await this.notifyCancellations();
+        return { reference: payment.reference, status: update.status, amountCents: refund.amountCents, target: PaymentModule.refundTarget(payment), correction, attempts };
     }
 
     /** Erstattung ist erledigt: Rechnungskorrektur (einmal) und Ereignis "refund". */
@@ -807,16 +921,12 @@ export class PaymentModule {
     async adminRefundRetry(req, body) {
         this.requireAdmin(req);
         const id = String(body.id ?? "");
-        const changed = await this.store.update(data => {
-            const payment = data[id];
-            if (!payment?.refund || payment.refund.status !== "failed" || payment.provider === "bank") return false;
-            payment.refund.status = "processing";
-            payment.refund.retriedAt = new Date(this.now()).toISOString();
-            delete payment.refund.error;
-            return true;
-        });
-        if (!changed) throw new PaymentError(404, "Keine fehlgeschlagene Erstattung zu dieser Zahlung.");
-        const result = await this.processRefund(id);
+        const payment = await this.store.get(id);
+        if (!payment?.refund || !["failed", "retrying"].includes(payment.refund.status) || payment.provider === "bank") {
+            throw new PaymentError(404, "Keine fehlgeschlagene Erstattung zu dieser Zahlung.");
+        }
+        clearTimeout(this.retryTimers.get(id));
+        const result = await this.processRefund(id, { manual: true });
         return { ok: result.status === "done", status: result.status, error: (await this.store.get(id))?.refund?.error ?? null };
     }
 
@@ -931,7 +1041,7 @@ export class PaymentModule {
 
     /** Alle begonnenen PayPal-/Kartenzahlungen (älter als 2 Minuten) prüfen - für das stündliche Aufräumen. */
     async reconcileOpen() {
-        const result = { checked: 0, paid: 0, cancelled: 0 };
+        const result = { checked: 0, paid: 0, cancelled: 0, refundsRetried: await this.retryRefunds() };
         const now = this.now();
         for (const payment of await this.store.list()) {
             if (payment.status !== "redirected" || now - Date.parse(payment.createdAt) < 2 * 60 * 1000) continue;
@@ -1030,7 +1140,7 @@ export class PaymentModule {
                 customerName: payment.customerName,
                 customerEmail: payment.customerEmail,
                 provider: payment.provider,
-                refundAdmin: payment.refund ? { iban: payment.refund.iban ?? null, holder: payment.refund.holder ?? null, error: payment.refund.error ?? null, manual: Boolean(payment.refund.manual) } : null
+                refundAdmin: payment.refund ? { iban: payment.refund.iban ?? null, holder: payment.refund.holder ?? null, error: payment.refund.error ?? null, manual: Boolean(payment.refund.manual), attempts: payment.refund.attempts ?? 0, nextAttemptAt: payment.refund.nextAttemptAt ?? null, transient: Boolean(payment.refund.transient) } : null
             }))
         };
     }

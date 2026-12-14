@@ -87,6 +87,8 @@ Rechnungsadresse (`billing`). Keine Rechtsberatung.
 - Danach Rechnungskorrektur `RK-<Jahr>-00001` (PDF + UBL CreditNote 381 mit Bezug auf die Rechnung), Ereignis
   `refund` (details.refund, details.correction mit pdf/xml) für Mails an Kunde und Betreiber.
 - `options.onCancel({customerId, accessUntil, deleteData, deleteNow, withdrawal, refundCents, waivedCents, refunds, withdrawalRecord})`: Programm kürzt die bezahlte Zeit. Mit `onCancel` gibt es beim Kündigen keine einzelnen Ereignisse `refund`/`withdrawal`: `refunds` (`[{payment, refund, correction}]`, `correction` mit `number`, `pdf`, `xml`) und `withdrawalRecord` kommen gesammelt hier an, damit der Kunde **eine** Mail bekommt. Spätere Erstattungen (Admin "Überwiesen", "Erneut versuchen") melden sich weiter einzeln als `refund`.
+- `options.onCancelNotify(info)` (optional): Sammelmail zur Kündigung. Kommt, sobald alle Erstattungen erledigt oder ausgereizt sind (`info.email`, `refunds` mit Rechnungskorrekturen, `withdrawalRecord`). Ohne diese Option wird `onCancel` mit `notify: true, onlyNotify: true` aufgerufen; beim Kündigen selbst kommt `onCancel` mit `notify: false` (nur Zeit kürzen).
+- Erstattung bei Störung von PayPal/Stripe (5xx, 429, Zeitüberschreitung): bis zu 5 Versuche im Abstand von 30 s (`options.refundRetryMs`), danach stündlich über `reconcileOpen()`. Stände: `retrying`, `failed` (mit `attempts`, `nextAttemptAt`, `transient`).
 - Client: `client/CancelWidget.js` (Vorschau, optionale IBAN, Bestätigung); `PaymentWidget` zeigt Erstattungen
   und Rechnungskorrekturen in der Zahlungsliste.
 

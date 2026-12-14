@@ -52,7 +52,9 @@ export class PaymentAdmin {
 
     refundTodo(payment, money) {
         const esc = PaymentAdmin.escape;
-        if (payment.refund.status === "failed") return `Automatisch fehlgeschlagen: ${esc(payment.refundAdmin?.error ?? "")}<br>Erneut versuchen oder im Konto bei ${esc(payment.provider)} von Hand erstatten.`;
+        const next = payment.refundAdmin?.nextAttemptAt ? new Date(payment.refundAdmin.nextAttemptAt).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : null;
+        if (payment.refund.status === "retrying") return `Störung beim Anbieter: ${esc(payment.refundAdmin?.error ?? "")}<br>Automatischer Versuch ${esc(payment.refundAdmin?.attempts ?? 1)} von 5 - nächster um ${esc(next ?? "-")} (alle 30 Sekunden).`;
+        if (payment.refund.status === "failed") return `Automatisch fehlgeschlagen${payment.refundAdmin?.attempts > 1 ? ` (${esc(payment.refundAdmin.attempts)} Versuche)` : ""}: ${esc(payment.refundAdmin?.error ?? "")}<br>${payment.refundAdmin?.transient && next ? `Wird stündlich weiter versucht, nächster um ${esc(next)}. ` : ""}Erneut versuchen oder im Konto bei ${esc(payment.provider)} von Hand erstatten.`;
         if (!payment.refundAdmin?.iban) return `Zurück auf das Absenderkonto der Überweisung ${esc(payment.reference)} (Kontoauszug)<br>Zweck: Erstattung ${esc(payment.reference)}`;
         const copy = (label, value, shown = value) => `
             <div class="refund-copy"><span>${label}</span><strong>${esc(shown)}</strong>
@@ -94,7 +96,7 @@ export class PaymentAdmin {
         const money = payment => new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(payment.amountCents / 100);
         const pending = payments.filter(payment => payment.status === "pending");
         const recent = payments.filter(payment => payment.status !== "pending").slice(0, 30);
-        const refunds = payments.filter(payment => payment.refund && ["open", "failed", "processing"].includes(payment.refund.status));
+        const refunds = payments.filter(payment => payment.refund && ["open", "failed", "processing", "retrying"].includes(payment.refund.status));
         const refundMoney = payment => new Intl.NumberFormat("de-DE", { style: "currency", currency: payment.currency }).format(payment.refund.amountCents / 100);
         const row = (payment, actions) => `
             <tr>
@@ -125,7 +127,7 @@ export class PaymentAdmin {
                             <td>${payment.test ? '<strong title="Testzahlung (Sandbox/Stripe-Test) - kein echtes Geld">TEST</strong> ' : ""}${esc(payment.reference)}</td>
                             <td><strong>${refundMoney(payment)}</strong><br><small>${payment.refund.type === "withdrawal" ? "Widerruf (voll)" : `${payment.refund.months} Restmonat(e) × ½`}</small></td>
                             <td>${this.refundTodo(payment, refundMoney(payment))}</td>
-                            <td>${payment.refund.status === "processing" ? "läuft ..." : `${payment.refund.status === "failed" && payment.provider !== "bank" ? `<button type="button" class="primary" data-refund-retry="${esc(payment.id)}">Erneut versuchen</button> ` : ""}<button type="button" class="${payment.refund.status === "failed" ? "secondary" : "primary"}" data-refund-done="${esc(payment.id)}">${payment.refundAdmin?.iban ? "Überwiesen" : payment.refund.status === "failed" ? "Von Hand erstattet" : "Erstattet"}</button>`}</td>
+                            <td>${payment.refund.status === "processing" ? "läuft ..." : `${["failed", "retrying"].includes(payment.refund.status) && payment.provider !== "bank" ? `<button type="button" class="primary" data-refund-retry="${esc(payment.id)}">Erneut versuchen</button> ` : ""}<button type="button" class="${payment.refund.status === "failed" ? "secondary" : "primary"}" data-refund-done="${esc(payment.id)}">${payment.refundAdmin?.iban ? "Überwiesen" : payment.refund.status === "failed" ? "Von Hand erstattet" : "Erstattet"}</button>`}</td>
                         </tr>`).join("")}
                 </tbody></table>
                 <p class="admin-hint">Je Erstattung: GiroCode scannen (oder Daten kopieren), in der Banking-App mit pushTAN freigeben, dann "Überwiesen" - das erstellt die Rechnungskorrektur und schickt sie dem Kunden und dir.</p>` : "<p>Keine offenen Erstattungen.</p>"}
