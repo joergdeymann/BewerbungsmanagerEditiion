@@ -278,6 +278,22 @@ await handler.cleanup();
 await handler.cleanup();
 const noticeMails = mails.filter(mail => mail.subject.includes("gekündigtes Konto")).length;
 const reminderMails = mails.filter(mail => mail.subject.startsWith("Erinnerung")).length;
+// Sammelmail: Widerruf mit zwei Erstattungen -> eine Mail mit beiden Beträgen und beiden Rechnungskorrekturen
+const account3 = await handler.accounts.create("sammel@example.de");
+await handler.accounts.update(account3.id, data => { data.totp = { secret: "X", lastStep: 0 }; data.paidUntil = "2027-09-01T10:00:00.000Z"; });
+const mailsBeforeCombined = mails.length;
+const fakePayment = (reference, amountCents) => ({ reference, provider: "paypal", method: "paypal", currency: "EUR" });
+await handler.contractCancelled({
+    customerId: account3.id, accessUntil: iso(accountClock), deleteData: false, withdrawal: true, refundCents: 2400, waivedCents: 0,
+    withdrawalRecord: { createdAt: iso(accountClock), contract: "Kündigung im Konto: BM-A, BM-B" },
+    refunds: [
+        { payment: fakePayment("BM-A"), refund: { status: "done", amountCents: 600 }, correction: { number: "RK-1", pdf: Buffer.from("a"), xml: "<a/>" } },
+        { payment: fakePayment("BM-B"), refund: { status: "done", amountCents: 1800 }, correction: { number: "RK-2", pdf: Buffer.from("b"), xml: "<b/>" } }
+    ]
+});
+const combinedMails = mails.slice(mailsBeforeCombined).filter(mail => mail.to === "sammel@example.de");
+const combinedOk = combinedMails.length === 1 && combinedMails[0].attachments.length === 4 && /BM-A: 6,00\s€ erstattet/.test(combinedMails[0].text) && /BM-B: 18,00\s€ erstattet/.test(combinedMails[0].text) && /Zusammen: 24,00\s€/.test(combinedMails[0].text) && /RK-1, RK-2/.test(combinedMails[0].text) && /Eingang:/.test(combinedMails[0].text);
+
 // Reaktivieren durch neue Laufzeit
 await handler.extendPaid({ customerId: account.id, months: 1, amountCents: 200, currency: "EUR", reference: "BM-NEU" });
 const reactivated = structuredClone(await handler.accounts.get(account.id));
@@ -315,19 +331,20 @@ const results = [
     ["Rechnungskorrektur E-Rechnung: CreditNote 381 mit Bezug auf die Rechnung, Summen", correctionXml.xml.includes("<CreditNote ") && correctionXml.xml.includes(">381</cbc:CreditNoteTypeCode>") && correctionXml.xml.includes("<cac:BillingReference>") && correctionXml.xml.includes(">1.68</cbc:TaxableAmount>") && correctionXml.xml.includes(">0.32</cbc:TaxAmount>") && correctionXml.xml.includes("<cac:CreditNoteLine>")],
     [`Rechnungskorrektur E-Rechnung: Schema UBL 2.1 CreditNote (${xsd})`, xsd === "gültig" || xsd === "übersprungen"],
     ["Rechnungskorrektur: Kunde lädt eigene, fremde nicht; Admin über eigene Route", correctionPdf.status === 200 && correctionForeign.status === 404 && correctionAdmin.status === 200],
-    ["Ereignisse: Erstattung je Zahlung mit Rechnungskorrektur (für Kunden- und Kopie-Mail)", refundEvents.filter(event => event.details.refund.status === "done" && event.details.correction?.pdf && event.details.correction?.xml).length === 3 && refundEvents.some(event => event.details.refund.status === "open")],
+    ["Kündigen: alle Erstattungen mit Rechnungskorrektur gesammelt an das Programm (eine Mail), keine Einzel-Ereignisse; spätere Admin-Erstattung einzeln", cancels[0]?.refunds?.length === 3 && cancels[0].refunds.filter(item => item.correction?.pdf && item.correction?.xml).length === 2 && cancels[0].refunds.some(item => item.refund.status === "open") && !refundEvents.some(event => event.payment.id === pp.body.id || event.payment.id === card.body.id) && refundEvents.filter(event => event.payment.id === bank.body.id && event.details.refund.status === "done" && event.details.correction?.pdf).length === 1],
     ["Programm informiert: bezahlte Zeit endet am Ende des angefangenen Monats", cancels[0]?.customerId === "k1" && cancels[0].accessUntil === Cancellation.addMonths(Date.parse("2027-02-01T09:00:00.000Z"), 1).toISOString() && cancels[0].withdrawal === false],
-    ["Widerruf über Kündigen: voller Betrag, Ende sofort, angegebene IBAN, Eingangsbestätigung", k2Cancel.body.withdrawal === true && k2Cancel.body.totalCents === 1200 && cancels[1].accessUntil === iso(k2Clock) && k2Admin.refundAdmin.iban === "DE89370400440532013000" && withdrawalEvent?.details.withdrawal.viaAccount === true && withdrawals.some(item => item.viaAccount)],
+    ["Widerruf über Kündigen: voller Betrag, Ende sofort, angegebene IBAN, Eingangsbestätigung", k2Cancel.body.withdrawal === true && k2Cancel.body.totalCents === 1200 && cancels[1].accessUntil === iso(k2Clock) && k2Admin.refundAdmin.iban === "DE89370400440532013000" && cancels[1].withdrawalRecord?.viaAccount === true && !withdrawalEvent && withdrawals.some(item => item.viaAccount)],
 
     ["Zwei Käufe (3 + 9 Monate) am selben Tag gekündigt: beide voll erstattet (24 €), zwei Erstattungen bei PayPal", k4Preview.totalCents === 2400 && k4Preview.items.length === 2 && k4Cancel.body.totalCents === 2400 && k4Refunds.join(",") === "18.00,6.00" && [k4First, k4Second].every(id => k4Mine.find(payment => payment.id === id)?.refund?.status === "done")],
     ["Widerruf mehrerer Zahlungen: Admin sieht alle Zahlungen mit Stand der Erstattung", k4Withdrawal?.payments?.length === 2 && k4Withdrawal.payments.every(payment => payment.refund?.status === "done")],
-    ["Erstattung scheitert: Stand 'failed', Ereignis für Mails; Admin 'Erneut versuchen' erledigt sie (nur Admin, nur einmal)", k5Cancel.status === 200 && k5Failed === "failed" && k5FailedEvent === "failed" && k5RetryForeign.status === 404 && k5Retry.status === 200 && k5Retry.body.ok === true && k5After.status === "done" && Boolean(k5After.correctionNumber) && k5RetryAgain.status === 404],
+    ["Erstattung scheitert: Stand 'failed', Ereignis für Mails; Admin 'Erneut versuchen' erledigt sie (nur Admin, nur einmal)", k5Cancel.status === 200 && k5Failed === "failed" && cancels.find(item => item.customerId === "k5")?.refunds?.[0]?.refund.status === "failed" && k5FailedEvent === undefined && k5RetryForeign.status === 404 && k5Retry.status === 200 && k5Retry.body.ok === true && k5After.status === "done" && Boolean(k5After.correctionNumber) && k5RetryAgain.status === 404],
     ["Verlängern: letzte Bestellung (Monate, Zahlungsart) wird vorgeschlagen", mineLast?.months === 2 && mineLast.method === "card"],
     ["Vertrag kündigen und Konto löschen: Programm erfährt 'sofort löschen'", cancels[1]?.deleteData === true && cancels[1].deleteNow === true && cancels[0].deleteNow === false],
     ["Konto: Kündigung kürzt die bezahlte Zeit und schickt eine Bestätigung", afterCancel.paidUntil === "2027-04-01T10:00:00.000Z" && afterCancel.cancelled?.deleteData === false && cancelMail?.text.includes("1. April 2027") && cancelMail.text.includes("60 Tage")],
     ["Konto: Konto-Seite zeigt 'gekündigt'", meCancelled.cancelled?.deleteData === false],
     ["Konto: nach Kündigung keine Zahlungserinnerungen, nur ein Hinweis kurz vor dem Löschen", mailsDay24 === 0 && noticeMails === 1 && reminderMails === 0],
     ["Konto: neue Laufzeit innerhalb der 60 Tage reaktiviert (Kündigung erledigt)", reactivatedOk],
+    ["Eine Mail beim Kündigen: Bestätigung, Widerrufseingang, jede Erstattung, Summe, alle Rechnungskorrekturen im Anhang", combinedOk],
     ["Konto: gekündigt und 60 Tage vorbei -> gelöscht", removed.includes("weg@example.de")]
 ];
 

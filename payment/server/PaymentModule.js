@@ -70,8 +70,11 @@ export class PaymentModule {
      *   "withdrawal" (payment = zugehörige Zahlung oder null, details.withdrawal: Widerruf - Eingangsbestätigung schicken!).
      * @param {object} [options.invoice] Rechnungen: { invoiceDir, seller: () => ({ name, street, city, email, phone, taxId, vatId }), vatRate: () => Prozent, bank: () => ({ holder, iban }) }.
      * @param {{terms?: string, withdrawal?: string, withdraw?: string}} [options.links] Links für AGB, Widerrufsbelehrung, Widerrufsfunktion.
-     * @param {Function} [options.onCancel] async ({customerId, accessUntil, deleteData, withdrawal}) - Kündigung:
-     *   bezahlte Zeit auf accessUntil kürzen, ggf. Daten löschen.
+     * @param {Function} [options.onCancel] async ({customerId, accessUntil, deleteData, withdrawal, refunds, withdrawalRecord}) - Kündigung:
+     *   bezahlte Zeit auf accessUntil kürzen, ggf. Daten löschen. Mit onCancel gibt es beim Kündigen KEINE einzelnen
+     *   Ereignisse "refund"/"withdrawal": refunds ([{payment, refund, correction}]) und withdrawalRecord kommen hier
+     *   zusammen, damit das Programm dem Kunden eine einzige Mail schicken kann. Spätere Erstattungen (Admin
+     *   "Überwiesen"/"Erneut versuchen") melden sich weiter einzeln als "refund".
      * @param {Function} [options.clientIp] (req) => IP (Begrenzung der Widerrufe; Standard: Socket-Adresse).
      *   onPaid darf { periodStart, periodEnd } zurückgeben (Leistungszeitraum auf der Rechnung).
      * @param {Function} [options.baseUrl] (req) => Adresse der App (z.B. https://bewerbung.example.de).
@@ -677,9 +680,11 @@ export class PaymentModule {
             return result;
         });
 
+        // Mit onCancel bekommt der Kunde EINE Mail (Kündigung, Widerruf, alle Erstattungen, alle Rechnungskorrekturen)
+        const combined = typeof this.options.onCancel === "function";
         const results = [];
         for (const item of quote.items) {
-            if (item.amountCents > 0 && !(item.payment.provider === "bank" && !iban)) results.push(await this.processRefund(item.payment.id));
+            if (item.amountCents > 0 && !(item.payment.provider === "bank" && !iban)) results.push(await this.processRefund(item.payment.id, { quiet: combined }));
         }
 
         // Widerruf (14 Tage): wie über die Widerrufsfunktion festhalten und bestätigen
@@ -704,10 +709,21 @@ export class PaymentModule {
             for (const item of quote.items.filter(entry => entry.type === "withdrawal")) {
                 await this.patch(item.payment.id, { withdrawal: { id: withdrawal.id, at } });
             }
-            await this.event("withdrawal", first, { withdrawal });
+            if (!combined) await this.event("withdrawal", first, { withdrawal });
+            quote.withdrawalRecord = withdrawal;
         }
 
-        await this.options.onCancel?.({ customerId: customer.id, accessUntil: quote.accessUntil, deleteData, deleteNow, withdrawal: quote.withdrawal, refundCents: quote.totalCents, waivedCents: quote.waivedCents });
+        // Stand je Zahlung für die Sammelmail (inkl. Verzicht ohne Kontodaten und "keine Erstattung")
+        const refunds = [];
+        for (const item of quote.items) {
+            const payment = structuredClone(await this.store.get(item.payment.id));   // Stand jetzt (Speicher ändert sich später)
+            const result = results.find(entry => entry.reference === payment.reference);
+            refunds.push({ payment, refund: payment.refund, correction: result?.correction ?? null });
+        }
+        await this.options.onCancel?.({
+            customerId: customer.id, accessUntil: quote.accessUntil, deleteData, deleteNow, withdrawal: quote.withdrawal,
+            refundCents: quote.totalCents, waivedCents: quote.waivedCents, refunds, withdrawalRecord: quote.withdrawalRecord ?? null
+        });
 
         return {
             ok: true,
@@ -715,7 +731,7 @@ export class PaymentModule {
             withdrawal: quote.withdrawal,
             totalCents: quote.totalCents,
             waivedCents: quote.waivedCents,
-            refunds: results
+            refunds: results.map(({ correction, ...rest }) => ({ ...rest, correctionNumber: correction?.number ?? null }))
         };
     }
 
@@ -723,7 +739,7 @@ export class PaymentModule {
      * Erstattung einer Zahlung auslösen (PayPal/Stripe) bzw. für den Admin vormerken (Überweisung).
      * Bei Erfolg: Rechnungskorrektur und Ereignis "refund".
      */
-    async processRefund(id) {
+    async processRefund(id, { quiet = false } = {}) {
         const payment = await this.store.get(id);
         const refund = payment?.refund;
         if (!refund || refund.status !== "processing") return { reference: payment?.reference, status: refund?.status ?? null };
@@ -746,13 +762,14 @@ export class PaymentModule {
             console.error("[Zahlung] Erstattung:", error.message);
         }
         await this.store.update(data => { Object.assign(data[id].refund, update); });
-        if (update.status === "done") await this.finishRefund(id);
-        else await this.event("refund", { ...payment, refund: { ...refund, ...update } }, { refund: { ...refund, ...update } });
-        return { reference: payment.reference, status: update.status, amountCents: refund.amountCents, target: PaymentModule.refundTarget(payment) };
+        let correction = null;
+        if (update.status === "done") correction = await this.finishRefund(id, { quiet });
+        else if (!quiet) await this.event("refund", { ...payment, refund: { ...refund, ...update } }, { refund: { ...refund, ...update } });
+        return { reference: payment.reference, status: update.status, amountCents: refund.amountCents, target: PaymentModule.refundTarget(payment), correction };
     }
 
     /** Erstattung ist erledigt: Rechnungskorrektur (einmal) und Ereignis "refund". */
-    async finishRefund(id) {
+    async finishRefund(id, { quiet = false } = {}) {
         let payment = await this.store.get(id);
         let correction = null;
         if (this.invoices && payment.invoice && !payment.refund.correction) {
@@ -766,7 +783,8 @@ export class PaymentModule {
             }
         }
         payment = await this.store.get(id);
-        await this.event("refund", payment, { refund: payment.refund, correction });
+        if (!quiet) await this.event("refund", payment, { refund: payment.refund, correction });
+        return correction;
     }
 
     async adminRefundDone(req, body) {

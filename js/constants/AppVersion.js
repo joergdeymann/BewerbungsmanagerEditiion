@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0042";
+    static VERSION = "1.00.0043";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,12 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0043", date: "2026-12-14", changes: [
+                "Kündigen/Widerruf: eine einzige Mail an den Kunden (Bestätigung, Eingang des Widerrufs, Erstattung je Zahlung mit Summe, alle Rechnungskorrekturen im Anhang) statt einer Mail je Vorgang",
+                "Betreiber bekommt ebenfalls eine Sammelmail mit dem, was noch zu tun ist"
+            ]
+        },
         {
             version: "1.00.0042", date: "2026-12-14", changes: [
                 "Admin \"Widerrufe\": alle betroffenen Zahlungen mit Stand der Erstattung (nicht nur die erste)",
