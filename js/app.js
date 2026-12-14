@@ -110,6 +110,28 @@ new LegalController().footerLine().then(line => {
     }
 });
 
+/**
+ * Hauptnavigation: den Knopf des aktuellen Bereichs hervorheben (aria-current). Unterseiten zählen zum Bereich:
+ * Detail/Bearbeiten -> Übersicht, Konto-Links -> Konto. Rechtliche Seiten haben keinen Knopf.
+ */
+function updateActiveNav() {
+    const hash = location.hash || "#/";
+    const area = hash === "#/" || hash.startsWith("#/detail") || hash.startsWith("#/edit") ? "#/"
+        : hash.startsWith("#/skills") ? "#/skills"
+        : hash.startsWith("#/data") ? "#/data"
+        : hash.startsWith("#/konto") ? "#/konto"
+        : hash.startsWith("#/new") ? "#/new"
+        : null;
+    document.querySelectorAll(".app-header > nav > button[data-route]").forEach(button => {
+        const route = button.id === "skillsNavButton" ? "#/skills" : button.dataset.route;
+        const current = route === area;
+        button.classList.toggle("nav-current", current);
+        if (current) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+    });
+}
+
 router.start();
-window.addEventListener("hashchange", updateSkillsNavButton);
+window.addEventListener("hashchange", () => { updateSkillsNavButton(); updateActiveNav(); });
 updateSkillsNavButton();
+updateActiveNav();

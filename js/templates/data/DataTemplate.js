@@ -60,6 +60,14 @@ export class DataTemplate {
                             <summary>Was ist neu?</summary>
                             <ul>${(AppVersion.HISTORY[0]?.changes ?? []).map(change => `<li>${HtmlUtils.escape(change)}</li>`).join("")}</ul>
                         </details>
+                        <details class="data-history">
+                            <summary>Verlauf: alle Versionen (${AppVersion.HISTORY.length})</summary>
+                            <ol class="data-history-list">${AppVersion.HISTORY.map(entry => `
+                                <li>
+                                    <strong>${HtmlUtils.escape(entry.version)}</strong>${AppVersion.formatDate(entry.date) ? ` <span>vom ${HtmlUtils.escape(AppVersion.formatDate(entry.date))}</span>` : ""}
+                                    <ul>${entry.changes.map(change => `<li>${HtmlUtils.escape(change)}</li>`).join("")}</ul>
+                                </li>`).join("")}</ol>
+                        </details>
                     </div>
                 </section>
             </section>

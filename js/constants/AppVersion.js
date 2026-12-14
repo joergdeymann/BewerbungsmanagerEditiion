@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0050";
+    static VERSION = "1.00.0051";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,12 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0051", date: "2026-12-14", changes: [
+                "Hauptnavigation zeigt den aktuellen Bereich (heller Knopf mit farbiger Unterkante; Detail- und Bearbeiten-Seiten gehören zu Suche & Übersicht)",
+                "Daten → Version: unter \"Was ist neu?\" der Verlauf aller Versionen mit Datum und Änderungen"
+            ]
+        },
         {
             version: "1.00.0050", date: "2026-12-14", changes: [
                 "Admin → Konten: \"Löschung am\" folgt immer \"Bezahlt bis\" (+60 Tage, auch bei laufender Laufzeit; leer, wenn Bezahlt bis leer ist); fett, wenn die Laufzeit schon abgelaufen ist"
