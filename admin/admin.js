@@ -85,7 +85,7 @@ export async function listAccounts() {
             <td>${account.finished ? "ja" : "nein (wird nach 30 Tagen ohne Nutzung gelöscht)"}</td>
             <td>${day(account.lastSeenAt)}</td>
             <td>${day(account.paidUntil)}</td>
-            <td>${account.deleteAt ? `<strong>${day(account.deleteAt)}</strong>` : "-"}</td>
+            <td>${account.deleteAt ? (account.deleteRunning ? `<strong>${day(account.deleteAt)}</strong>` : day(account.deleteAt)) : "-"}</td>
             <td>${account.adminAccess ? `<span class="admin-badge admin-badge--ok">bis ${day(account.adminAccess.until)}</span>` : `<span class="admin-badge">keine</span>`}</td>
         </tr>`).join("");
     return `<table class="admin-table"><thead><tr><th>E-Mail</th><th>Eingerichtet</th><th>Zuletzt genutzt</th><th>Bezahlt bis</th><th>Löschung am</th><th>Freigabe</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -111,7 +111,7 @@ export function accountDialogHtml(account) {
             ${row("Anmeldung", `${account.passkeys} Passkey${account.passkeys === 1 ? "" : "s"}${account.totp ? ", Code-App" : ""}, ${account.recoveryCodesLeft} Codes`)}
             ${row("Bezahlt bis", day(account.paidUntil))}
             ${row("Gekündigt", account.cancelled ? `am ${day(account.cancelled.at)}${account.cancelled.deleteData ? " (Daten löschen)" : ""}` : "nein")}
-            ${row("Löschung am", account.deleteAt ? day(account.deleteAt) : "-")}
+            ${row("Löschung am", account.deleteAt ? `${day(account.deleteAt)}${account.deleteRunning ? " (Laufzeit abgelaufen)" : " (falls nicht verlängert)"}` : "-")}
         </div>
         <div class="admin-access ${access ? "admin-access--ok" : "admin-access--none"}">
             ${access
