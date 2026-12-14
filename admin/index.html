@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="/payment/client/payment.css">
     <link rel="stylesheet" href="/admin/admin.css">
 </head>
-<body>
+<body class="admin-page">
     <header class="admin-header">
         <div>
             <h1>Admin</h1>
@@ -42,6 +42,7 @@
             <p class="muted">Bezahlt bis: wird bei Zahlungen automatisch verlängert; hier von Hand setzen (z.B. Gutschrift).
                Ist das Datum vorbei, bekommt das Konto Erinnerungen (Tag 20, 40, 58) und wird an Tag 60 gelöscht.
                Leer = keine Zahlungspflicht.</p>
+            <div class="admin-card">
             <form id="paidForm" class="admin-row">
                 <input id="paidEmail" type="email" placeholder="E-Mail des Kontos" required>
                 <input id="paidUntil" type="date">
@@ -49,6 +50,7 @@
                 <button type="button" class="secondary" id="accountsButton">Aktualisieren</button>
             </form>
             <div id="accountsTable"></div>
+            </div>
         </section>
 
         <section class="admin-panel" data-panel="zahlungen" role="tabpanel">
@@ -56,11 +58,13 @@
             <p class="muted">Überweisungen: Eingang auf dem Konto prüfen (Verwendungszweck enthält die Kennung BM-...), dann
                "Eingang bestätigen" - die Laufzeit wird freigeschaltet, die Rechnung erstellt und dem Kunden geschickt.
                Alle Rechnungen liegen zusätzlich im Ordner <code>invoices/</code> auf dem Server.</p>
-            <div id="paymentAdmin"></div>
+            <div id="paymentAdmin" class="admin-card"></div>
         </section>
 
         <section class="admin-panel" data-panel="werkzeuge" role="tabpanel">
             <h2>Werkzeuge</h2>
+            <div class="admin-card">
+            <h3>Testdaten im Browser</h3>
             <p class="muted">Seed und Clear betreffen nur die Testdaten im Browser, mit dem diese Seite geöffnet ist.</p>
             <div class="admin-row">
                 <button type="button" class="primary" id="seedButton">Seed (Testdaten laden)</button>
@@ -68,24 +72,29 @@
                 <button type="button" class="secondary" id="backupButton">Backup herunterladen</button>
             </div>
             <div id="adminStatus">Bereit.</div>
+            </div>
 
-            <h2>Server und regelmäßige Aufgaben</h2>
+            <div class="admin-card">
+            <h3>Server und regelmäßige Aufgaben</h3>
             <div id="systemInfo"><p>Wird geladen ...</p></div>
             <div class="admin-row">
                 <button type="button" class="secondary" id="cronButton">Aufräumen jetzt ausführen</button>
                 <button type="button" class="danger" id="newKeyButton" hidden>Admin-Schlüssel erneuern</button>
             </div>
             <div id="toolMessage"></div>
+            </div>
 
-            <h2>Mail-Protokoll</h2>
+            <div class="admin-card">
+            <h3>Mail-Protokoll</h3>
             <p class="admin-hint">Die letzten verschickten Mails: wann, an wen, Betreff, Anhänge und was der Mailserver geantwortet hat. "Angenommen" heißt: dein Mailserver hat die Mail übernommen. Kommt sie trotzdem nicht an, hat der Empfänger (z.B. web.de) sie aussortiert oder abgelehnt - eine Ablehnung landet als Rückmeldung im Absender-Postfach.</p>
             <div class="admin-row">
                 <button type="button" class="secondary" id="mailLogButton">Mail-Protokoll anzeigen</button>
             </div>
             <div id="mailLog"></div>
+            </div>
 
-            <div id="adminPasskeys" class="admin-passkeys" hidden>
-                <h2>Anmeldung mit Passkey</h2>
+            <div id="adminPasskeys" class="admin-passkeys admin-card" hidden>
+                <h3>Anmeldung mit Passkey</h3>
                 <p class="admin-hint">Statt den Admin-Schlüssel einzutippen: mit Fingerabdruck, Gesicht oder Geräte-PIN anmelden. Der Passkey wird auf dem Gerät bzw. im Google-Passwortmanager gespeichert und funktioniert nur auf dieser Adresse. Der Admin-Schlüssel bleibt als Notzugang. "Admin-Schlüssel erneuern" löscht auch alle Passkeys.</p>
                 <div id="adminPasskeyList"></div>
                 <div class="admin-passkeys-add">

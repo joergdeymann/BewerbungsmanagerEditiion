@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0046";
+    static VERSION = "1.00.0047";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,13 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0047", date: "2026-12-14", changes: [
+                "Adminbereich moderner und leserlicher: Karten auf hellgrauem Grund, Reiterleiste bleibt oben, flache einheitliche Knöpfe, kompakte Tabellen mit kleinem Spaltenkopf",
+                "Einrichtung: Schrittliste und Inhalt als Karten; Werkzeuge in Abschnitte gegliedert",
+                "Erstattungsstand in der Zahlungsliste auf Deutsch (z.B. \"wird wiederholt\")"
+            ]
+        },
         {
             version: "1.00.0046", date: "2026-12-14", changes: [
                 "Erstattung bei Störung von PayPal/Stripe (z.B. 503): bis zu 5 Versuche im Abstand von 30 Sekunden, danach stündlich",

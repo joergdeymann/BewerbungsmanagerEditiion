@@ -441,3 +441,433 @@ a.button {
 .admin-mail-log small { color: #64748b; word-break: break-word; }
 .admin-mail-log--sent strong { color: #15803d; }
 .admin-mail-log--error strong { color: #b91c1c; }
+
+/* ==========================================================================
+   Modernes, ruhiges Layout (nur Adminbereich, body.admin-page)
+   Karten auf hellgrauem Grund, klare Abstände, kompakte Tabellen, flache Knöpfe
+   ========================================================================== */
+body.admin-page {
+   --a-bg: #f1f5f9;
+   --a-card: #ffffff;
+   --a-border: #e2e8f0;
+   --a-text: #0f172a;
+   --a-muted: #64748b;
+   --a-soft: #f8fafc;
+   max-width: 1240px;
+   padding: 20px 24px 60px;
+   background: var(--a-bg);
+   color: var(--a-text);
+   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+   font-size: 14px;
+   line-height: 1.5;
+}
+
+/* Kopf: schlanker, Knöpfe als dezente Umriss-Knöpfe */
+.admin-page .admin-header {
+   padding: 14px 20px;
+   border-radius: 12px;
+   background: linear-gradient(135deg, #1e293b, #202b38);
+}
+
+.admin-page .admin-header h1 {
+   font-size: 20px;
+   letter-spacing: -0.01em;
+}
+
+.admin-page .admin-header p {
+   margin-top: 2px;
+   font-size: 13px;
+   opacity: 0.75;
+}
+
+.admin-page .admin-header .admin-header-actions > a,
+.admin-page .admin-header .admin-header-actions > button {
+   height: 34px;
+   padding: 0 14px;
+   border: 1px solid rgba(255, 255, 255, 0.25);
+   border-radius: 8px;
+   background: rgba(255, 255, 255, 0.08);
+   color: #f8fafc;
+   box-shadow: none;
+   font-size: 13px;
+   font-weight: 500;
+}
+
+.admin-page .admin-header .admin-header-actions > a:hover,
+.admin-page .admin-header .admin-header-actions > button:hover {
+   transform: none;
+   filter: none;
+   background: rgba(255, 255, 255, 0.18);
+   box-shadow: none;
+}
+
+/* Reiter: Leiste als Segment, bleibt beim Scrollen oben */
+.admin-page .admin-tabs {
+   position: sticky;
+   top: 0;
+   z-index: 5;
+   gap: 2px;
+   margin: 14px 0 0;
+   padding: 4px;
+   border: 1px solid var(--a-border);
+   border-radius: 10px;
+   background: var(--a-card);
+   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.admin-page .admin-tabs button {
+   height: 34px;
+   min-width: 0;
+   padding: 0 14px;
+   border: 0;
+   border-radius: 7px;
+   color: var(--a-muted);
+   font-size: 13.5px;
+   font-weight: 500;
+   box-shadow: none;
+}
+
+.admin-page .admin-tabs button:hover {
+   transform: none;
+   filter: none;
+   background: var(--a-soft);
+   color: var(--a-text);
+}
+
+.admin-page .admin-tabs button[aria-selected="true"] {
+   border: 0;
+   background: var(--primary-light, #e0e7ff);
+   color: #3730a3;
+   font-weight: 600;
+}
+
+/* Überschriften und Texte mit Abständen (die App setzt alle Ränder auf 0) */
+.admin-page .admin-panel {
+   padding-top: 18px;
+}
+
+.admin-page .admin-panel > h2 {
+   margin: 0 0 4px;
+   font-size: 18px;
+   font-weight: 650;
+   letter-spacing: -0.01em;
+}
+
+.admin-page .admin-panel > p.muted,
+.admin-page .admin-panel > .muted {
+   max-width: 900px;
+   margin: 0 0 14px;
+   color: var(--a-muted);
+}
+
+.admin-page h3 {
+   margin: 0 0 8px;
+   font-size: 15px;
+   font-weight: 650;
+}
+
+.admin-page p {
+   margin: 0 0 8px;
+}
+
+.admin-page .admin-hint {
+   margin: 4px 0 12px;
+   color: var(--a-muted);
+   font-size: 13px;
+}
+
+.admin-page code {
+   padding: 1px 5px;
+   border-radius: 4px;
+   background: #f1f5f9;
+   font-family: ui-monospace, Consolas, monospace;
+   font-size: 12.5px;
+}
+
+/* Karten */
+.admin-page .admin-card {
+   margin: 0 0 14px;
+   padding: 16px 18px;
+   border: 1px solid var(--a-border);
+   border-radius: 12px;
+   background: var(--a-card);
+   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* Bezahlbaustein im Admin: Abschnitte durch Linien getrennt */
+.admin-page .payment-admin h3 {
+   margin: 18px 0 6px;
+   padding-top: 14px;
+   border-top: 1px solid var(--a-border);
+}
+
+.admin-page .payment-admin h3:first-of-type {
+   margin-top: 0;
+   padding-top: 0;
+   border-top: 0;
+}
+
+.admin-page .payment-admin > p {
+   color: var(--a-muted);
+}
+
+/* Knöpfe: flach, einheitlich, kompakt */
+.admin-page main button,
+.admin-page .admin-login button {
+   height: 34px;
+   padding: 0 14px;
+   border-radius: 8px;
+   box-shadow: none;
+   font-size: 13px;
+   font-weight: 500;
+}
+
+.admin-page main button:hover {
+   transform: none;
+   filter: brightness(0.94);
+   box-shadow: none;
+}
+
+.admin-page main button.secondary {
+   border: 1px solid #cbd5e1;
+   background: #fff;
+   color: #334155;
+}
+
+.admin-page main button.secondary:hover {
+   background: var(--a-soft);
+   filter: none;
+}
+
+.admin-page main button.danger {
+   color: #fff;
+}
+
+.admin-page .admin-table button {
+   height: 30px;
+   padding: 0 10px;
+   font-size: 12.5px;
+}
+
+.admin-page .admin-table td button + button {
+   margin-left: 4px;
+}
+
+/* Eingabefelder */
+.admin-page main input:not([type="checkbox"]):not([type="radio"]),
+.admin-page main select,
+.admin-page main textarea {
+   box-sizing: border-box;
+   min-height: 34px;
+   padding: 6px 10px;
+   border: 1px solid #cbd5e1;
+   border-radius: 8px;
+   background: #fff;
+   color: var(--a-text);
+   font: inherit;
+}
+
+.admin-page main input:focus,
+.admin-page main select:focus,
+.admin-page main textarea:focus {
+   outline: none;
+   border-color: var(--primary, #4f46e5);
+   box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+}
+
+.admin-page #paidEmail {
+   width: 260px;
+}
+
+/* Tabellen: kompakt, Kopf klein und grau, Zeilen mit Hover */
+.admin-page .admin-table {
+   margin: 6px 0 4px;
+   border-collapse: separate;
+   border-spacing: 0;
+   font-size: 13px;
+}
+
+.admin-page .admin-table th {
+   padding: 8px 10px;
+   border-bottom: 1px solid var(--a-border);
+   background: var(--a-soft);
+   color: var(--a-muted);
+   font-size: 11.5px;
+   font-weight: 600;
+   letter-spacing: 0.03em;
+   text-transform: uppercase;
+   white-space: nowrap;
+}
+
+.admin-page .admin-table th:first-child { border-top-left-radius: 8px; }
+.admin-page .admin-table th:last-child { border-top-right-radius: 8px; }
+
+.admin-page .admin-table td {
+   padding: 8px 10px;
+   border-bottom: 1px solid #f1f5f9;
+   vertical-align: middle;
+}
+
+.admin-page .admin-table tbody tr:hover td {
+   background: #fafbff;
+}
+
+.admin-page .admin-table small {
+   color: var(--a-muted);
+}
+
+/* Links im Admin als Textlinks (die App zeigt Links sonst als Kästchen) */
+.admin-page main a {
+   display: inline;
+   padding: 0;
+   border: 0;
+   border-radius: 0;
+   background: none;
+   color: #4338ca;
+   text-decoration: none;
+}
+
+.admin-page main a:hover {
+   background: none;
+   color: #3730a3;
+   text-decoration: underline;
+}
+
+/* Statusmeldungen */
+.admin-page #adminStatus {
+   margin-top: 12px;
+   padding: 8px 12px;
+   border-radius: 8px;
+   background: var(--a-soft);
+   color: var(--a-muted);
+   font-size: 13px;
+}
+
+.admin-page .admin-message {
+   margin: 10px 0;
+   padding: 8px 12px;
+   border-radius: 8px;
+   font-size: 13px;
+}
+
+.admin-page .admin-help {
+   border-color: var(--a-border);
+   border-radius: 10px;
+   background: var(--a-soft);
+}
+
+/* Einrichtung: Schrittliste links als Karte, Inhalt rechts als Karte */
+.admin-page .setup {
+   gap: 18px;
+}
+
+.admin-page .setup-nav {
+   top: 64px;
+   padding: 12px;
+   border: 1px solid var(--a-border);
+   border-radius: 12px;
+   background: var(--a-card);
+}
+
+.admin-page .setup-tab {
+   height: auto;
+   min-height: 32px;
+   padding: 6px 10px;
+   border-radius: 7px;
+   border-left: 0;
+   color: #334155;
+   font-size: 13px;
+}
+
+.admin-page .setup-tab:hover {
+   transform: none;
+   filter: none;
+   background: var(--a-soft);
+}
+
+.admin-page .setup-tab--active {
+   background: var(--primary-light, #e0e7ff);
+   color: #3730a3;
+   font-weight: 600;
+}
+
+.admin-page .setup-progress {
+   margin: 0 0 6px;
+   color: var(--a-muted);
+   font-size: 12.5px;
+}
+
+.admin-page .setup-panel {
+   padding: 20px 24px;
+   border: 1px solid var(--a-border);
+   border-radius: 12px;
+   background: var(--a-card);
+}
+
+.admin-page .setup-panel h2 {
+   margin: 0 0 6px;
+   font-size: 18px;
+}
+
+.admin-page .setup-intro {
+   margin: 0 0 14px;
+   color: #334155;
+   font-size: 14px;
+}
+
+.admin-page .setup-steps {
+   margin: 0 0 14px;
+   padding-left: 1.3em;
+}
+
+.admin-page .setup-steps li {
+   margin-bottom: 8px;
+}
+
+.admin-page .setup-form,
+.admin-page .setup-actions {
+   margin: 16px 0;
+   padding: 14px 16px;
+   border-color: var(--a-border);
+   border-radius: 10px;
+   background: var(--a-soft);
+}
+
+.admin-page .setup-field label {
+   font-size: 13px;
+   font-weight: 600;
+}
+
+.admin-page .setup-done {
+   margin: 14px 0;
+}
+
+/* Reiter "Version" bleibt wie er ist */
+.admin-page .admin-version {
+   border-radius: 10px;
+}
+
+@media (max-width: 720px) {
+   body.admin-page { padding: 12px 12px 40px; }
+   .admin-page .admin-header { flex-wrap: wrap; }
+   .admin-page .admin-table { display: block; overflow-x: auto; }
+}
+
+/* Zeilenköpfe (z.B. Server-Infos): normale Schrift statt Spaltenkopf-Stil */
+.admin-page .admin-table tbody th {
+   width: 26%;
+   background: none;
+   color: var(--a-muted);
+   font-size: 13px;
+   font-weight: 500;
+   letter-spacing: 0;
+   text-transform: none;
+   white-space: normal;
+   border-bottom: 1px solid #f1f5f9;
+   border-radius: 0;
+}
+
+.admin-page #paidForm + #accountsTable .admin-table,
+.admin-page .admin-row + .admin-table {
+   margin-top: 12px;
+}
