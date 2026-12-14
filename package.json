@@ -26,6 +26,7 @@
     "test:hosting": "node testdata/run-hosting-test.mjs",
     "test:cancel": "node testdata/run-cancel-test.mjs",
     "test:accountui": "node testdata/run-accountui-test.mjs",
+    "test:calendar": "node testdata/run-calendar-test.mjs",
     "browser:check": "node server/BrowserCheck.js"
   },
   "devDependencies": {
