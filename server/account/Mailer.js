@@ -43,13 +43,28 @@ export class Mailer {
      */
     async send(mail) {
         const message = this.build(mail);
-        if (!this.isConfigured) return this.writeOutbox(mail, message);
-        try {
-            await this.deliver(Mailer.address(this.from), Mailer.address(mail.to), message);
-        } catch (error) {
-            throw Mailer.explain(error, this.host);
+        const entry = {
+            at: new Date().toISOString(),
+            to: String(mail.to ?? ""),
+            subject: String(mail.subject ?? "").slice(0, 200),
+            attachments: (mail.attachments ?? []).map(attachment => `${attachment.filename} (${Math.ceil(Buffer.byteLength(attachment.content ?? "") / 1024)} KB)`),
+            bytes: Buffer.byteLength(message)
+        };
+        if (!this.isConfigured) {
+            const result = await this.writeOutbox(mail, message);
+            await MailLog.add({ ...entry, result: "outbox", reply: "Kein Mailserver eingestellt - nur in data/mail/ gespeichert" });
+            return result;
         }
-        return { sent: true };
+        let reply = "";
+        try {
+            reply = await this.deliver(Mailer.address(this.from), Mailer.address(mail.to), message);
+        } catch (error) {
+            const explained = Mailer.explain(error, this.host);
+            await MailLog.add({ ...entry, result: "error", reply: explained.message });
+            throw explained;
+        }
+        await MailLog.add({ ...entry, result: "sent", reply });
+        return { sent: true, reply };
     }
 
     static CERT_ERRORS = ["SELF_SIGNED_CERT_IN_CHAIN", "DEPTH_ZERO_SELF_SIGNED_CERT", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
@@ -200,8 +215,10 @@ export class Mailer {
             await reader.command(`MAIL FROM:<${from}>`, 250);
             await reader.command(`RCPT TO:<${to}>`, [250, 251]);
             await reader.command("DATA", 354);
-            await reader.command(`${message.replace(/^\./gm, "..")}\r\n.`, 250);
+            // Antwort des Mailservers (z.B. "250 2.0.0 Ok: queued as 4ABC...") - steht im Mail-Protokoll
+            const accepted = await reader.command(`${message.replace(/^\./gm, "..")}\r\n.`, 250);
             await reader.command("QUIT", 221).catch(() => {});
+            return String(accepted ?? "").trim().split("\n").pop().slice(0, 300);
         } finally {
             socket.destroy();
         }
@@ -284,5 +301,42 @@ class SmtpReader {
     command(line, codes) {
         this.socket.write(`${line}\r\n`);
         return this.expect(codes);
+    }
+}
+
+
+/**
+ * Mail-Protokoll für den Adminbereich: die letzten 300 Versuche (Zeit, Empfänger, Betreff, Anhänge, Größe,
+ * Ergebnis und Antwort des Mailservers). Kein Inhalt der Mails. Datei data/mail-log.json (nur für den Admin).
+ */
+export class MailLog {
+    static MAX = 300;
+    static file = path.resolve("data", "mail-log.json");
+    static #queue = Promise.resolve();
+
+    static async read() {
+        try {
+            const list = JSON.parse(await fs.readFile(MailLog.file, "utf-8"));
+            return Array.isArray(list) ? list : [];
+        } catch {
+            return [];
+        }
+    }
+
+    /** Eintrag vorn anfügen (nacheinander, damit sich gleichzeitige Mails nicht überschreiben). */
+    static add(entry) {
+        MailLog.#queue = MailLog.#queue.then(async () => {
+            try {
+                const list = await MailLog.read();
+                list.unshift(entry);
+                await fs.mkdir(path.dirname(MailLog.file), { recursive: true });
+                const temp = `${MailLog.file}.${process.pid}.tmp`;
+                await fs.writeFile(temp, JSON.stringify(list.slice(0, MailLog.MAX), null, 1), "utf-8");
+                await fs.rename(temp, MailLog.file);
+            } catch (error) {
+                console.error("[Mail] Protokoll:", error.message);
+            }
+        });
+        return MailLog.#queue;
     }
 }
