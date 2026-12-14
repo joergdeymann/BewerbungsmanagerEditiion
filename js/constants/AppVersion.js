@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0040";
+    static VERSION = "1.00.0042";
     static DATE = "2026-12-14";
 
     /**
@@ -16,6 +16,19 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0042", date: "2026-12-14", changes: [
+                "Admin \"Widerrufe\": alle betroffenen Zahlungen mit Stand der Erstattung (nicht nur die erste)",
+                "Fehlgeschlagene Erstattung bei PayPal/Stripe: Knopf \"Erneut versuchen\" im Adminbereich",
+                "Kunde bekommt auch bei fehlgeschlagener Erstattung eine Mail (wird von Hand erledigt)"
+            ]
+        },
+        {
+            version: "1.00.0041", date: "2026-12-14", changes: [
+                "Kündigen: Bestätigung zeigt die Erstattung je Zahlung (Kennung, Betrag, Stand)",
+                "Test: zwei Käufe (3 + 9 Monate) am selben Tag gekündigt werden beide voll erstattet"
+            ]
+        },
         {
             version: "1.00.0040", date: "2026-12-14", changes: [
                 "Karten auf der Kontoseite stärker durchscheinend (Weiß mit 50 % Deckkraft)",

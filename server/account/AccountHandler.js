@@ -426,6 +426,12 @@ export class AccountHandler {
             }
             return;
         }
+        if (refund.status === "failed") {
+            await this.mailTo(payment.customerEmail, null, `Ihre Erstattung über ${amount} - Bewerbungsmanager`, [
+                `Ihre Erstattung über ${amount} zu ${payment.reference} konnte nicht automatisch ausgeführt werden. Wir erledigen sie für Sie und erstatten den Betrag zurück auf ${target}.`,
+                "Sobald die Erstattung erfolgt ist, erhalten Sie eine Bestätigung mit der Rechnungskorrektur."
+            ]);
+        }
         if (refund.status === "open") {
             await this.mailTo(payment.customerEmail, null, `Ihre Erstattung über ${amount} - Bewerbungsmanager`, [
                 `wir überweisen Ihnen ${amount} zu ${payment.reference} auf ${target}.`,
@@ -439,7 +445,7 @@ export class AccountHandler {
                     ? (refund.iban
                         ? `Bitte ${amount} an ${refund.holder} überweisen, IBAN ${refund.iban}, Verwendungszweck "Erstattung ${payment.reference}". Im Adminbereich gibt es dafür einen GiroCode zum Scannen mit der Banking-App.`
                         : `Bitte ${amount} auf das Konto zurücküberweisen, von dem die Zahlung ${payment.reference} kam (siehe Kontoauszug), Verwendungszweck "Erstattung ${payment.reference}".`)
-                    : `Die automatische Erstattung über ${payment.provider} ist fehlgeschlagen (${refund.error}). Bitte im Konto des Anbieters von Hand erstatten.`,
+                    : `Die automatische Erstattung über ${payment.provider} ist fehlgeschlagen (${refund.error}). Im Adminbereich "Erneut versuchen" oder im Konto des Anbieters von Hand erstatten.`,
                 "Danach im Adminbereich unter \"Zahlungen & Rechnungen\" auf \"Überwiesen\" bzw. \"Erstattet\" klicken (erstellt die Rechnungskorrektur)."
             ], [], "owner");
         }

@@ -52,7 +52,7 @@ export class PaymentAdmin {
 
     refundTodo(payment, money) {
         const esc = PaymentAdmin.escape;
-        if (payment.refund.status === "failed") return `Automatisch fehlgeschlagen: ${esc(payment.refundAdmin?.error ?? "")}<br>Im Konto bei ${esc(payment.provider)} von Hand erstatten.`;
+        if (payment.refund.status === "failed") return `Automatisch fehlgeschlagen: ${esc(payment.refundAdmin?.error ?? "")}<br>Erneut versuchen oder im Konto bei ${esc(payment.provider)} von Hand erstatten.`;
         if (!payment.refundAdmin?.iban) return `Zurück auf das Absenderkonto der Überweisung ${esc(payment.reference)} (Kontoauszug)<br>Zweck: Erstattung ${esc(payment.reference)}`;
         const copy = (label, value, shown = value) => `
             <div class="refund-copy"><span>${label}</span><strong>${esc(shown)}</strong>
@@ -125,7 +125,7 @@ export class PaymentAdmin {
                             <td>${payment.test ? '<strong title="Testzahlung (Sandbox/Stripe-Test) - kein echtes Geld">TEST</strong> ' : ""}${esc(payment.reference)}</td>
                             <td><strong>${refundMoney(payment)}</strong><br><small>${payment.refund.type === "withdrawal" ? "Widerruf (voll)" : `${payment.refund.months} Restmonat(e) × ½`}</small></td>
                             <td>${this.refundTodo(payment, refundMoney(payment))}</td>
-                            <td>${payment.refund.status === "processing" ? "läuft ..." : `<button type="button" class="primary" data-refund-done="${esc(payment.id)}">${payment.refundAdmin?.iban ? "Überwiesen" : "Erstattet"}</button>`}</td>
+                            <td>${payment.refund.status === "processing" ? "läuft ..." : `${payment.refund.status === "failed" && payment.provider !== "bank" ? `<button type="button" class="primary" data-refund-retry="${esc(payment.id)}">Erneut versuchen</button> ` : ""}<button type="button" class="${payment.refund.status === "failed" ? "secondary" : "primary"}" data-refund-done="${esc(payment.id)}">${payment.refundAdmin?.iban ? "Überwiesen" : payment.refund.status === "failed" ? "Von Hand erstattet" : "Erstattet"}</button>`}</td>
                         </tr>`).join("")}
                 </tbody></table>
                 <p class="admin-hint">Je Erstattung: GiroCode scannen (oder Daten kopieren), in der Banking-App mit pushTAN freigeben, dann "Überwiesen" - das erstellt die Rechnungskorrektur und schickt sie dem Kunden und dir.</p>` : "<p>Keine offenen Erstattungen.</p>"}
@@ -136,7 +136,7 @@ export class PaymentAdmin {
                             <td>${new Date(item.createdAt).toLocaleString("de-DE")}</td>
                             <td>${esc(item.name)}<br><small>${esc(item.email)}</small></td>
                             <td>${esc(item.contract)}</td>
-                            <td>${item.payment ? `${esc(item.payment.reference)}, ${money(item.payment)}, ${esc(item.payment.method)}, ${esc(item.payment.status)}${item.emailMatches ? "" : "<br><small>E-Mail weicht ab - prüfen</small>"}` : "nicht zugeordnet"}</td>
+                            <td>${(item.payments?.length ? item.payments : item.payment ? [item.payment] : []).map(payment => `${esc(payment.reference)}, ${money(payment)}, ${esc(payment.method)}, ${esc(payment.status)}${payment.refund ? `, Erstattung ${esc(payment.refund.status)}` : ""}`).join("<br>") || "nicht zugeordnet"}${item.payment && !item.emailMatches ? "<br><small>E-Mail weicht ab - prüfen</small>" : ""}</td>
                             <td>${item.inTime === null ? "-" : item.inTime ? "innerhalb 14 Tage" : "<strong>nach 14 Tagen</strong>"}</td>
                             <td>${item.done ? `erledigt ${item.doneAt ? new Date(item.doneAt).toLocaleDateString("de-DE") : ""}` : `<button type="button" class="primary" data-withdrawal-done="${esc(item.id)}">Erstattet / erledigt</button>`}</td>
                         </tr>`).join("")}
@@ -186,6 +186,9 @@ export class PaymentAdmin {
         });
         this.container.querySelectorAll("[data-refund-done]").forEach(button => {
             button.onclick = () => this.action("/admin/refund-done", button.dataset.refundDone, "Erstattung erledigt - Rechnungskorrektur verschickt.");
+        });
+        this.container.querySelectorAll("[data-refund-retry]").forEach(button => {
+            button.onclick = () => this.action("/admin/refund-retry", button.dataset.refundRetry, "Erstattung erneut ausgelöst - Ergebnis siehe Liste.");
         });
         this.container.querySelectorAll("[data-withdrawal-done]").forEach(button => {
             button.onclick = () => this.action("/admin/withdrawal-done", button.dataset.withdrawalDone, "Widerruf als erledigt markiert.");
