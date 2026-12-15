@@ -49,7 +49,7 @@ export const SETTINGS = [
     { key: "STRIPE_LIVE_SECRET_KEY", group: "stripe", label: "Live: Geheimer Schlüssel", type: "secret", help: "sk_live_..." },
     { key: "STRIPE_LIVE_WEBHOOK_SECRET", group: "stripe", label: "Live: Webhook-Signatur", type: "secret", help: "whsec_... (vom Live-Webhook)" },
 
-    { key: "AI_API_KEY", group: "ai", label: "Mistral: API-Schlüssel", type: "secret", help: "console.mistral.ai -> API Keys. Leer = nur kostenloser Weg über einen KI-Chat und eigene Schlüssel der Benutzer." },
+    { key: "AI_API_KEY", group: "ai", label: "Mistral: API-Schlüssel", type: "secret", help: "Mistral: Admin → API → API-Schlüssel → Neuer Schlüssel. Leer = nur kostenloser Weg über einen KI-Chat und eigene Schlüssel der Benutzer." },
     { key: "AI_MODEL", group: "ai", label: "Modell", type: "text", placeholder: "mistral-small-latest", help: "Leer = mistral-small-latest (günstig, gutes Deutsch). Besser, aber teurer: mistral-medium-latest." },
     { key: "AI_PRICE_CENTS", group: "ai", label: "Preis je Anschreiben (Cent, brutto)", type: "number", placeholder: "5", help: "Wird vom KI-Guthaben des Kunden abgebucht (Aufladen mit 5, 10 oder 20 €). Mistral kostet je Anschreiben grob 0,1 bis 0,3 Cent, dazu kommen Umsatzsteuer und die Gebühren beim Aufladen - der Rechner darunter zeigt, was bleibt." },
 

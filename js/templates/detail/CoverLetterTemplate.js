@@ -199,7 +199,9 @@ export class CoverLetterTemplate {
     }
 
     createStep(state) {
-        const mode = state.profile.aiMode;
+        // KI des Bewerbungsmanagers nur anbieten, wenn sie eingerichtet ist
+        const serviceAvailable = Boolean(state.aiStatus?.serviceAvailable);
+        const mode = state.profile.aiMode === "service" && !serviceAvailable ? "chat" : state.profile.aiMode;
         const option = (value, title, text) => `
             <label class="cover-letter__mode ${mode === value ? "cover-letter__mode--active" : ""}">
                 <input type="radio" name="coverLetterMode" value="${value}" ${mode === value ? "checked" : ""}>
@@ -211,8 +213,8 @@ export class CoverLetterTemplate {
                 <legend class="cover-letter__label">Wie soll die KI angesprochen werden?</legend>
                 ${option("chat", "Kostenlos über einen KI-Chat", "Auftrag kopieren, in ChatGPT, Claude, Gemini o.ä. einfügen, Antwort zurückkopieren. Kein Schlüssel nötig.")}
                 ${option("openrouter", "OpenRouter (kostenlos)", "Eigener kostenloser Schlüssel ohne Kreditkarte, bis 50 Anschreiben am Tag. Die App fragt direkt.")}
-                ${option("own", "Mistral (eigener Schlüssel)", "Eigener Schlüssel bei Mistral (EU), kostenloser Tarif möglich.")}
-                ${option("service", "KI des Bewerbungsmanagers", this.serviceText(state.aiStatus))}
+                ${option("own", "Mistral (eigener Schlüssel)", "Eigener Schlüssel bei Mistral (EU), meist mit wenigen Euro Guthaben bei Mistral.")}
+                ${serviceAvailable ? option("service", "KI des Bewerbungsmanagers", this.serviceText(state.aiStatus)) : ""}
             </fieldset>
 
             <label class="cover-letter__field cover-letter__field--wide">
@@ -318,14 +320,15 @@ export class CoverLetterTemplate {
         return `
             ${this.keyField("Dein Mistral-API-Schlüssel", state.ownKeys.own)}
             <details class="cover-letter__help">
-                <summary>Anleitung: kostenlosen Schlüssel bei Mistral holen (ca. 5 Minuten)</summary>
+                <summary>Anleitung: Schlüssel bei Mistral holen (ca. 5 Minuten)</summary>
                 <ol>
                     <li><a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer">console.mistral.ai</a> öffnen und ein Konto anlegen (E-Mail, ggf. Handynummer zur Bestätigung).</li>
-                    <li>Wenn nach dem Tarif gefragt wird: <strong>Experiment</strong> (kostenlos) wählen und die Bedingungen bestätigen. Eine Kreditkarte ist dafür nicht nötig.</li>
-                    <li>Links auf <strong>API Keys</strong> &rarr; <strong>Create new key</strong>, einen Namen vergeben (z.B. Bewerbungsmanager), Schlüssel kopieren - er wird nur einmal angezeigt.</li>
-                    <li>Hier oben einfügen und <strong>Speichern</strong>.</li>
+                    <li>Im Bereich Admin links <strong>API &rarr; API-Schlüssel</strong> &rarr; <strong>Neuer Schlüssel</strong>, einen Namen vergeben (z.B. Bewerbungsmanager), Schlüssel kopieren - er wird nur einmal angezeigt.</li>
+                    <li>Hier oben einfügen und <strong>Speichern</strong>, dann einmal \"Anschreiben erstellen\" ausprobieren.</li>
+                    <li>Meldet die App, dass bei Mistral Guthaben fehlt: Bei Mistral im Bereich <strong>Admin</strong> unter <strong>Abrechnung &rarr; Abrechnung</strong> Credits kaufen (wenige Euro reichen für sehr viele Anschreiben) und unter <strong>Abrechnung &rarr; Abonnement</strong> <strong>API Pay-as-you-go</strong> aktivieren.</li>
                 </ol>
-                <p><strong>Wichtig zum Datenschutz:</strong> Im kostenlosen Tarif darf Mistral deine Anfragen (also auch Auszüge aus deinem Lebenslauf) zum Training nutzen. Im Bereich Admin &rarr; Privacy lässt sich das bei Mistral abschalten. Mit dem bezahlten Tarif (Scale) kostet ein Anschreiben grob 0,1 Cent.</p>
+                <p>Mistral hat seine Tarife geändert: Ob Anfragen im kostenlosen \"Free mode\" gehen, hängt vom Konto ab. Ganz ohne Kosten geht es sicher über <strong>OpenRouter</strong> oder einen <strong>KI-Chat</strong>.</p>
+                <p><strong>Wichtig zum Datenschutz:</strong> Mistral darf Anfragen je nach Tarif zum Training nutzen (also auch Auszüge aus deinem Lebenslauf). Abschalten: Admin &rarr; API &rarr; Datenschutz.</p>
             </details>
             ${this.generateButton(state, !!state.ownKeys.own)}`;
     }

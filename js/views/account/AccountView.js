@@ -126,6 +126,24 @@ export class AccountView {
         this.mountPayment();
     }
 
+    /** Reiter "KI-Guthaben" nur zeigen, wenn die KI eingerichtet ist (Stand einmal je Seite vom Server). */
+    applyCreditVisibility() {
+        if (this.aiStatus === undefined) {
+            this.aiStatus = null;
+            AiApi.status().then(status => {
+                this.aiStatus = status;
+                if (status?.serviceAvailable && this.root && location.hash.startsWith("#/konto")) this.draw();
+                else this.applyCreditVisibility();
+            }).catch(() => { this.aiStatus = { serviceAvailable: false }; this.applyCreditVisibility(); });
+        }
+        const available = Boolean(this.aiStatus?.serviceAvailable);
+        this.root?.querySelectorAll('[data-account-tab="guthaben"], [data-account-area="guthaben"]').forEach(element => {
+            if (!available) element.hidden = true;
+            else if (element.matches("[data-account-tab]")) element.hidden = false;
+        });
+        if (!available && this.aiStatus && this.area === "guthaben") this.showArea("zahlung");
+    }
+
     /** Stand und letzte Buchungen des KI-Guthabens anzeigen. */
     async loadCredit() {
         const target = () => this.root?.querySelector("#creditInfo");
@@ -209,8 +227,10 @@ export class AccountView {
         this.showExtendButton(this.paymentWidget.view);
         this.showLastPayment();
 
-        // KI-Guthaben: Stand und Verlauf, Aufladen über den Bezahlbaustein (product "credit")
-        const creditElement = this.root.querySelector("#creditBlock");
+        // KI-Guthaben: Stand und Verlauf, Aufladen über den Bezahlbaustein (product "credit") - nur, wenn die KI
+        // des Bewerbungsmanagers eingerichtet ist; sonst Reiter und Bereich ausblenden
+        this.applyCreditVisibility();
+        const creditElement = this.aiStatus?.serviceAvailable ? this.root.querySelector("#creditBlock") : null;
         if (creditElement) {
             this.creditWidget ??= new PaymentWidget(creditElement, {
                 product: "credit",

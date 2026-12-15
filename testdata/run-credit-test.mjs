@@ -48,6 +48,7 @@ const module = new PaymentModule({
     returnPath: "/#/konto",
     creditPackages: [500, 1000, 2000],
     creditLabel: "KI-Guthaben für Anschreiben",
+    creditUnit: { cents: 1, label: "Anschreiben" },
     paypal: { clientId: "id", secret: "secret", mode: "live", baseUrl: "https://paypal.test" },
     bank: { holder: "Jörg Muster", iban: "DE89 3704 0044 0532 0130 00" },
     getCustomer: async req => req.headers["x-test-customer"] ? { id: account.id, name: account.email, email: account.email } : null,
@@ -80,7 +81,12 @@ const call = async (route, { body, admin = false, customer = true, query = "" } 
 };
 
 const config = await call("GET /config");
-check("Config: Pakete 5/10/20 € und Bezeichnung", JSON.stringify(config.body.credit) === JSON.stringify({ packages: [500, 1000, 2000], label: "KI-Guthaben für Anschreiben" }));
+check("Config: Pakete 5/10/20 €, Bezeichnung, Preis je Anschreiben", JSON.stringify(config.body.credit) === JSON.stringify({ packages: [500, 1000, 2000], label: "KI-Guthaben für Anschreiben", unit: { cents: 1, label: "Anschreiben" } }));
+const offModule = new PaymentModule({ dataDir: tempDir, productName: "Bewerbungsmanager", creditPackages: [], bank: { holder: "A", iban: "DE89 3704 0044 0532 0130 00" }, getCustomer: async () => ({ id: account.id, email: account.email }), isAdmin: () => false, baseUrl: () => "https://app.test", onPaid: async () => null });
+check("KI nicht eingerichtet: kein Guthaben in der Config", offModule.config().credit === null);
+let offError = null;
+try { await offModule.start({ headers: {} }, { product: "credit", amountCents: 500, method: "bank", acceptTerms: true, earlyStart: true }); } catch (error) { offError = error.message; }
+check("KI nicht eingerichtet: Aufladen abgelehnt", offError === "Aufladen ist derzeit nicht möglich.");
 
 const wrong = await call("POST /start", { body: { product: "credit", amountCents: 700, method: "bank" } });
 check("Nur angebotene Beträge", wrong.status === 400);

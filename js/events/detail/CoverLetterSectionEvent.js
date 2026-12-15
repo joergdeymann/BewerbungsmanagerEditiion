@@ -55,7 +55,8 @@ export class CoverLetterSectionEvent {
         this.listen(container);
         this.controller.aiStatus().then(status => {
             this.aiStatus = status;
-            if (this.container === container && this.profile.aiMode === "service") this.render();
+            // Option "KI des Bewerbungsmanagers" erscheint erst, wenn sie eingerichtet ist
+            if (this.container === container && (status?.serviceAvailable || this.profile.aiMode === "service")) this.render();
             else this.refreshLight();
         });
     }
@@ -747,7 +748,7 @@ export class CoverLetterSectionEvent {
 
     async generate() {
         await this.flush();
-        const mode = this.profile.aiMode;
+        const mode = this.profile.aiMode === "service" && !this.aiStatus?.serviceAvailable ? "chat" : this.profile.aiMode;
         const task = this.controller.task(this.application, this.profile, { revise: this.revise });
         this.busy = true;
         this.render();
