@@ -63,9 +63,8 @@ export class CoverLetterSectionEvent {
         const before = JSON.stringify(this.draft.sources);
         this.sourcesBusy = " ";
         this.render();
-        let result = null;
         try {
-            result = await this.controller.refreshSources(this.application, this.profile, name => {
+            await this.controller.refreshSources(this.application, this.profile, name => {
                 this.sourcesBusy = name;
                 this.render();
             });
@@ -75,13 +74,6 @@ export class CoverLetterSectionEvent {
         if (JSON.stringify(this.draft.sources) !== before) await this.controller.saveDraft(this.application);
         this.render();
         this.drawDialog();
-        this.showFilled(result?.filled);
-    }
-
-    /** Meldung, welche leeren Absenderangaben aus dem Lebenslauf übernommen wurden. */
-    showFilled(filled) {
-        if (!filled?.length) return;
-        Toast.show(`Aus dem Lebenslauf übernommen: ${filled.join(", ")}. Bitte unter ⚙ Einstellungen → KI & Anschreiben prüfen.`, "success");
     }
 
     /**
@@ -354,14 +346,14 @@ export class CoverLetterSectionEvent {
             await new InfoPrompt().show("In dieser PDF steht kein lesbarer Text - vermutlich ein eingescanntes Bild. Bitte den Text abtippen oder aus der Originaldatei (z.B. Word) kopieren und mit \"+ Text einfügen\" übernehmen.", "Kein Text gefunden");
             return;
         }
-        const filled = kind === "user" ? await this.controller.fillProfile(this.profile, text, file.name) : [];
+        // Leere Absenderangaben still aus dem Lebenslauf übernehmen (der Hinweis auf offene Angaben passt sich an)
+        if (kind === "user") await this.controller.fillProfile(this.profile, text, file.name);
         const source = this.controller.addManual(this.application, this.profile, kind, String(file.name).replace(/\.pdf$/i, ""), text);
         await this.controller.saveDraft(this.application);
         this.openTexts.add(source.id);
         this.drawDialog();
         this.refreshLight();
         Toast.show("Text übernommen (persönliche Angaben herausgefiltert) - unter „Generierte Texte ansehen/anpassen“ prüfen.", "success");
-        this.showFilled(filled);
     }
 
     async onClick(event) {
@@ -458,8 +450,7 @@ export class CoverLetterSectionEvent {
                 if (!confirmed) return;
                 this.sourcesBusy = " ";
                 this.drawDialog();
-                const result = await this.controller.regenerateSources(this.application, this.profile, kind);
-                this.showFilled(result?.filled);
+                await this.controller.regenerateSources(this.application, this.profile, kind);
                 this.sourcesBusy = "";
                 await this.controller.saveDraft(this.application);
                 this.drawDialog();
