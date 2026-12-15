@@ -84,6 +84,8 @@ export class ProfileModel {
         // "chat" (kostenlos über einen KI-Chat), "own" (eigener Mistral-Schlüssel), "openrouter" (eigener Schlüssel,
         // kostenlose Modelle), "service" (KI des Bewerbungsmanagers, bezahlt aus dem KI-Guthaben)
         this.aiMode = "chat";
+        // Welche Bereiche die KI lesen darf (Einstellungen → KI & Anschreiben); standardmäßig alle
+        this.aiSources = { company: true, job: true, requirements: true, benefits: true, documents: true };
     }
 
     /** Aktive Vorlage (immer vorhanden). */
@@ -129,7 +131,8 @@ export class ProfileModel {
             templates: this.templates.map(template => ({ ...template })),
             activeTemplateId: this.activeTemplateId,
             documentTexts: this.documentTexts.map(entry => ({ ...entry })),
-            aiMode: this.aiMode
+            aiMode: this.aiMode,
+            aiSources: { ...this.aiSources }
         };
     }
 
@@ -144,6 +147,11 @@ export class ProfileModel {
             // Ältere Angaben (eine Regelliste, Stand 1.00.0055): als erste Vorlage übernehmen
             this.templates = ProfileModel.defaultTemplates();
             this.templates[0].rules = raw.rules;
+        }
+        if (raw.aiSources && typeof raw.aiSources === "object") {
+            Object.keys(this.aiSources).forEach(key => {
+                if (typeof raw.aiSources[key] === "boolean") this.aiSources[key] = raw.aiSources[key];
+            });
         }
         if (typeof raw.activeTemplateId === "string") this.activeTemplateId = raw.activeTemplateId;
         if (!this.templates.some(template => template.id === this.activeTemplateId)) this.activeTemplateId = this.templates[0].id;

@@ -10,36 +10,32 @@ import { ProfileModel } from "../js/models/ProfileModel.js";
 import { ApplicationModel } from "../js/models/ApplicationModel.js";
 import { AiHandler } from "../server/ai/AiHandler.js";
 import { SpellCheck } from "../js/ui/coverletter/SpellCheck.js";
+import { CoverLetterSources } from "../js/ui/coverletter/CoverLetterSources.js";
+import { PersonalDataFilter } from "../js/ui/coverletter/PersonalDataFilter.js";
 import { SpellCheckHandler } from "../server/ai/SpellCheckHandler.js";
 
 let passed = 0;
 let failed = 0;
 const check = (name, ok) => { if (ok) passed++; else { failed++; console.log(`FEHLER: ${name}`); } };
 
-// ---------- Auftrag ----------
+// ---------- Quellen (vor der KI aufbereitet, ohne persönliche Angaben) ----------
 const app = {
-    job: { title: "Sachbearbeiter Einkauf", referenceNumber: "EK-42", tasks: ["Angebote vergleichen", "Lieferanten betreuen"], contactId: "c2" },
-    company: { name: "Muster GmbH", description: "Familienunternehmen seit 1950." },
+    job: { title: "Sachbearbeiter Einkauf", referenceNumber: "EK-42", tasks: ["Angebote vergleichen", "Lieferanten betreuen"], contactId: "c2", workModel: { type: ["Vollzeit"], workTime: ["40 Std."], notes: [] } },
+    company: { name: "Muster GmbH", industry: "Handel", description: "Familienunternehmen seit 1950. Fragen an Frau Dr. Schulz, a.schulz@muster.de, Tel. 0541 123456.", email: "info@muster.de", address: { street: "Industriestraße", houseNumber: "5", zip: "12345", city: "Musterstadt" } },
     contacts: [
         { id: "c1", name: { salutation: "Herr", lastname: "Meier" } },
-        { id: "c2", name: { salutation: "Frau", title: "Dr.", firstname: "Anna", lastname: "Schulz" } }
+        { id: "c2", name: { salutation: "Frau", title: "Dr.", firstname: "Anna", lastname: "Schulz" }, email: "a.schulz@muster.de" }
     ],
     qualifications: { required: { tags: ["SAP"], content: ["Kaufmännische Ausbildung"] }, preferred: { tags: [], content: ["Englisch"] }, personal: { tags: [], content: [] } },
-    importedRawData: [
-        { content: "<h1>Wir suchen</h1><p>Sachbearbeiter&nbsp;Einkauf</p><script>x()</script>", supplement: false },
-        { content: "Impressum ...", supplement: true }
-    ]
+    benefits: { tags: ["Jobrad"], content: ["30 Tage Urlaub", "Sitz: Industriestraße 5, 12345 Musterstadt"] },
+    importedRawData: [{ content: "<p>Anzeige mit Frau Schulz</p>", supplement: false }]
 };
-const texts = CoverLetterPrompt.companyTexts(app);
-check("Vorschläge: Anzeige, Anforderungen, Aufgaben, Firma", texts.map(entry => entry.title).join("|") === "Stellenanzeige|Anforderungen|Aufgaben|Über die Firma");
-check("Anzeige ohne HTML und Skript", texts[0].text.includes("Sachbearbeiter Einkauf") && !texts[0].text.includes("<") && !texts[0].text.includes("x()"));
-check("Ergänzende Seiten nicht vorgeschlagen", !texts.some(entry => entry.text.includes("Impressum")));
-check("Vorschläge sind auto", texts.every(entry => entry.auto && entry.on));
-check("Anforderungen mit Muss/Wünschenswert", texts[1].text.includes("Muss:") && texts[1].text.includes("- SAP") && texts[1].text.includes("Wünschenswert:"));
-
-check("Anrede: Ansprechpartner der Stelle (Frau Dr.)", CoverLetterPrompt.salutation(CoverLetterPrompt.contact(app)) === "Sehr geehrte Frau Dr. Schulz,");
-check("Anrede Herr", CoverLetterPrompt.salutation({ name: { salutation: "Herr", lastname: "Meier" } }) === "Sehr geehrter Herr Meier,");
-check("Anrede ohne Kontakt", CoverLetterPrompt.salutation(null) === "Sehr geehrte Damen und Herren,");
+const dataSources = CoverLetterSources.fromData(app);
+check("Quellen aus den Daten: Firma, Stelle, Anforderungen, Benefits", dataSources.map(source => source.type).join() === "company,job,requirements,benefits");
+check("Quellen: Stelle mit Aufgaben und Arbeitszeit", dataSources[1].generated.includes("- Angebote vergleichen") && dataSources[1].generated.includes("Vollzeit"));
+check("Quellen: Anforderungen Muss/Wünschenswert", dataSources[2].generated.includes("Muss:") && dataSources[2].generated.includes("- SAP") && dataSources[2].generated.includes("Wünschenswert:"));
+check("Quellen: keine Ansprechpartner, E-Mail, Telefon, Anschrift der Firma", !dataSources.some(source => /Schulz|@|123456|Industriestraße|12345 Musterstadt/.test(source.generated)));
+check("Quellen: Firmenname bleibt, Anzeige (Rohtext) nicht verwendet", dataSources[0].generated.includes("Muster GmbH") && !dataSources.some(source => source.generated.includes("Anzeige mit")));
 
 const profile = new ProfileModel();
 profile.firstname = "Max";
@@ -47,19 +43,53 @@ profile.lastname = "Muster";
 profile.street = "Hauptstraße 1";
 profile.zip = "49716";
 profile.city = "Meppen";
-profile.documentTexts = [{ id: "d1", title: "Lebenslauf", text: "Kaufmann im Einzelhandel, 5 Jahre Einkauf." }];
-texts[3].on = false;
-const task = CoverLetterPrompt.build({ app, profile, companyTexts: texts, documentTexts: profile.documentTexts, wish: "Teamarbeit betonen" });
+profile.phone = "0591 123456";
+profile.email = "max@example.de";
+check("Freigaben: standardmäßig alle", Object.values(profile.aiSources).every(Boolean) && Object.keys(profile.aiSources).length === 5);
+
+const cv = "Max Muster\nHauptstraße 1, 49716 Meppen\nTel.: 0591 123456\nmax@example.de\nGeboren am 01.02.1985 in Lingen\nFamilienstand: verheiratet\n01.2018 - 03.2023 Einkäufer bei Firma X, Kontakt +49 (0) 5931 / 98 76 54\nMax hat SAP MM betreut. Maximal 5 Lieferanten.";
+const filtered = PersonalDataFilter.user(cv, profile);
+check("Filter: eigener Name, Anschrift, Telefon, E-Mail entfernt", !/Max Muster|Hauptstraße|49716|0591|max@example|98 76 54/.test(filtered));
+check("Filter: Zeilen mit Geburtsdatum und Familienstand entfernt", !/1985|verheiratet|Lingen/.test(filtered));
+check("Filter: Zeiträume und Inhalt bleiben", filtered.includes("01.2018 - 03.2023 Einkäufer") && filtered.includes("hat SAP MM betreut") && filtered.includes("Maximal 5"));
+check("Filter: Vorname als Wort ersetzt, nicht in anderen Wörtern", filtered.includes("[entfernt] hat SAP") && filtered.includes("Maximal"));
+check("Filter: Internetadresse, IBAN", PersonalDataFilter.user("Profil: www.linkedin.com/in/x IBAN DE89 3704 0044 0532 0130 00", {}) === "Profil: [entfernt] IBAN [entfernt]");
+
+const upload = CoverLetterSources.fromUpload({ id: "f1", name: "Lebenslauf.pdf" }, cv, profile);
+check("PDF-Quelle: gefiltert, Titel ohne .pdf", upload.kind === "user" && upload.title === "Lebenslauf" && !upload.generated.includes("Hauptstraße") && !upload.error);
+check("PDF ohne Text: Hinweis", CoverLetterSources.fromUpload({ id: "f2", name: "Scan.pdf" }, "  ", profile).error.includes("eingescannt"));
+
+const refreshed = CoverLetterSources.refresh([
+    { ...dataSources[0], on: false, edited: "Eigene Firmenbeschreibung" },
+    { ...upload },
+    { id: "upload-weg", kind: "user", type: "upload", fileId: "weg", title: "Gelöscht", generated: "x" },
+    CoverLetterSources.manual("user", "Projekt", "Eigenes Projekt")
+], app, [{ id: "f1", name: "Lebenslauf.pdf" }, { id: "f3", name: "Zeugnis.pdf", link: "/x" }]);
+check("Neu aufbereiten: Häkchen und Änderung bleiben", refreshed.sources[0].on === false && refreshed.sources[0].edited === "Eigene Firmenbeschreibung");
+check("Neu aufbereiten: gelöschte Datei weg, eigener Text bleibt, neue PDF fehlt noch", !refreshed.sources.some(source => source.fileId === "weg") && refreshed.sources.some(source => source.title === "Projekt") && refreshed.missing.map(file => file.id).join() === "f3");
+
+const active = CoverLetterSources.active(refreshed.sources, { ...profile.aiSources, benefits: false });
+check("Aktiv: abgewählt und nicht freigegeben fehlen", !active.some(source => source.type === "company") && !active.some(source => source.type === "benefits") && active.some(source => source.type === "job"));
+check("Aktiv: Unterlagen nicht freigegeben -> keine", CoverLetterSources.active(refreshed.sources, { ...profile.aiSources, documents: false }).every(source => source.kind !== "user"));
+check("Text: Änderung vor Original", CoverLetterSources.text({ generated: "a", edited: "b" }) === "b" && CoverLetterSources.text({ generated: "a", edited: null }) === "a");
+
+// ---------- Auftrag ----------
+check("Anrede: Ansprechpartner der Stelle (Frau Dr.)", CoverLetterPrompt.salutation(CoverLetterPrompt.contact(app)) === "Sehr geehrte Frau Dr. Schulz,");
+check("Anrede Herr", CoverLetterPrompt.salutation({ name: { salutation: "Herr", lastname: "Meier" } }) === "Sehr geehrter Herr Meier,");
+check("Anrede ohne Kontakt", CoverLetterPrompt.salutation(null) === "Sehr geehrte Damen und Herren,");
+
+const sources = CoverLetterSources.active([...dataSources.map(source => ({ ...source, on: source.type !== "benefits" })), upload], profile.aiSources);
+const task = CoverLetterPrompt.build({ app, profile, sources, wish: "Teamarbeit betonen" });
 check("System: Regeln übernommen", task.system.includes("- Verwende durchgehend die Sie-Form."));
-check("System: Form mit Betreff und Anrede", task.system.includes("Betreff: ") && task.system.includes("Sehr geehrte Frau Dr. Schulz,"));
-check("System: Kennziffer im Betreff", task.system.includes("Kennziffer"));
-check("Prompt: Stelle, Texte, Unterlagen, Wunsch", task.prompt.includes("Stelle: Sachbearbeiter Einkauf") && task.prompt.includes("## Lebenslauf") && task.prompt.includes("Teamarbeit betonen"));
-check("Prompt: abgewählter Text fehlt", !task.prompt.includes("Familienunternehmen"));
-check("Prompt: keine Anschrift des Bewerbers", !task.full.includes("Hauptstraße") && !task.full.includes("49716"));
+check("System: ohne Anrede - die setzt die App", task.system.includes("OHNE Anrede") && !task.full.includes("Sehr geehrte Frau"));
+check("System: Kennziffer im Betreff, [entfernt] erklärt", task.system.includes("Kennziffer") && task.system.includes("[entfernt]"));
+check("Prompt: Stelle, Firma, Unterlagen, Wunsch", task.prompt.includes("Stelle: Sachbearbeiter Einkauf") && task.prompt.includes("## Anforderungen") && task.prompt.includes("## Lebenslauf") && task.prompt.includes("Teamarbeit betonen"));
+check("Prompt: abgewählter Text fehlt", !task.prompt.includes("30 Tage Urlaub"));
+check("Prompt: keine persönlichen Angaben", !/Hauptstraße|49716|0591|max@example|Schulz|a\.schulz/.test(task.full));
 check("Prompt: full = system + prompt", task.full.startsWith(task.system) && task.full.endsWith(task.prompt));
-const long = CoverLetterPrompt.build({ app, profile, companyTexts: [{ title: "Lang", text: "x".repeat(20000) }], documentTexts: [] });
+const long = CoverLetterPrompt.build({ app, profile, sources: [{ kind: "company", title: "Lang", generated: "x".repeat(20000) }] });
 check("Langer Text gekürzt", long.truncated && long.prompt.includes("[... gekürzt]") && long.prompt.length < 20000);
-const revise = CoverLetterPrompt.build({ app, profile, companyTexts: [], documentTexts: [], current: "Alter Text" });
+const revise = CoverLetterPrompt.build({ app, profile, sources: [], current: "Alter Text" });
 check("Überarbeiten: bisheriger Entwurf im Auftrag", revise.prompt.includes("Bisheriger Entwurf") && revise.prompt.includes("Alter Text"));
 
 // ---------- Antwort auswerten ----------
@@ -85,14 +115,15 @@ const parsed = CoverLetterHtml.fromAnswer(answer);
 check("Betreff erkannt, ohne Markdown", parsed.subject === "Bewerbung als Sachbearbeiter Einkauf (EK-42)");
 check("Text vor dem Betreff entfernt", !parsed.html.includes("Gerne"));
 check("Grußformel und Name entfernt", !parsed.html.includes("Grüßen") && !parsed.html.includes("Max Muster"));
-check("Absätze, fett, Liste", parsed.html.startsWith("<p>Sehr geehrte Frau Dr. Schulz,</p><p>seit fünf Jahren kaufe ich <strong>erfolgreich</strong> ein. Das passt zu Ihnen.</p><ul><li>Verhandlungsgeschick</li><li>SAP MM</li></ul>"));
+check("Anrede der KI entfernt (setzt die App), Absätze, fett, Liste", parsed.html.startsWith("<p>seit fünf Jahren kaufe ich <strong>erfolgreich</strong> ein. Das passt zu Ihnen.</p><ul><li>Verhandlungsgeschick</li><li>SAP MM</li></ul>"));
 check("Kursiv und maskiert", parsed.html.includes("<em>Gespräch</em> &amp; Ihre Antwort &lt;3."));
-check("Codeblock entfernt", CoverLetterHtml.fromAnswer("```\nBetreff: X\n\nHallo\n```").html === "<p>Hallo</p>");
+check("Codeblock entfernt", CoverLetterHtml.fromAnswer("```\nBetreff: X\n\nErster Absatz\n```").html === "<p>Erster Absatz</p>");
+check("Anrede in derselben Zeile wie Text bleibt Text", CoverLetterHtml.fromAnswer("Betreff: X\n\nGuten Tag,\nich bin es.").html === "<p>ich bin es.</p>");
 check("Leere Antwort", CoverLetterHtml.fromAnswer("  ").html === "");
 
 // Anschreiben und E-Mail in einer Antwort
-const withEmailTask = CoverLetterPrompt.build({ app, profile, companyTexts: texts, documentTexts: [], withEmail: true, current: "Alt", currentEmail: "Alte Mail" });
-check("E-Mail: Form im Auftrag (Trennzeile, Anhang, keine Grußformel)", withEmailTask.system.includes(CoverLetterPrompt.EMAIL_MARKER) && withEmailTask.system.includes("im Anhang") && withEmailTask.prompt.includes("danach die E-Mail"));
+const withEmailTask = CoverLetterPrompt.build({ app, profile, sources, withEmail: true, current: "Alt", currentEmail: "Alte Mail" });
+check("E-Mail: Form im Auftrag (Trennzeile, Anhang, keine Anrede)", withEmailTask.system.includes(CoverLetterPrompt.EMAIL_MARKER) && withEmailTask.system.includes("im Anhang") && withEmailTask.system.includes("ohne Anrede") && withEmailTask.prompt.includes("danach die E-Mail"));
 check("E-Mail: bisherige Mail zum Überarbeiten", withEmailTask.prompt.includes("Bisherige E-Mail") && withEmailTask.prompt.includes("Alte Mail"));
 check("Ohne E-Mail: keine Trennzeile im Auftrag", !task.system.includes(CoverLetterPrompt.EMAIL_MARKER));
 const both = CoverLetterHtml.fromAnswer([
@@ -112,11 +143,11 @@ const both = CoverLetterHtml.fromAnswer([
     "Mit freundlichen Grüßen",
     "Max"
 ].join("\n"));
-check("E-Mail: Anschreiben endet vor der Trennzeile", both.html === "<p>Sehr geehrte Frau Dr. Schulz,</p><p>erster Absatz.</p>" && both.subject === "Bewerbung als Sachbearbeiter Einkauf");
-check("E-Mail: Betreff und Text, ohne Gruß und Markdown", both.email?.subject === "Bewerbung Sachbearbeiter Einkauf (EK-42)" && both.email.text === "Sehr geehrte Frau Dr. Schulz,\n\nanbei sende ich Ihnen meine Unterlagen.");
+check("E-Mail: Anschreiben endet vor der Trennzeile", both.html === "<p>erster Absatz.</p>" && both.subject === "Bewerbung als Sachbearbeiter Einkauf");
+check("E-Mail: Betreff und Text, ohne Anrede, Gruß und Markdown", both.email?.subject === "Bewerbung Sachbearbeiter Einkauf (EK-42)" && both.email.text === "anbei sende ich Ihnen meine Unterlagen.");
 check("Ohne E-Mail-Teil: email = null", parsed.email === null);
 
-const blocks = CoverLetterHtml.toBlocks(parsed.html);
+const blocks = CoverLetterHtml.toBlocks(`<p>Sehr geehrte Frau Dr. Schulz,</p>${parsed.html}`);
 check("Blöcke: 4 Absätze + 2 Listenpunkte", blocks.length === 5 && blocks.filter(block => block.type === "li").length === 2);
 check("Blöcke: fett erhalten", blocks[1].runs.some(run => run.bold && run.text === "erfolgreich"));
 check("Blöcke: Zeichen dekodiert", blocks[4].runs.map(run => run.text).join("").includes("& Ihre Antwort <3."));
@@ -161,7 +192,10 @@ check("PDF: langer Text auf mehreren Seiten mit Seitenzahl", /\/Count [2-9]/.tes
 check("Profil: fehlende Angaben", new ProfileModel().missing().join(",") === "Name,Straße,PLZ und Ort" && profile.missing().length === 0);
 const copy = new ProfileModel();
 copy.data = profile.data;
-check("Profil: Daten hin und zurück", copy.name === "Max Muster" && copy.documentTexts[0].title === "Lebenslauf" && copy.rules === ProfileModel.DEFAULT_RULES);
+check("Profil: Daten hin und zurück", copy.name === "Max Muster" && copy.rules === ProfileModel.DEFAULT_RULES && copy.aiSources.documents === true);
+const restricted = new ProfileModel();
+restricted.data = { aiSources: { benefits: false, unbekannt: true, documents: "ja" } };
+check("Profil: Freigaben übernommen, Unbekanntes ignoriert", restricted.aiSources.benefits === false && restricted.aiSources.documents === true && !("unbekannt" in restricted.aiSources));
 const application = new ApplicationModel();
 application.data = { coverLetterDraft: { html: "<p>x</p>", companyTexts: [] } };
 const draftData = application.data.coverLetterDraft;

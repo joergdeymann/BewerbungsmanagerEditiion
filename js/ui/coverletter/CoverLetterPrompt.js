@@ -1,6 +1,6 @@
 /**
- * Stellt den Auftrag an die KI zusammen: Regeln, Angaben zur Stelle, Texte der Firma und Texte aus den eigenen
- * Unterlagen. Derselbe Auftrag dient zum Kopieren in einen kostenlosen KI-Chat und für den Abruf über die Schnittstelle.
+ * Stellt den Auftrag an die KI zusammen: Regeln, Angaben zur Stelle und die Quellen (CoverLetterSources) - Texte
+ * der Firma und aus den eigenen Unterlagen, ohne persönliche Angaben. Die Anrede setzt die App selbst ein. Derselbe Auftrag dient zum Kopieren in einen kostenlosen KI-Chat und für den Abruf über die Schnittstelle.
  * Reine Funktionen (ohne DOM), damit sie in Node getestet werden können.
  */
 export class CoverLetterPrompt {
@@ -8,35 +8,6 @@ export class CoverLetterPrompt {
     static EMAIL_MARKER = "=== E-MAIL ===";
     static TEXT_MAX = 15000;
     static TOTAL_MAX = 45000;
-
-    /**
-     * Vorschlag für die Texte der Firma aus den Daten der Bewerbung.
-     * @param {object} app Bewerbung (AppModel oder dessen data).
-     * @returns {{id: string, title: string, text: string, on: boolean, auto: boolean}[]} Texte (auto = Vorschlag, wird bei "neu laden" ersetzt).
-     */
-    static companyTexts(app) {
-        const texts = [];
-        const add = (title, text) => {
-            const value = CoverLetterPrompt.clean(text);
-            if (value) texts.push({ id: CoverLetterPrompt.id(), title, text: value, on: true, auto: true });
-        };
-
-        const postings = (app.importedRawData ?? []).filter(entry => entry && !entry.supplement && entry.content);
-        postings.forEach((entry, index) => add(postings.length > 1 ? `Stellenanzeige ${index + 1}` : "Stellenanzeige", CoverLetterPrompt.htmlToText(entry.content)));
-
-        const q = app.qualifications ?? {};
-        const area = (label, value) => {
-            const items = [...(value?.content ?? []), ...(value?.tags ?? [])].map(item => String(item).trim()).filter(Boolean);
-            return items.length ? `${label}:\n${[...new Set(items)].map(item => `- ${item}`).join("\n")}` : "";
-        };
-        add("Anforderungen", [area("Muss", q.required), area("Wünschenswert", q.preferred), area("Persönlich", q.personal)].filter(Boolean).join("\n\n"));
-
-        const tasks = (app.job?.tasks ?? []).map(task => String(task).trim()).filter(Boolean);
-        if (tasks.length) add("Aufgaben", tasks.map(task => `- ${task}`).join("\n"));
-
-        if (app.company?.description) add("Über die Firma", app.company.description);
-        return texts;
-    }
 
     /**
      * Ansprechpartner für die Anrede: der der Stelle zugeordnete, sonst der erste mit Nachnamen.
@@ -69,35 +40,35 @@ export class CoverLetterPrompt {
     /**
      * @param {object} input Angaben.
      * @param {object} input.app Bewerbung (data).
-     * @param {object} input.profile Meine Angaben (data).
-     * @param {{title: string, text: string, on?: boolean}[]} input.companyTexts Texte der Firma.
-     * @param {{title: string, text: string}[]} input.documentTexts Ausgewählte Texte aus den eigenen Unterlagen.
-     * @param {string} [input.current] Bisheriger Text (Klartext) zum Überarbeiten.
+     * @param {object} input.profile Meine Angaben (Regeln der aktiven Vorlage).
+     * @param {object[]} input.sources Quellen, die an die KI gehen (CoverLetterSources.active) - ohne persönliche Angaben.
+     * @param {string} [input.current] Bisheriger Text (Klartext, ohne Anrede) zum Überarbeiten.
      * @param {string} [input.wish] Zusätzlicher Wunsch des Benutzers.
      * @param {boolean} [input.withEmail] Zusätzlich ein kurzes E-Mail-Anschreiben (für den Versand der Unterlagen).
-     * @param {string} [input.currentEmail] Bisherige E-Mail (Klartext) zum Überarbeiten.
+     * @param {string} [input.currentEmail] Bisherige E-Mail (Klartext, ohne Anrede) zum Überarbeiten.
      * @returns {{system: string, prompt: string, full: string, truncated: boolean}} Auftrag.
      */
-    static build({ app, profile, companyTexts, documentTexts, current = "", wish = "", withEmail = false, currentEmail = "" }) {
-        const salutation = CoverLetterPrompt.salutation(CoverLetterPrompt.contact(app));
+    static build({ app, profile, sources = [], current = "", wish = "", withEmail = false, currentEmail = "" }) {
         const rules = String(profile?.rules ?? "").split("\n").map(rule => rule.replace(/^[-*•\d.)\s]+/, "").trim()).filter(Boolean);
 
+        // Anrede (mit Ansprechpartner), Grußformel, Namen und Anschriften setzt die App selbst ein
         const system = [
             "Du schreibst Bewerbungsanschreiben auf Deutsch für die Person, deren Unterlagen unten stehen.",
+            "Persönliche Angaben (Namen, Anschriften, Kontaktdaten) sind in den Texten durch [entfernt] ersetzt - erfinde dafür nichts.",
             "Halte dich genau an diese Regeln:",
             ...rules.map(rule => `- ${rule}`),
             "",
             "Form der Antwort (nur Klartext, kein Markdown außer **fett** für einzelne Wörter, keine Erklärungen davor oder danach):",
             "Zeile 1: \"Betreff: \" und ein kurzer Betreff mit der Stellenbezeichnung" + (app.job?.referenceNumber ? " und der Kennziffer" : "") + ".",
-            `Dann eine Leerzeile, dann genau diese Anrede: ${salutation}`,
-            "Dann die Absätze, getrennt durch Leerzeilen.",
-            "Keine Grußformel, keinen Namen, keine Anschrift, kein Datum - das ergänzt das Programm.",
+            "Dann eine Leerzeile und gleich der erste Absatz - OHNE Anrede (die Anrede setzt das Programm ein).",
+            "Die Absätze durch Leerzeilen trennen.",
+            "Keine Anrede, keine Grußformel, keinen Namen, keine Anschrift, kein Datum - das ergänzt das Programm.",
             ...(withEmail ? [
                 "",
                 `Danach zusätzlich eine kurze E-Mail, mit der die Bewerbung als Anhang verschickt wird. Form: eine Zeile "${CoverLetterPrompt.EMAIL_MARKER}",`,
-                "dann \"Betreff: \" mit einem kurzen Betreff, eine Leerzeile, dieselbe Anrede, dann 3 bis 5 kurze Sätze:",
+                "dann \"Betreff: \" mit einem kurzen Betreff, eine Leerzeile, dann ohne Anrede 3 bis 5 kurze Sätze:",
                 "Interesse an der Stelle in einem Satz, ein bis zwei stärkste Punkte, Hinweis auf Anschreiben und Lebenslauf im Anhang, Bitte um ein Gespräch.",
-                "Das Anschreiben nicht wiederholen. Für die E-Mail gelten dieselben Regeln. Keine Grußformel, keinen Namen, keine Kontaktdaten."
+                "Das Anschreiben nicht wiederholen. Für die E-Mail gelten dieselben Regeln. Keine Anrede, keine Grußformel, keinen Namen, keine Kontaktdaten."
             ] : [])
         ].join("\n");
 
@@ -108,30 +79,25 @@ export class CoverLetterPrompt {
             truncated = true;
             return `${value.slice(0, CoverLetterPrompt.TEXT_MAX)}\n[... gekürzt]`;
         };
+        const text = source => (typeof source.edited === "string" ? source.edited : String(source.generated ?? source.text ?? ""));
 
         const job = app.job ?? {};
         const company = app.company ?? {};
         const facts = [
             `Stelle: ${job.title || "(nicht angegeben)"}`,
             `Firma: ${company.name || "(nicht angegeben)"}`,
-            job.referenceNumber ? `Kennziffer: ${job.referenceNumber}` : "",
-            `Anrede: ${salutation}`
+            job.referenceNumber ? `Kennziffer: ${job.referenceNumber}` : ""
         ].filter(Boolean);
 
-        const sections = [
-            "# Angaben zur Stelle",
-            facts.join("\n"),
-            "",
-            "# Texte der Firma (Anforderungen, Anzeige)"
-        ];
-        const companyOn = (companyTexts ?? []).filter(entry => entry.on !== false && String(entry.text ?? "").trim());
-        if (!companyOn.length) sections.push("(keine)");
-        companyOn.forEach(entry => sections.push(`## ${entry.title || "Text"}`, limit(entry.text), ""));
+        const sections = ["# Angaben zur Stelle", facts.join("\n"), "", "# Angaben der Firma (Firma, Stelle, Anforderungen, Benefits)"];
+        const companySources = sources.filter(source => source.kind !== "user" && text(source).trim());
+        if (!companySources.length) sections.push("(keine)");
+        companySources.forEach(source => sections.push(`## ${source.title || "Text"}`, limit(text(source)), ""));
 
-        sections.push("# Meine Unterlagen (Lebenslauf, Zeugnisse, frühere Anschreiben)");
-        const documents = (documentTexts ?? []).filter(entry => String(entry.text ?? "").trim());
-        if (!documents.length) sections.push("(keine)");
-        documents.forEach(entry => sections.push(`## ${entry.title || "Unterlage"}`, limit(entry.text), ""));
+        sections.push("# Meine Unterlagen (Lebenslauf, Zeugnisse ...)");
+        const userSources = sources.filter(source => source.kind === "user" && text(source).trim());
+        if (!userSources.length) sections.push("(keine)");
+        userSources.forEach(source => sections.push(`## ${source.title || "Unterlage"}`, limit(text(source)), ""));
 
         if (String(current).trim()) {
             sections.push("# Bisheriger Entwurf (bitte überarbeiten, nicht von vorn anfangen)", limit(current), "");

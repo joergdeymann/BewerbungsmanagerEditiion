@@ -1,9 +1,7 @@
 import { CoverLetterSectionController } from "../../controllers/detail/CoverLetterSectionController.js";
 import { DocumentsSectionController } from "../../controllers/detail/DocumentsSectionController.js";
 import { CoverLetterTemplate } from "../../templates/detail/CoverLetterTemplate.js";
-import { CoverLetterPrompt } from "../../ui/coverletter/CoverLetterPrompt.js";
 import { CoverLetterHtml } from "../../ui/coverletter/CoverLetterHtml.js";
-import { ProfileModel } from "../../models/ProfileModel.js";
 import { InfoPrompt } from "../../views/windows/InfoPrompt.js";
 import { VerifyPrompt } from "../../views/windows/VerifyPrompt.js";
 import { Toast } from "../../views/windows/Toast.js";
@@ -12,8 +10,9 @@ import { SpellCheck } from "../../ui/coverletter/SpellCheck.js";
 
 /**
  * Bereich "Anschreiben generieren" unter "Bewerbung & Ausgabe": Ereignisse und Anzeige.
- * Eingaben werden ohne Neuzeichnen gespeichert (verzögert), damit der Cursor bleibt; Kopfzeilen der Schritte,
- * Briefansicht und Auftrag werden dabei an Ort und Stelle aktualisiert.
+ * Einstellungen (Absender, Vorlagen, KI-Weg, Freigaben) liegen unter ⚙ Einstellungen → KI & Anschreiben (AiSettingsView).
+ * Vor der KI-Anfrage werden die Quellen aufbereitet (Daten der Firma, PDFs der Bewerbung, ohne persönliche Angaben);
+ * zwei Dialoge zeigen und ändern sie. Eingaben werden verzögert gespeichert, ohne neu zu zeichnen (Cursor bleibt).
  */
 export class CoverLetterSectionEvent {
 
@@ -21,12 +20,12 @@ export class CoverLetterSectionEvent {
         this.controller = new CoverLetterSectionController(repository);
         this.documents = new DocumentsSectionController(repository);
         this.template = new CoverLetterTemplate();
-        this.open = null;
-        this.expanded = new Set();
         this.revise = true;
         this.answer = "";
         this.busy = false;
+        this.sourcesBusy = "";
         this.timers = {};
+        this.openTexts = new Set();
         // Rechtschreibprüfung: { busy, error, matches, checkedText, changed }
         this.check = null;
     }
@@ -40,25 +39,39 @@ export class CoverLetterSectionEvent {
         const container = root.querySelector("#coverLetterGenerator");
         if (!container) return;
         this.container = container;
+        this.dialogs = root.querySelector("#coverLetterDialogs");
         this.application = application;
         this.onUpdate = onUpdate;
         this.profile = await this.controller.loadProfile();
         this.draft = this.controller.draft(application);
         this.draft.html = this.sanitize(this.draft.html);
         this.aiStatus = null;
-        if (!this.open) {
-            this.open = new Set();
-            if (this.profile.missing().length) this.open.add("sender");
-            this.open.add(this.draft.html ? "edit" : "create");
-        }
         this.render();
         this.listen(container);
+        this.listen(this.dialogs);
         this.controller.aiStatus().then(status => {
             this.aiStatus = status;
-            // Option "KI des Bewerbungsmanagers" erscheint erst, wenn sie eingerichtet ist
-            if (this.container === container && (status?.serviceAvailable || this.profile.aiMode === "service")) this.render();
-            else this.refreshLight();
+            if (this.container === container) this.render();
         });
+        await this.updateSources();
+    }
+
+    /** Quellen aufbereiten (neue PDFs lesen); während des Lesens Hinweis statt Knöpfe. */
+    async updateSources() {
+        const before = JSON.stringify(this.draft.sources);
+        this.sourcesBusy = " ";
+        this.render();
+        try {
+            await this.controller.refreshSources(this.application, this.profile, name => {
+                this.sourcesBusy = name;
+                this.render();
+            });
+        } finally {
+            this.sourcesBusy = "";
+        }
+        if (JSON.stringify(this.draft.sources) !== before) await this.controller.saveDraft(this.application);
+        this.render();
+        this.drawDialog();
     }
 
     /** Gespeichertes HTML erneut auf die erlaubten Elemente beschränken. */
@@ -75,21 +88,20 @@ export class CoverLetterSectionEvent {
         return {
             profile: this.profile,
             draft: this.draft,
-            open: this.open,
             aiStatus: this.aiStatus,
             ownKeys: { own: this.controller.ownKey("own"), openrouter: this.controller.ownKey("openrouter") },
-            openRouterModel: this.controller.openRouterModel(),
             revise: this.revise,
             answer: this.answer,
             busy: this.busy,
-            uploads: this.controller.uploads(this.application),
+            sourcesBusy: this.sourcesBusy,
+            activeSources: this.controller.activeSources(this.application, this.profile),
+            openTexts: this.openTexts,
             emailTo: this.controller.emailRecipient(this.application),
             check: this.check,
             promptText: task.full,
             promptLength: task.full.length,
             truncated: task.truncated,
             dateLine: this.controller.dateLine(this.profile),
-            isDocumentSelected: id => this.controller.isDocumentSelected(this.draft, id),
             formatDate: value => FormatUtils.toGermanDate(String(value).slice(0, 10)),
             formatTime: value => new Date(value).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
         };
@@ -97,59 +109,86 @@ export class CoverLetterSectionEvent {
 
     render() {
         const container = this.container;
-        const scroll = container.closest(".page-scroll") ?? document.scrollingElement;
+        if (!container) return;
+        // Fokus im Editor oder einem Feld nicht durch Neuzeichnen verlieren: dann nur leicht aktualisieren
+        if (container.contains(document.activeElement) && document.activeElement.matches("input[type=text], textarea, [contenteditable]")) {
+            this.refreshLight();
+            return;
+        }
+        const scroll = document.querySelector("#pageScroll") ?? document.scrollingElement;
         const top = scroll?.scrollTop;
         container.innerHTML = this.template.render(this.state());
-        this.expanded.forEach(id => {
-            const row = [...container.querySelectorAll("[data-text-id]")].find(element => element.dataset.textId === id);
-            if (!row) return;
-            row.querySelector("[data-cl-text]").hidden = false;
-            row.querySelector('[data-cl-action="text-edit"]')?.setAttribute("aria-expanded", "true");
-        });
         if (scroll && top !== undefined) scroll.scrollTop = top;
         this.updateCheckState(false);
     }
 
-    /** Kopfzeilen, Zähler, Auftrag und Briefansicht aktualisieren, ohne Eingabefelder zu ersetzen. */
+    /** Quellen-Zeile, Briefkopf, Auftrag aktualisieren, ohne Eingabefelder zu ersetzen. */
     refreshLight() {
         const container = this.container;
         if (!container) return;
         const temp = document.createElement("div");
         temp.innerHTML = this.template.render(this.state());
-        temp.querySelectorAll("details[data-step]").forEach(step => {
-            const target = container.querySelector(`details[data-step="${step.dataset.step}"] .cover-letter__step-state`);
-            if (target) target.innerHTML = step.querySelector(".cover-letter__step-state").innerHTML;
-        });
-        const prompt = container.querySelector("[data-cl-prompt]");
-        if (prompt) {
-            prompt.value = this.task.full;
-            prompt.closest("details").querySelector("summary").textContent = `Auftrag an die KI ansehen (${this.task.full.length.toLocaleString("de-DE")} Zeichen)`;
-        }
-        ["recipient", "subject", "attachments"].forEach(name => {
-            const target = container.querySelector(`[data-cl-preview="${name}"]`);
-            const source = temp.querySelector(`[data-cl-preview="${name}"]`);
+        const swap = selector => {
+            const target = container.querySelector(selector);
+            const source = temp.querySelector(selector);
             if (target && source) target.innerHTML = source.innerHTML;
-        });
-        const head = container.querySelector(".letter-page__head");
-        const sourceHead = temp.querySelector(".letter-page__head");
-        if (head && sourceHead) head.innerHTML = sourceHead.innerHTML;
-        const returnLine = container.querySelector(".letter-page__return");
-        const sourceReturn = temp.querySelector(".letter-page__return");
-        if (returnLine && sourceReturn) returnLine.innerHTML = sourceReturn.innerHTML;
+        };
+        swap(".cover-letter__sources-line");
+        swap(".cover-letter__bar");
+        ["recipient", "subject", "attachments"].forEach(name => swap(`[data-cl-preview="${name}"]`));
+        swap(".letter-page__head");
+        swap(".letter-page__return");
+        const prompt = this.dialogs?.querySelector("[data-cl-prompt]");
+        if (prompt) prompt.value = this.task.full;
         this.updateCheckState();
-        const service = container.querySelector("[data-cl-service]");
-        if (service) service.textContent = this.template.serviceText(this.aiStatus);
-        const date = container.querySelector(".letter-page__date");
-        if (date) date.textContent = this.controller.dateLine(this.profile);
+    }
+
+    // ---------- Dialoge ----------
+
+    openDialog(name) {
+        this.dialogName = name;
+        this.drawDialog();
+        const dialog = this.dialogs.querySelector("dialog");
+        if (dialog && !dialog.open) dialog.showModal();
+    }
+
+    /** Inhalt des offenen Dialogs neu zeichnen (bleibt offen). */
+    drawDialog() {
+        if (!this.dialogs || !this.dialogName) return;
+        const open = this.dialogs.querySelector("dialog")?.open;
+        const body = this.dialogs.querySelector(".cover-letter__dialog-body");
+        const scroll = body?.scrollTop ?? 0;
+        const state = this.state();
+        const html = this.dialogName === "sources" ? this.template.sourcesDialog(state) : this.template.textsDialog(state);
+        if (open) {
+            const temp = document.createElement("div");
+            temp.innerHTML = html;
+            const dialog = this.dialogs.querySelector("dialog");
+            dialog.dataset.clDialog = this.dialogName;
+            dialog.innerHTML = temp.querySelector("dialog").innerHTML;
+            const newBody = dialog.querySelector(".cover-letter__dialog-body");
+            if (newBody) newBody.scrollTop = scroll;
+        } else {
+            this.dialogs.innerHTML = html;
+            this.dialogs.querySelector("dialog")?.addEventListener("close", () => {
+                this.dialogName = null;
+                this.render();
+            });
+        }
+    }
+
+    closeDialog() {
+        this.dialogs.querySelector("dialog")?.close();
+    }
+
+    source(element) {
+        const id = element.closest("[data-source-id]")?.dataset.sourceId;
+        return this.draft.sources.find(source => source.id === id) ?? null;
     }
 
     later(name, task, delay = 700) {
         clearTimeout(this.timers[name]);
         this.timers[name] = setTimeout(task, delay);
-    }
-
-    saveProfileLater() {
-        this.later("profile", () => this.controller.saveProfile(this.profile));
     }
 
     saveDraftLater() {
@@ -164,31 +203,29 @@ export class CoverLetterSectionEvent {
     async flush() {
         const editor = this.container.querySelector("[data-cl-editor]");
         if (editor) this.draft.html = CoverLetterHtml.sanitize(editor);
-        clearTimeout(this.timers.profile);
         clearTimeout(this.timers.draft);
-        await this.controller.saveProfile(this.profile);
         await this.controller.saveDraft(this.application);
     }
 
-    listen(container) {
-        container.addEventListener("toggle", event => {
-            const step = event.target.closest?.("details[data-step]");
-            if (!step || event.target !== step) return;
-            if (step.open) this.open.add(step.dataset.step);
-            else this.open.delete(step.dataset.step);
+    listen(element) {
+        if (!element) return;
+        element.addEventListener("input", event => this.onInput(event));
+        element.addEventListener("change", event => this.onChange(event));
+        element.addEventListener("click", event => this.onClick(event));
+        element.addEventListener("toggle", event => {
+            const details = event.target;
+            if (!details.matches?.("details[data-source-id]")) return;
+            if (details.open) this.openTexts.add(details.dataset.sourceId);
+            else this.openTexts.delete(details.dataset.sourceId);
         }, true);
-
-        container.addEventListener("input", event => this.onInput(event));
-        container.addEventListener("change", event => this.onChange(event));
-        container.addEventListener("click", event => this.onClick(event));
-        container.addEventListener("paste", event => {
+        element.addEventListener("paste", event => {
             if (!event.target.closest?.("[data-cl-editor]")) return;
             // Nur Text einfügen (keine fremden Formate aus Word oder Webseiten)
             event.preventDefault();
             const text = event.clipboardData?.getData("text/plain") ?? "";
             document.execCommand("insertText", false, text);
         });
-        container.addEventListener("focusout", event => {
+        element.addEventListener("focusout", event => {
             if (event.target.closest?.("[data-cl-editor]")) {
                 this.draft.html = CoverLetterHtml.sanitize(event.target.closest("[data-cl-editor]"));
                 this.saveDraftLater();
@@ -196,34 +233,21 @@ export class CoverLetterSectionEvent {
         });
     }
 
-    /** Eintrag (Text der Firma oder eigene Unterlage) zu einer Zeile. */
-    entry(row) {
-        const list = row.dataset.textKind === "company" ? this.draft.companyTexts : this.profile.documentTexts;
-        return list.find(entry => entry.id === row.dataset.textId) ?? null;
-    }
-
-    saveEntryKind(kind) {
-        if (kind === "company") this.saveDraftLater();
-        else this.saveProfileLater();
-    }
-
     onInput(event) {
         const target = event.target;
-        if (target.dataset.templateField && target.tagName !== "SELECT") {
-            const template = this.profile.activeTemplate;
-            template[target.dataset.templateField] = target.value;
-            this.saveProfileLater();
-            this.later("light", () => this.refreshLight(), 250);
+        if (target.matches("[data-src-text]")) {
+            const source = this.source(target);
+            if (!source) return;
+            source.edited = target.value === source.generated ? null : target.value;
+            this.saveDraftLater();
+            this.later("light", () => this.refreshLight(), 400);
             return;
         }
-        if (target.matches("[data-cl-model]")) {
-            this.controller.setOpenRouterModel(target.value);
-            return;
-        }
-        if (target.dataset.profileField) {
-            this.profile[target.dataset.profileField] = target.value;
-            this.saveProfileLater();
-            this.later("light", () => this.refreshLight(), 250);
+        if (target.matches("[data-src-title]")) {
+            const source = this.source(target);
+            if (source) source.title = target.value;
+            this.saveDraftLater();
+            this.later("light", () => this.refreshLight(), 400);
             return;
         }
         if (target.dataset.draftEmail) {
@@ -237,20 +261,6 @@ export class CoverLetterSectionEvent {
             this.draft[name] = name === "recipient" ? target.value.split("\n").map(line => line.trim()).filter(Boolean) : target.value;
             this.saveDraftLater();
             this.later("light", () => this.refreshLight(), 250);
-            return;
-        }
-        const row = target.closest("[data-text-id]");
-        if (row && (target.matches("[data-cl-title]") || target.matches("[data-cl-text]"))) {
-            const entry = this.entry(row);
-            if (!entry) return;
-            if (target.matches("[data-cl-title]")) entry.title = target.value;
-            else {
-                entry.text = target.value;
-                row.querySelector("[data-cl-count]").textContent = `${target.value.length.toLocaleString("de-DE")} Zeichen`;
-            }
-            if (row.dataset.textKind === "company") entry.auto = false;
-            this.saveEntryKind(row.dataset.textKind);
-            this.later("light", () => this.refreshLight(), 400);
             return;
         }
         if (target.matches("[data-cl-answer]")) {
@@ -271,27 +281,8 @@ export class CoverLetterSectionEvent {
 
     async onChange(event) {
         const target = event.target;
-        if (target.dataset.templateField === "name") {
-            const option = this.container.querySelector(`[data-cl-template-select] option[value="${CSS.escape(this.profile.activeTemplate.id)}"]`);
-            if (option) option.textContent = target.value || "Vorlage";
-            return;
-        }
         if (target.matches("[data-cl-template-select]")) {
             this.profile.activeTemplateId = target.value;
-            await this.controller.saveProfile(this.profile);
-            this.render();
-            return;
-        }
-        if (target.name === "coverLetterLayout" || (target.dataset.templateField && target.tagName === "SELECT")) {
-            const template = this.profile.activeTemplate;
-            if (target.name === "coverLetterLayout") template.layout = target.value;
-            else template[target.dataset.templateField] = target.dataset.templateField === "fontSize" ? Number(target.value) : target.value;
-            await this.controller.saveProfile(this.profile);
-            this.render();
-            return;
-        }
-        if (target.name === "coverLetterMode") {
-            this.profile.aiMode = target.value;
             await this.controller.saveProfile(this.profile);
             this.render();
             return;
@@ -307,52 +298,28 @@ export class CoverLetterSectionEvent {
             this.refreshLight();
             return;
         }
-        if (target.matches("[data-cl-toggle]")) {
-            const row = target.closest("[data-text-id]");
-            if (row.dataset.textKind === "company") {
-                const entry = this.entry(row);
-                if (entry) entry.on = target.checked;
-                this.saveDraftLater();
-            } else {
-                const all = this.profile.documentTexts.map(entry => entry.id);
-                const selected = new Set(all.filter(id => this.controller.isDocumentSelected(this.draft, id)));
-                if (target.checked) selected.add(row.dataset.textId);
-                else selected.delete(row.dataset.textId);
-                this.draft.documentIds = all.filter(id => selected.has(id));
-                this.saveDraftLater();
-            }
+        if (target.matches("[data-src-toggle]")) {
+            const source = this.source(target);
+            if (source) source.on = target.checked;
+            await this.controller.saveDraft(this.application);
+            this.drawDialog();
             this.refreshLight();
             return;
         }
-        if (target.id === "coverLetterSignatureFile" && target.files?.[0]) {
-            try {
-                this.profile.signatureImage = await this.controller.signatureFromFile(target.files[0]);
-                await this.controller.saveProfile(this.profile);
-                this.render();
-            } catch (error) {
-                await new InfoPrompt().show(error.message, "Unterschrift");
-            }
-            return;
-        }
         if ((target.id === "coverLetterCompanyPdf" || target.id === "coverLetterDocumentPdf") && target.files?.length) {
-            const kind = target.id === "coverLetterCompanyPdf" ? "company" : "document";
+            const kind = target.id === "coverLetterCompanyPdf" ? "company" : "user";
             for (const file of [...target.files]) {
-                await this.addFromPdf(kind, file.name, () => this.controller.pdfText(file));
+                await this.addFromPdf(kind, file);
             }
-            return;
-        }
-        if (target.matches("[data-cl-upload-select]") && target.value) {
-            const option = target.selectedOptions[0];
-            await this.addFromPdf("document", option.textContent, () => this.controller.uploadText(target.value));
         }
     }
 
-    /** Text aus einer PDF lesen und als neuen Eintrag anlegen (aufgeklappt zum Prüfen). */
-    async addFromPdf(kind, name, read) {
+    /** PDF vom Rechner lesen und als eigene Quelle anlegen (gefiltert). */
+    async addFromPdf(kind, file) {
         Toast.show("PDF wird gelesen ...", "info");
         let text = "";
         try {
-            text = await read();
+            text = await this.controller.pdfText(file);
         } catch (error) {
             await new InfoPrompt().show(error.message || "Die PDF konnte nicht gelesen werden.", "PDF lesen");
             return;
@@ -361,24 +328,38 @@ export class CoverLetterSectionEvent {
             await new InfoPrompt().show("In dieser PDF steht kein lesbarer Text - vermutlich ein eingescanntes Bild. Bitte den Text abtippen oder aus der Originaldatei (z.B. Word) kopieren und mit \"+ Text einfügen\" übernehmen.", "Kein Text gefunden");
             return;
         }
-        const title = String(name).replace(/\.pdf$/i, "");
-        const entry = { id: CoverLetterPrompt.id(), title, text: CoverLetterPrompt.clean(text), source: "pdf" };
-        if (kind === "company") {
-            this.draft.companyTexts.push({ ...entry, on: true, auto: false });
-            await this.controller.saveDraft(this.application);
-        } else {
-            this.profile.documentTexts.push(entry);
-            if (Array.isArray(this.draft.documentIds)) this.draft.documentIds.push(entry.id);
-            await this.controller.saveProfile(this.profile);
-            await this.controller.saveDraft(this.application);
-        }
-        this.expanded.add(entry.id);
-        this.open.add(kind === "company" ? "company" : "documents");
-        this.render();
-        Toast.show(`Text übernommen (${entry.text.length.toLocaleString("de-DE")} Zeichen) - bitte kurz prüfen.`, "success");
+        const source = this.controller.addManual(this.application, this.profile, kind, String(file.name).replace(/\.pdf$/i, ""), text);
+        await this.controller.saveDraft(this.application);
+        this.openTexts.add(source.id);
+        this.drawDialog();
+        this.refreshLight();
+        Toast.show("Text übernommen (persönliche Angaben herausgefiltert) - unter „Generierte Texte ansehen/anpassen“ prüfen.", "success");
     }
 
     async onClick(event) {
+        if (event.target.closest("[data-cl-close]")) {
+            this.closeDialog();
+            return;
+        }
+        const reset = event.target.closest("[data-src-reset]");
+        if (reset) {
+            const source = this.source(reset);
+            if (source) source.edited = null;
+            await this.controller.saveDraft(this.application);
+            this.drawDialog();
+            this.refreshLight();
+            return;
+        }
+        const remove = event.target.closest("[data-src-remove]");
+        if (remove) {
+            const source = this.source(remove);
+            if (!source) return;
+            this.draft.sources = this.draft.sources.filter(item => item.id !== source.id);
+            await this.controller.saveDraft(this.application);
+            this.drawDialog();
+            this.refreshLight();
+            return;
+        }
         const fix = event.target.closest("[data-cl-fix]");
         if (fix) {
             this.applyFix(fix.dataset.clFix, Number(fix.dataset.fixIndex));
@@ -400,69 +381,48 @@ export class CoverLetterSectionEvent {
         const button = event.target.closest("[data-cl-action]");
         if (!button || button.disabled) return;
         const action = button.dataset.clAction;
-        const row = button.closest("[data-text-id]");
 
         switch (action) {
-            case "signature-pick":
-                this.container.querySelector("#coverLetterSignatureFile")?.click();
+            case "open-sources":
+                this.openDialog("sources");
                 break;
-            case "signature-remove":
-                this.profile.signatureImage = "";
-                await this.controller.saveProfile(this.profile);
-                this.render();
-                break;
-            case "text-edit": {
-                const area = row.querySelector("[data-cl-text]");
-                area.hidden = !area.hidden;
-                button.setAttribute("aria-expanded", String(!area.hidden));
-                if (area.hidden) this.expanded.delete(row.dataset.textId);
-                else {
-                    this.expanded.add(row.dataset.textId);
-                    area.focus();
-                }
-                break;
-            }
-            case "text-remove":
-                await this.removeEntry(row);
+            case "open-texts":
+                this.openDialog("texts");
                 break;
             case "company-add":
-            case "document-add":
-                await this.addEmpty(action === "company-add" ? "company" : "document");
-                break;
-            case "company-pdf":
-                this.container.querySelector("#coverLetterCompanyPdf")?.click();
-                break;
-            case "document-pdf":
-                this.container.querySelector("#coverLetterDocumentPdf")?.click();
-                break;
-            case "company-reload":
-                await this.reloadSuggestions();
-                break;
-            case "rules-reset":
-                this.profile.activeTemplate.rules = ProfileModel.DEFAULT_RULES;
-                await this.controller.saveProfile(this.profile);
-                this.render();
-                break;
-            case "template-new":
-            case "template-copy": {
-                const base = action === "template-copy" ? this.profile.activeTemplate : {};
-                const template = ProfileModel.template({ ...base, id: "", name: action === "template-copy" ? `${base.name} (Kopie)` : "Neue Vorlage" });
-                this.profile.templates.push(template);
-                this.profile.activeTemplateId = template.id;
-                await this.controller.saveProfile(this.profile);
-                this.render();
-                this.container.querySelector('[data-template-field="name"]')?.select();
+            case "document-add": {
+                const kind = action === "company-add" ? "company" : "user";
+                const source = this.controller.addManual(this.application, this.profile, kind, kind === "company" ? "Text der Firma" : "Unterlage", "");
+                await this.controller.saveDraft(this.application);
+                this.openTexts.add(source.id);
+                this.openDialog("texts");
+                this.dialogs.querySelector(`[data-source-id="${CSS.escape(source.id)}"] [data-src-text]`)?.focus();
                 break;
             }
-            case "template-remove": {
-                if (this.profile.templates.length < 2) return;
-                const template = this.profile.activeTemplate;
-                const confirmed = await new VerifyPrompt().show(template.name, "Vorlage löschen?");
+            case "company-pdf":
+                this.dialogs.querySelector("#coverLetterCompanyPdf")?.click();
+                break;
+            case "document-pdf":
+                this.dialogs.querySelector("#coverLetterDocumentPdf")?.click();
+                break;
+            case "company-reload":
+            case "documents-reload": {
+                const kind = action === "company-reload" ? "company" : "user";
+                const confirmed = await new VerifyPrompt().show(
+                    kind === "company"
+                        ? "Die Texte aus Firma, Stelle, Anforderungen und Benefits werden neu erzeugt. Deine Änderungen an diesen Texten gehen verloren; selbst eingefügte Texte bleiben."
+                        : "Die hochgeladenen PDFs der Bewerbung werden neu gelesen. Deine Änderungen an diesen Texten gehen verloren; selbst eingefügte Texte bleiben.",
+                    "Neu erstellen?",
+                    { cancel: { class: "secondary", value: "Abbrechen" }, confirm: { class: "primary", value: "Neu erstellen" } }
+                );
                 if (!confirmed) return;
-                this.profile.templates = this.profile.templates.filter(item => item.id !== template.id);
-                this.profile.activeTemplateId = this.profile.templates[0].id;
-                await this.controller.saveProfile(this.profile);
-                this.render();
+                this.sourcesBusy = " ";
+                this.drawDialog();
+                await this.controller.regenerateSources(this.application, this.profile, kind);
+                this.sourcesBusy = "";
+                await this.controller.saveDraft(this.application);
+                this.drawDialog();
+                this.refreshLight();
                 break;
             }
             case "credit-topup":
@@ -479,18 +439,6 @@ export class CoverLetterSectionEvent {
                 break;
             case "apply-answer":
                 await this.applyAnswer(this.answer);
-                break;
-            case "key-save": {
-                const value = this.container.querySelector("[data-cl-key]")?.value.trim() ?? "";
-                if (!value) return;
-                this.controller.setOwnKey(this.profile.aiMode, value);
-                this.render();
-                Toast.show("Schlüssel in diesem Browser gespeichert.", "success");
-                break;
-            }
-            case "key-remove":
-                this.controller.setOwnKey(this.profile.aiMode, "");
-                this.render();
                 break;
             case "generate":
                 await this.generate();
@@ -663,51 +611,6 @@ export class CoverLetterSectionEvent {
         return false;
     }
 
-    async addEmpty(kind) {
-        const entry = { id: CoverLetterPrompt.id(), title: kind === "company" ? "Text der Firma" : "Unterlage", text: "", source: "text" };
-        if (kind === "company") {
-            this.draft.companyTexts.push({ ...entry, on: true, auto: false });
-            await this.controller.saveDraft(this.application);
-        } else {
-            this.profile.documentTexts.push(entry);
-            if (Array.isArray(this.draft.documentIds)) this.draft.documentIds.push(entry.id);
-            await this.controller.saveProfile(this.profile);
-            await this.controller.saveDraft(this.application);
-        }
-        this.expanded.add(entry.id);
-        this.render();
-        const row = [...this.container.querySelectorAll("[data-text-id]")].find(element => element.dataset.textId === entry.id);
-        row?.querySelector("[data-cl-text]")?.focus();
-    }
-
-    async removeEntry(row) {
-        const entry = this.entry(row);
-        if (!entry) return;
-        if (row.dataset.textKind === "document") {
-            const confirmed = await new VerifyPrompt().show(entry.title || "Unterlage", "Text für alle Bewerbungen entfernen?");
-            if (!confirmed) return;
-            this.profile.documentTexts = this.profile.documentTexts.filter(item => item.id !== entry.id);
-            await this.controller.saveProfile(this.profile);
-        } else {
-            this.draft.companyTexts = this.draft.companyTexts.filter(item => item.id !== entry.id);
-            await this.controller.saveDraft(this.application);
-        }
-        this.render();
-    }
-
-    async reloadSuggestions() {
-        const confirmed = await new VerifyPrompt().show(
-            "Die Vorschläge aus Anzeige, Anforderungen und Firmendaten werden neu erstellt. Selbst eingefügte oder geänderte Texte bleiben.",
-            "Vorschläge neu laden?",
-            { cancel: { class: "secondary", value: "Abbrechen" }, confirm: { class: "primary", value: "Neu laden" } }
-        );
-        if (!confirmed) return;
-        const own = this.draft.companyTexts.filter(entry => !entry.auto);
-        this.draft.companyTexts = [...CoverLetterPrompt.companyTexts(this.application), ...own];
-        await this.controller.saveDraft(this.application);
-        this.render();
-    }
-
     async copyPrompt() {
         await this.flush();
         const text = this.controller.task(this.application, this.profile, { revise: this.revise }).full;
@@ -716,16 +619,15 @@ export class CoverLetterSectionEvent {
             await navigator.clipboard.writeText(text);
             copied = true;
         } catch {
-            const area = this.container.querySelector("[data-cl-prompt]");
-            if (area) {
-                area.closest("details").open = true;
-                area.value = text;
-                area.select();
-                copied = document.execCommand("copy");
-            }
+            const area = document.createElement("textarea");
+            area.value = text;
+            document.body.append(area);
+            area.select();
+            copied = document.execCommand("copy");
+            area.remove();
         }
         if (copied) Toast.show("Auftrag kopiert. Jetzt im KI-Chat einfügen (Strg+V) und abschicken.", "success");
-        else await new InfoPrompt().show("Kopieren ging nicht automatisch. Bitte unter \"Auftrag an die KI ansehen\" alles markieren und kopieren.", "Kopieren");
+        else await new InfoPrompt().show("Kopieren ging nicht automatisch. Bitte unter \"Generierte Texte ansehen/anpassen\" → \"Gesamter Auftrag an die KI\" alles markieren und kopieren.", "Kopieren");
     }
 
     async applyAnswer(answer) {
@@ -739,16 +641,16 @@ export class CoverLetterSectionEvent {
         }
         await this.controller.saveDraft(this.application);
         this.answer = "";
-        this.open.add("edit");
+        this.check = null;
         this.render();
-        this.container.querySelector('details[data-step="edit"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
+        this.container.querySelector("[data-cl-edit]")?.scrollIntoView({ behavior: "smooth", block: "start" });
         Toast.show("Entwurf übernommen - jetzt in der Briefansicht bearbeiten.", "success");
         return true;
     }
 
     async generate() {
         await this.flush();
-        const mode = this.profile.aiMode === "service" && !this.aiStatus?.serviceAvailable ? "chat" : this.profile.aiMode;
+        const mode = CoverLetterTemplate.mode({ profile: this.profile, aiStatus: this.aiStatus });
         const task = this.controller.task(this.application, this.profile, { revise: this.revise });
         this.busy = true;
         this.render();
@@ -771,7 +673,7 @@ export class CoverLetterSectionEvent {
     async showPdf() {
         await this.flush();
         const missing = this.profile.missing();
-        if (missing.length) Toast.show(`Für den Briefkopf fehlt noch: ${missing.join(", ")} (Schritt 1).`, "warning");
+        if (missing.length) Toast.show(`Für den Briefkopf fehlt noch: ${missing.join(", ")} (⚙ Einstellungen → KI & Anschreiben).`, "warning");
         const bytes = this.controller.pdf(this.application, this.profile);
         const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
         window.open(url, "_blank", "noopener");
@@ -782,9 +684,7 @@ export class CoverLetterSectionEvent {
         await this.flush();
         const missing = this.profile.missing();
         if (missing.length) {
-            this.open.add("sender");
-            this.render();
-            await new InfoPrompt().show(`Für den Briefkopf fehlt noch: ${missing.join(", ")}. Bitte unter "1. Meine Angaben" eintragen.`, "Angaben fehlen");
+            await new InfoPrompt().show(`Für den Briefkopf fehlt noch: ${missing.join(", ")}. Bitte unter ⚙ Einstellungen → KI & Anschreiben → „Absender und Unterschrift“ eintragen.`, "Angaben fehlen");
             return;
         }
         if (!this.draft.recipient.length) {
