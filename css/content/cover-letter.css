@@ -262,8 +262,14 @@
    color: var(--text-main, #0f172a);
 }
 
-.cover-letter__text-title:hover,
-.cover-letter__text-title:focus {
+.cover-letter__text-title--fixed {
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+}
+
+input.cover-letter__text-title:hover,
+input.cover-letter__text-title:focus {
    border-color: var(--border-color, #cbd5e1);
    background: #ffffff;
 }

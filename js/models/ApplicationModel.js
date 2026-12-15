@@ -1,3 +1,4 @@
+import { SourcesStorage } from "../ui/coverletter/SourcesStorage.js";
 import { ApplicationStatusHistoryModel } from "./ApplicationStatusHistoryModel.js";
 import { ApplicationHistoryModel } from "./ApplicationHistoryModel.js";
 import { UploadFileModel } from "./UploadFileModel.js";
@@ -30,10 +31,18 @@ export class ApplicationModel {
             emailCoverLetter: this.emailCoverLetter ? this.emailCoverLetter.data : null,
             signature: this.signature,
             notes: this.notes,
-            coverLetterDraft: this.coverLetterDraft ? structuredClone(this.coverLetterDraft) : null,
+            coverLetterDraft: this.draftData(),
             statusHistory: this.statusHistory.map(entry => entry.data),
             history: this.history.map(entry => entry.data)
         };
+    }
+
+    /** Entwurf für den Datensatz: die KI-Texte entfallen, wenn sie in ihrer Datei gespeichert sind (SourcesStorage). */
+    draftData() {
+        if (!this.coverLetterDraft) return null;
+        const draft = structuredClone(this.coverLetterDraft);
+        if (SourcesStorage.isStored(this.coverLetterDraft)) draft.sources = [];
+        return draft;
     }
 
     set data(raw) {

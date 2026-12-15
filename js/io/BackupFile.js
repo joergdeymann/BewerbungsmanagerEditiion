@@ -32,6 +32,7 @@ export class BackupFile {
             if (!application) return;
             BackupFile.UPLOAD_FIELDS.forEach(field => add(application[field]));
             (application.resume ?? []).forEach(add);
+            add(application.coverLetterDraft?.sourcesFile);
         });
 
         return [...files.values()];
@@ -129,6 +130,7 @@ export class BackupFile {
             if (!application) return;
             BackupFile.UPLOAD_FIELDS.forEach(field => update(application[field]));
             (application.resume ?? []).forEach(update);
+            update(application.coverLetterDraft?.sourcesFile);
         });
     }
 

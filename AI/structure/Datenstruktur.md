@@ -237,3 +237,9 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   Länderkürzel und ohne Land (DIN 5008).
 - Ab 1.00.0068: Upload-Quellen tragen `fileTitle` (zuletzt übernommener Dateiname); ist `title` gleich `fileTitle`,
   folgt die Bezeichnung dem umbenannten Dateinamen (CoverLetterSources.updateTitles).
+- Ab 1.00.0069: KI-Texte in eigener Datei: `coverLetterDraft.sourcesFile` { link, originalName "ki-texte.txt" } -
+  Inhalt `{ version: 1, sources: [...] }`, verschlüsselt unter documents/<Benutzer>/<GUID>.txt (SourcesStorage).
+  Im Datensatz ist `sources` dann leer; nur wenn die Datei nicht geschrieben werden konnte, stehen die Texte im
+  Datensatz und `sourcesPending: true`. Neue Route PUT /api/document?link=... ersetzt den Inhalt einer eigenen
+  .txt-Datei (DocumentHandler.handleReplaceDocument, eigenes Limit 300/Stunde). Datensicherung/Relink nehmen die
+  Datei mit (BackupFile).

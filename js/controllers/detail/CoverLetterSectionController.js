@@ -13,6 +13,7 @@ import { SkillCache } from "../../store/SkillCache.js";
 import { ProfileFromText } from "../../ui/coverletter/ProfileFromText.js";
 import { PersonalDataFilter } from "../../ui/coverletter/PersonalDataFilter.js";
 import { LocationConstants } from "../../constants/LocationConstants.js";
+import { SourcesStorage } from "../../ui/coverletter/SourcesStorage.js";
 
 /**
  * Logik des Bereichs "Anschreiben generieren": Entwurf anlegen und speichern, Auftrag bauen, KI fragen,
@@ -250,8 +251,82 @@ export class CoverLetterSectionController {
 
     async saveDraft(application) {
         const draft = application.application.coverLetterDraft;
-        if (draft) draft.updatedAt = new Date().toISOString();
+        if (draft) {
+            draft.updatedAt = new Date().toISOString();
+            await this.storeSources(application);
+        }
         await this.repository.save(application);
+    }
+
+    /**
+     * KI-Texte aus ihrer Datei laden (verschlüsselt auf dem Server, Link im Entwurf). Ältere Entwürfe haben die Texte
+     * noch im Datensatz - sie wandern beim nächsten Speichern in die Datei.
+     * @returns {Promise<boolean>} true, wenn Texte geladen wurden.
+     */
+    async loadSources(application) {
+        const draft = this.draft(application);
+        const link = draft.sourcesFile?.link;
+        if (!link) return false;
+        if (draft[SourcesStorage.SAVED] !== undefined) return true;
+        // Konnte die Datei zuletzt nicht geschrieben werden, sind die Texte im Datensatz neuer
+        if (draft.sourcesPending && draft.sources?.length) return false;
+        const exists = await this.fileExists(link);
+        if (exists === false) {
+            // Datei gelöscht: Texte neu erzeugen, beim Speichern neue Datei anlegen
+            draft.sourcesFile = null;
+            return false;
+        }
+        const blob = exists ? await DocumentApi.download(link) : null;
+        const sources = blob ? SourcesStorage.parse(await blob.text()) : null;
+        if (!sources) {
+            // Server nicht erreichbar oder Datei unlesbar: Datei nicht überschreiben, Texte bleiben im Datensatz
+            draft[SourcesStorage.BLOCKED] = true;
+            return false;
+        }
+        draft.sources = sources;
+        delete draft[SourcesStorage.BLOCKED];
+        SourcesStorage.markStored(draft, SourcesStorage.serialize(sources));
+        return true;
+    }
+
+    /** @returns {Promise<boolean|null>} true/false = Datei vorhanden/nicht; null = Server nicht erreichbar. */
+    async fileExists(link) {
+        try {
+            const response = await fetch(`/api/document-exists?link=${encodeURIComponent(link)}`);
+            if (!response.ok) return null;
+            return Boolean((await response.json())?.exists);
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * KI-Texte in ihre Datei schreiben, wenn sie sich geändert haben (nacheinander, nie zwei Dateien gleichzeitig).
+     * Schlägt das fehl, bleiben sie im Datensatz (ApplicationModel lässt sie nur weg, wenn die Datei aktuell ist).
+     */
+    storeSources(application) {
+        const run = async () => {
+            const draft = this.draft(application);
+            if (draft[SourcesStorage.BLOCKED]) return;
+            const content = SourcesStorage.serialize(draft.sources);
+            if (draft.sourcesFile?.link && draft[SourcesStorage.SAVED] === content) return;
+            const blob = new Blob([content], { type: "text/plain" });
+            try {
+                let stored = false;
+                if (draft.sourcesFile?.link) stored = await DocumentApi.replace(draft.sourcesFile.link, blob);
+                if (!stored) {
+                    const result = await DocumentApi.upload(blob, SourcesStorage.FILE_NAME);
+                    draft.sourcesFile = { link: result.link, originalName: result.originalName || SourcesStorage.FILE_NAME };
+                }
+                SourcesStorage.markStored(draft, content);
+                delete draft.sourcesPending;
+            } catch {
+                // offline / Speicher voll: Texte bleiben im Datensatz und gelten beim nächsten Laden
+                draft.sourcesPending = true;
+            }
+        };
+        this.storing = (this.storing ?? Promise.resolve()).then(run, run);
+        return this.storing;
     }
 
     /**

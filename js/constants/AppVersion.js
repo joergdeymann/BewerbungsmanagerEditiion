@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0068";
+    static VERSION = "1.00.0070";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,17 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0070", date: "2026-12-15", changes: [
+                "KI-Dokumente anpassen: Unterlagen heißen immer wie ihre Datei unter Dokumente → Lebenslauf; der Name ist dort nicht mehr änderbar (nur selbst eingefügte Texte)"
+            ]
+        },
+        {
+            version: "1.00.0069", date: "2026-12-15", changes: [
+                "Anschreiben: die aufbereiteten KI-Texte (mit deinen Änderungen) werden als eigene Datei mit GUID-Namen verschlüsselt auf dem Server gespeichert und beim Öffnen wieder geladen - nicht mehr im Datensatz der Bewerbung",
+                "Änderungen an diesen Texten ersetzen dieselbe Datei (keine neuen Dateien bei jeder Änderung); ohne Verbindung bleiben die Texte vorerst im Datensatz"
+            ]
+        },
         {
             version: "1.00.0068", date: "2026-12-15", changes: [
                 "KI-Dokumente anpassen: die Bezeichnung einer Unterlage folgt dem Namen der Datei unter Dokumente (nach dem Umbenennen), solange sie im Dialog nicht selbst geändert wurde"

@@ -33,6 +33,28 @@ export class DocumentApi {
     }
 
     /**
+     * Ersetzt den Inhalt einer eigenen Textdatei (gleicher Link, verschlüsselt gespeichert).
+     * @param {string} link Link der Datei.
+     * @param {Blob} data Neuer Inhalt.
+     * @returns {Promise<boolean>} true = ersetzt; false = Datei nicht mehr vorhanden (404).
+     */
+    static async replace(link, data) {
+        const response = await fetch(`/api/document?link=${encodeURIComponent(link)}`, { method: "PUT", body: data });
+        if (response.status === 404) return false;
+        if (!response.ok) {
+            let message = "Speichern fehlgeschlagen.";
+            try {
+                const body = await response.json();
+                if (body?.error) message = body.error;
+            } catch {
+                // keine JSON-Antwort
+            }
+            throw new Error(message);
+        }
+        return true;
+    }
+
+    /**
      * Lädt eine hochgeladene Datei (nur eigene; fremde oder fehlende ergeben null).
      * @param {string} link Link der Datei (/documents/...).
      * @returns {Promise<Blob|null>}

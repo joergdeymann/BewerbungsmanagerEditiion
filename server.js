@@ -189,6 +189,11 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        if (pathname === "/api/document" && method === "PUT") {
+            await documentHandler.handleReplaceDocument(req, res, url);
+            return;
+        }
+
         if (pathname === "/api/delete" && method === "DELETE") {
             await documentHandler.handleDeleteDocument(req, res, url);
             return;

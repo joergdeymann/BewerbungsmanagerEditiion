@@ -293,6 +293,28 @@ const legalWithdrawal = await legalFull.render("widerruf");
 const footerFull = legalFull.footerLine();
 const footerEmpty = legalEmpty.footerLine();
 
+// Ersetzen eigener Textdateien (KI-Texte des Anschreibens)
+const replaceDoc = async (userId, link, content, address = "203.0.113.9", headers = {}) => {
+    const req = Readable.from([Buffer.from(content)]);
+    req.headers = headers;
+    req.socket = { remoteAddress: address };
+    req.userId = userId;
+    const res = jsonRes();
+    await documents.handleReplaceDocument(req, res, new URL(`http://app/api/document?link=${encodeURIComponent(link)}`));
+    return res;
+};
+const txtA = (await upload(userA, "ki-texte.txt", "alt")).body?.link || "";
+const replaceOwn = await replaceDoc(userA, txtA, "neu");
+const replaceStored = await store.crypto.readFile(store.resolveLink(txtA).filePath);
+const replaceRaw = await fs.readFile(store.resolveLink(txtA).filePath);
+const replaceForeign = await replaceDoc(userB, txtA, "boese");
+const replaceForeignAdmin = await replaceDoc(userB, txtA, "boese", "127.0.0.1");
+const replacePdf = await replaceDoc(userA, linkA, "x");
+const replaceCross = await replaceDoc(userA, txtA, "x", "203.0.113.9", { "sec-fetch-site": "cross-site" });
+const replaceMissing = await replaceDoc(userA, `/documents/${userA}/00000000-0000-0000-0000-000000000000.txt`, "x");
+const replaceLegacy = await replaceDoc(userA, legacyLink, "x", "127.0.0.1");
+const replaceAfter = await store.crypto.readFile(store.resolveLink(txtA).filePath);
+
 const ownDelete = await remove(userA, linkA);
 const ownGone = !(await exists(userA, linkA));
 
@@ -307,6 +329,10 @@ const legacyKept = await fs.stat(path.join(tempDir, "documents", "11111111-2222-
 await fs.rm(tempDir, { recursive: true, force: true });
 
 const checks = [
+    ["Ersetzen: eigene Textdatei, wieder verschlüsselt gespeichert", replaceOwn.status === 200 && replaceStored.toString() === "neu" && !replaceRaw.toString().includes("neu")],
+    ["Ersetzen: fremde Datei verweigert (auch für den Admin)", replaceForeign.status === 403 && replaceForeignAdmin.status === 403 && replaceAfter.toString() === "neu"],
+    ["Ersetzen: nur Textdateien, keine Unterlagen (PDF)", replacePdf.status === 415],
+    ["Ersetzen: fremde Herkunft, alte Dateien und fehlende Dateien abgewiesen", replaceCross.status === 403 && replaceLegacy.status === 403 && replaceMissing.status === 404],
     ["Adressen: lokale, private und reservierte Bereiche gesperrt (auch IPv6 und IPv4 in IPv6)", blockedOk.length === 0],
     ["Adressen: öffentliche Adressen erlaubt", allowedOk.length === 0],
     ["URL: nur http/https, keine Zugangsdaten, nur Standard-Ports, kein localhost, keine internen IPs (auch dezimal/hex)", rejectedWrong.length === 0],
