@@ -226,3 +226,6 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Ab 1.00.0063: beim Lesen eines Lebenslaufs (Dateiname oder Überschrift) füllt `ProfileFromText` leere Felder in
   `my-profile` (Vor-/Nachname nur gemeinsam, PLZ/Ort nur gemeinsam, nur Kopfbereich des Textes) - vor dem Filtern.
   `ProfileModel.incomplete()` = missing() + Telefon, E-Mail, Unterschrift.
+- Ab 1.00.0064: Namenserkennung mit Punkten (Kopf, Beschriftung inkl. Kontoinhaber/Unterschrift, E-Mail-Adresse,
+  Häufigkeit im ganzen Text, Zeile unter "Ort, Datum"; mindestens 3 Punkte). sessionStorage `bm-profile-scanned`:
+  Datei-IDs, die in dieser Sitzung schon für die Absenderangaben gelesen wurden.
