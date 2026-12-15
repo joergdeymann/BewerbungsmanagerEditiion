@@ -575,7 +575,10 @@ export class ImportEditTab extends BaseEditTab {
         const info = this.root.querySelector("#importHistorySearchInfo");
 
         empty.style.display = entries.length ? "none" : "";
-        list.innerHTML = "";
+        // Nur die Einträge neu aufbauen - die Suchleiste (erstes Element der Liste) bleibt mit ihrem Inhalt stehen
+        list.querySelectorAll(".import-history-row").forEach(row => row.remove());
+        const searchBox = this.root.querySelector("#importHistorySearchBox");
+        if (searchBox) searchBox.hidden = !entries.length;
 
         // Wortsuche: nur Einträge mit Treffer, je Eintrag die Fundstellen mit Umgebung
         const hits = new Map(entries.map(entry => [entry.id, term ? ImportSource.find(entry.content, term) : null]));
