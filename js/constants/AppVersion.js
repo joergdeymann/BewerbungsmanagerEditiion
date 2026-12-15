@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0073";
+    static VERSION = "1.00.0076";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,23 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0076", date: "2026-12-15", changes: [
+                "Firmenbeschreibung: ein Menü wird nur erkannt, wenn mindestens zwei typische Menüpunkte (Leistungen, Karriere, Kontakt ...) darin stehen - Aufzählungen mit ein, zwei Wörtern bleiben erhalten"
+            ]
+        },
+        {
+            version: "1.00.0075", date: "2026-12-15", changes: [
+                "Firmenbeschreibung: von Websites fällt nur das Menü am Seitenanfang weg (z.B. \"Wegbeschreibung Leistungen Karriere Tie7 Space\"); Impressum, Datenschutz, Standortzeilen, Termine und Zwischenüberschriften bleiben wie gewünscht erhalten (Filter aus 1.00.0074 zurückgenommen)"
+            ]
+        },
+        {
+            version: "1.00.0074", date: "2026-12-15", changes: [
+                "Firmenbeschreibung: von Websites werden nur ganze Sätze ergänzt - keine Menüpunkte (\"Leistungen\", \"Karriere\"), Überschriften oder Neuigkeiten mit Datum",
+                "Firmenbeschreibung ohne \"Impressum: https://...\"/\"Datenschutz: ...\" und ohne Standortzeilen (Ort, \"Hauptbüro\", Adresse)",
+                "Standorte: \"Hauptbüro\"/\"Hauptsitz\" und Adressen wie \"Dieselstraße 6, Osnabrück, 49076, DE\" werden erkannt; Sätze werden nicht mehr nach \"11.\" oder \"z.B.\" getrennt"
+            ]
+        },
         {
             version: "1.00.0073", date: "2026-12-15", changes: [
                 "Import für alle Berufe: Stellenbezeichnungen und Kenntnisse aus 18 Berufsfeldern (u.a. Pflege, Elektro, Handwerk, Lager/Logistik, Buchhaltung, Büro, Vertrieb, Gastronomie, Erziehung, Produktion, Kfz, Ingenieurwesen, Recht, Medien, Labor), gruppiert in js/constants/ProfessionConstants.js",

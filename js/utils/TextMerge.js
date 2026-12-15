@@ -23,7 +23,8 @@ export class TextMerge {
      */
     static sentences(text) {
         return String(text ?? "")
-            .split(/(?<=[.!?])\s+|\n+/u)
+            // Nicht trennen nach Tagesangaben ("11. November") und üblichen Abkürzungen ("z.B.", "Nr.", "ca.")
+            .split(/(?<!(?:^|\s)\d{1,2}\.)(?<!(?:^|\s)(?:z\.\s?B|ca|Nr|bzw|u\.\s?a|Dr|Hr|Fr|St|usw|etc|inkl|ggf|evtl|vgl|bspw)\.)(?<=[.!?])\s+|\n+/iu)
             .map(sentence => sentence.trim())
             .filter(Boolean);
     }
@@ -74,14 +75,16 @@ export class TextMerge {
      * @param {string} existing Vorhandener Text (auch leer).
      * @param {string} incoming Neuer Text.
      * @param {number} [limit] Höchstzahl angehängter Sätze.
+     * @param {(sentence: string) => boolean} [accept] Nur Sätze übernehmen, für die das true liefert.
      * @returns {string} Text mit den neuen Sätzen.
      */
-    static supplementText(existing, incoming, limit = Infinity) {
+    static supplementText(existing, incoming, limit = Infinity, accept = () => true) {
         const known = TextMerge.sentences(existing);
         const added = [];
 
         for (const sentence of TextMerge.sentences(incoming)) {
             if (added.length >= limit) break;
+            if (!accept(sentence)) continue;
             if (TextMerge.isCovered(sentence, [...known, ...added])) continue;
 
             added.push(sentence);

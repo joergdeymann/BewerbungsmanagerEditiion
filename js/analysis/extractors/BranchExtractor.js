@@ -1,3 +1,4 @@
+import { LocationConstants } from "../../constants/LocationConstants.js";
 import { BranchConstants } from "../../constants/BranchConstants.js";
 
 /**
@@ -115,6 +116,11 @@ export class BranchExtractor {
      */
     parseAddress(line) {
         const parts = line.split(",").map(part => part.trim()).filter(Boolean);
+        // "..., Osnabrück, 49076, DE": Länderkürzel hinter der Postleitzahl
+        let countryCode = "";
+        if (parts.length > 2 && /^\p{L}{2,3}$/u.test(parts[parts.length - 1]) && /^\d{4,5}$/.test(parts[parts.length - 2])) {
+            countryCode = parts.pop();
+        }
         const tail = (parts.pop() ?? "").match(/^(?:(.+?)\s+)?(\d{4,5})$/);
         if (!tail) return null;
 
@@ -127,7 +133,7 @@ export class BranchExtractor {
             houseNumber: split ? split[2].trim() : "",
             zip: tail[2],
             city,
-            country: BranchConstants.COUNTRY_NAMES[(tail[1] ?? "").toLowerCase()] ?? ""
+            country: BranchConstants.COUNTRY_NAMES[(tail[1] ?? "").toLowerCase()] ?? (countryCode ? LocationConstants.countryOf(countryCode) : "")
         };
     }
 }

@@ -16,6 +16,10 @@ import { UiContact } from "../js/ui/detail/UiContact.js";
 import { AppModel } from "../js/models/AppModel.js";
 import { SkillAliasConstants } from "../js/constants/SkillAliasConstants.js";
 import { ProfessionConstants } from "../js/constants/ProfessionConstants.js";
+import { CompanyExtractor } from "../js/analysis/extractors/CompanyExtractor.js";
+import { BranchExtractor } from "../js/analysis/extractors/BranchExtractor.js";
+import { TextMerge } from "../js/utils/TextMerge.js";
+import { ImportConstants } from "../js/constants/ImportConstants.js";
 import { LocationExtractor } from "../js/analysis/extractors/LocationExtractor.js";
 
 // Verifiziert die Sprint-Punkte aus AI/workflow/WORKFLOW.md am Ferchau-Beispieltext.
@@ -531,6 +535,27 @@ for (const [label, ok] of benefitChecks) {
     const noField = ProfessionConstants.detect("Mitarbeiter (m/w/d)", []) === "" && ProfessionConstants.detect("", ["datev", "hgb", "finanzbuchhaltung"]) === "FINANCE";
     console.log(`${noField ? "OK    " : "FEHLER"} | Berufsfeld nur bei genug Hinweisen`);
     if (!noField) failed++;
+}
+
+// Firmenbeschreibung: Menü der Website fällt weg, alles andere bleibt
+{
+    const site = "Wegbeschreibung\nLeistungen\nKarriere\nTie7 Space\nAm 11. November 2026 sind wir wieder auf der Karrieremesse CHANCE an der Hochschule Osnabrück vertreten.\nSubnavi\nFührungsebene\nDein Einfluss\nBei uns kannst Du eigene Projekte voranbringen und selbstständig arbeiten.";
+    const merged = TextMerge.supplementText("Vorhandener Text.", site, 10, sentence => !ImportConstants.menuLines(site).has(sentence));
+    const info = ["Wir entwickeln Software.", "Impressum: https://www.gs-it-group.com/de/impressum", "Osnabrück", "Hauptbüro", "Dieselstraße 6, Osnabrück, 49076, DE"];
+    const description = new CompanyExtractor(info, info).extractDescription();
+    const branch = new BranchExtractor(["Standorte", "Osnabrück", "Hauptbüro", "Dieselstraße 6, Osnabrück, 49076, DE"]).extract();
+    const descriptionChecks = [
+        ["Website-Ergänzung ohne Menü (Wegbeschreibung, Leistungen, Karriere, Tie7 Space)", merged === "Vorhandener Text. Am 11. November 2026 sind wir wieder auf der Karrieremesse CHANCE an der Hochschule Osnabrück vertreten. Subnavi Führungsebene Dein Einfluss Bei uns kannst Du eigene Projekte voranbringen und selbstständig arbeiten."],
+        ["Aufzählung am Anfang ist kein Menü", ImportConstants.menuLines("Java\nPython\nCloud\nWir entwickeln Software.").size === 0 && ImportConstants.menuLines("Pflege\nBetreuung\nKarriere\nWir sind da.").size === 0],
+        ["Menü nur am Anfang, nicht bei Text ohne Menü", ImportConstants.menuLines("Wir sind ein Team.\nKarriere\nWerte").size === 0 && ImportConstants.menuLines("Navigation überspringen\nÜber uns\nNews\nText.").size === 3],
+        ["Beschreibung behält Impressum, Datenschutz und Standortzeilen", description.includes("Impressum: https://www.gs-it-group.com/de/impressum") && description.includes("Hauptbüro") && description.includes("Dieselstraße 6, Osnabrück, 49076, DE")],
+        ["Sätze nicht nach \"11.\" oder \"z.B.\" getrennt", TextMerge.sentences("Am 11. November sind wir da. Wir nutzen z.B. Java.").length === 2],
+        ["Standort \"Hauptbüro\" mit Adresse \"..., 49076, DE\"", branch.primary?.city === "Osnabrück" && branch.primary?.zip === "49076" && branch.primary?.street === "Dieselstraße" && branch.primary?.country === "Deutschland"]
+    ];
+    for (const [label, ok] of descriptionChecks) {
+        console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
+        if (!ok) failed++;
+    }
 }
 
 // Statistik der Jobbörse, Benefits in den Anforderungen, REST-APIs als Kenntnis

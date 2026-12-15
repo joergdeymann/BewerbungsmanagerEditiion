@@ -122,6 +122,44 @@ export class ImportConstants {
     /** Höchstzahl ergänzter Sätze der Firmenbeschreibung je Seite. */
     static MAX_SUPPLEMENT_SENTENCES = 5;
 
+    /** Zeilen, die das Menü einer Website einleiten oder selbst Menü sind. */
+    static NAVIGATION_LINES = ["navigation überspringen", "zum inhalt springen", "zum inhalt", "zur navigation", "skip to content", "skip navigation", "menü", "menu", "hauptmenü", "navigation"];
+
+    /** Typische Menüpunkte einer Firmenwebsite - erst wenn einer davon vorkommt, gilt eine Folge als Menü. */
+    static MENU_WORDS = ["home", "startseite", "über uns", "unternehmen", "leistungen", "produkte", "lösungen", "services", "service", "referenzen", "projekte", "karriere", "jobs", "stellenangebote", "news", "aktuelles", "presse", "blog", "kontakt", "kontakt aufnehmen", "anfahrt", "wegbeschreibung", "team", "impressum", "datenschutz", "standorte", "downloads", "faq", "shop", "login", "suche", "about", "about us", "careers", "contact", "products", "solutions"];
+
+    /** Ein Menüpunkt hat höchstens so viele Wörter und kein Satzzeichen am Ende. */
+    static MENU_ITEM_MAX_WORDS = 3;
+
+    /**
+     * Menü einer Website: die Folge kurzer Zeilen am Anfang des Textes ("Wegbeschreibung", "Leistungen",
+     * "Karriere", "Tie7 Space"), bevor der eigentliche Inhalt beginnt - mindestens zwei solcher Zeilen, und
+     * mindestens zwei davon typische Menüpunkte (MENU_WORDS) oder ein Hinweis wie "Navigation überspringen".
+     * Eine Aufzählung am Anfang ("Java", "Python", "Cloud") ist so kein Menü; kurze Zeilen weiter unten
+     * (Aufzählungen, Zwischenüberschriften) werden nie entfernt.
+     * @param {string} text Text der Seite (Zeilen).
+     * @returns {Set<string>} Menüpunkte.
+     */
+    static menuLines(text) {
+        const lines = String(text ?? "").split(/\n+/).map(line => line.trim()).filter(Boolean);
+        const run = [];
+        for (const line of lines) {
+            const lower = line.toLowerCase();
+            if (ImportConstants.NAVIGATION_LINES.includes(lower)) {
+                run.push(line);
+                continue;
+            }
+            const isItem = line.split(/\s+/).length <= ImportConstants.MENU_ITEM_MAX_WORDS && !/[.!?:,;]$/.test(line) && !/https?:\/\/|www\./i.test(line);
+            if (!isItem) break;
+            run.push(line);
+        }
+        const lower = run.map(line => line.toLowerCase());
+        const marked = lower.some(line => ImportConstants.NAVIGATION_LINES.includes(line));
+        const menuWords = lower.filter(line => ImportConstants.MENU_WORDS.includes(line)).length;
+        if (run.length >= 2 && (marked || menuWords >= 2)) return new Set(run);
+        return new Set(run.filter(line => ImportConstants.NAVIGATION_LINES.includes(line.toLowerCase())));
+    }
+
     /** Anzeige im Kopfbereich (rechts unten): Element und Dauer, die das Ergebnis stehen bleibt. */
     static STATUS_SELECTOR = "#importStatusBar";
     static STATUS_HIDE_MS = 3000;
