@@ -37,12 +37,11 @@ export class ApplicationModel {
         };
     }
 
-    /** Entwurf für den Datensatz: die KI-Texte entfallen, wenn sie in ihrer Datei gespeichert sind (SourcesStorage). */
+    /** Entwurf für den Datensatz: Texte und Brieftext entfallen, wenn sie in ihrer Datei gespeichert sind (SourcesStorage). */
     draftData() {
         if (!this.coverLetterDraft) return null;
         const draft = structuredClone(this.coverLetterDraft);
-        if (SourcesStorage.isStored(this.coverLetterDraft)) draft.sources = [];
-        return draft;
+        return SourcesStorage.isStored(this.coverLetterDraft) ? SourcesStorage.strip(draft) : draft;
     }
 
     set data(raw) {

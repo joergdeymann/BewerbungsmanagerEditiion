@@ -251,25 +251,31 @@ export class CoverLetterSectionController {
 
     async saveDraft(application) {
         const draft = application.application.coverLetterDraft;
-        if (draft) {
-            draft.updatedAt = new Date().toISOString();
-            await this.storeSources(application);
+        if (!draft) {
+            await this.repository.save(application);
+            return;
         }
-        await this.repository.save(application);
+        draft.updatedAt = new Date().toISOString();
+        // Zuerst im Gerät sichern (enthält den Inhalt, solange die Datei nicht aktuell ist), dann die Datei schreiben
+        // und den Datensatz ohne Inhalt speichern
+        const stored = SourcesStorage.isStored(draft);
+        if (!stored) await this.repository.save(application);
+        await this.storeSources(application);
+        if (stored || SourcesStorage.isStored(draft)) await this.repository.save(application);
     }
 
     /**
-     * KI-Texte aus ihrer Datei laden (verschlüsselt auf dem Server, Link im Entwurf). Ältere Entwürfe haben die Texte
-     * noch im Datensatz - sie wandern beim nächsten Speichern in die Datei.
-     * @returns {Promise<boolean>} true, wenn Texte geladen wurden.
+     * Inhalt des Entwurfs (KI-Texte, Brieftext, E-Mail ...) aus seiner Datei laden (verschlüsselt auf dem Server, Link
+     * im Entwurf). Ältere Entwürfe haben den Inhalt noch im Datensatz - er wandert beim nächsten Speichern in die Datei.
+     * @returns {Promise<boolean>} true, wenn der Inhalt geladen wurde.
      */
     async loadSources(application) {
         const draft = this.draft(application);
         const link = draft.sourcesFile?.link;
         if (!link) return false;
         if (draft[SourcesStorage.SAVED] !== undefined) return true;
-        // Konnte die Datei zuletzt nicht geschrieben werden, sind die Texte im Datensatz neuer
-        if (draft.sourcesPending && draft.sources?.length) return false;
+        // Konnte die Datei zuletzt nicht geschrieben werden, ist der Inhalt im Datensatz neuer
+        if (draft.sourcesPending) return false;
         const exists = await this.fileExists(link);
         if (exists === false) {
             // Datei gelöscht: Texte neu erzeugen, beim Speichern neue Datei anlegen
@@ -277,15 +283,20 @@ export class CoverLetterSectionController {
             return false;
         }
         const blob = exists ? await DocumentApi.download(link) : null;
-        const sources = blob ? SourcesStorage.parse(await blob.text()) : null;
-        if (!sources) {
-            // Server nicht erreichbar oder Datei unlesbar: Datei nicht überschreiben, Texte bleiben im Datensatz
+        const content = blob ? SourcesStorage.parse(await blob.text()) : null;
+        if (!content) {
+            // Server nicht erreichbar oder Datei unlesbar: Datei nicht überschreiben, Inhalt bleibt im Datensatz
             draft[SourcesStorage.BLOCKED] = true;
             return false;
         }
-        draft.sources = sources;
+        // Ältere Datei (nur Texte): Brieftext usw. aus dem Datensatz übernehmen
+        Object.entries(content).forEach(([key, value]) => {
+            draft[key] = value;
+        });
         delete draft[SourcesStorage.BLOCKED];
-        SourcesStorage.markStored(draft, SourcesStorage.serialize(sources));
+        // Fehlt in der Datei etwas (ältere Fassung), gilt sie als nicht aktuell und wird beim Speichern ergänzt
+        const complete = Object.keys(SourcesStorage.CONTENT_KEYS).every(key => key in content);
+        SourcesStorage.markStored(draft, complete ? SourcesStorage.serialize(draft) : "");
         return true;
     }
 
@@ -308,7 +319,7 @@ export class CoverLetterSectionController {
         const run = async () => {
             const draft = this.draft(application);
             if (draft[SourcesStorage.BLOCKED]) return;
-            const content = SourcesStorage.serialize(draft.sources);
+            const content = SourcesStorage.serialize(draft);
             if (draft.sourcesFile?.link && draft[SourcesStorage.SAVED] === content) return;
             const blob = new Blob([content], { type: "text/plain" });
             try {
@@ -493,8 +504,22 @@ export class CoverLetterSectionController {
     }
 
     fileName(application) {
-        const company = String(application.company?.name || "Bewerbung").replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
-        return `Anschreiben ${company}.pdf`;
+        return `Anschreiben ${this.companyFilePart(application)}.pdf`;
+    }
+
+    /** Dateiname der E-Mail (Textdatei unter Dokumente → Email-Anschreiben). */
+    emailFileName(application) {
+        return `E-Mail-Anschreiben ${this.companyFilePart(application)}.txt`;
+    }
+
+    companyFilePart(application) {
+        return String(application.company?.name || "Bewerbung").replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+    }
+
+    /** E-Mail als Text zum Kopieren: Betreff, Leerzeile, Text mit Grußformel und Name. */
+    emailText(profile, draft) {
+        const subject = draft.email?.subject || draft.subject || "";
+        return `${subject ? `Betreff: ${subject}\n\n` : ""}${this.emailBody(profile, draft)}\n`;
     }
 
     /**

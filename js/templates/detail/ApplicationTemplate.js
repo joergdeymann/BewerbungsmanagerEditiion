@@ -310,6 +310,7 @@ ${HtmlUtils.escape(application.application?.notes ?? "")}</textarea>
                 </span>
                 <span>
                     <button type="button" class="secondary" data-view-upload="${HtmlUtils.escape(file.link)}">Anzeigen</button>
+                    ${/\.txt$/i.test(file.link) ? `<button type="button" class="secondary" data-copy-upload="${HtmlUtils.escape(file.link)}">Kopieren</button>` : ""}
                     <button type="button" class="secondary" data-download-upload="${HtmlUtils.escape(file.link)}" data-download-name="${HtmlUtils.escape(file.downloadName)}">Download</button>
                     <button type="button" class="danger" data-remove-upload="${HtmlUtils.escape(file.id)}" data-upload-field="${field}">-</button>
                 </span>

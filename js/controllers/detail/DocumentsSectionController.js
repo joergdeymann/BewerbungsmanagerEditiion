@@ -2,12 +2,34 @@ import { UploadFileModel } from "../../models/UploadFileModel.js";
 import { VerifyPrompt } from "../../views/windows/VerifyPrompt.js";
 import { InfoPrompt } from "../../views/windows/InfoPrompt.js";
 import { DocumentApi } from "../../api/DocumentApi.js";
+import { Toast } from "../../views/windows/Toast.js";
 import { FileConstants } from "../../../shared/FileConstants.js";
 
 export class DocumentsSectionController {
 
     constructor(repository) {
         this.repository = repository;
+    }
+
+    /** Inhalt einer Textdatei in die Zwischenablage. */
+    async copyFile(link) {
+        const blob = await DocumentApi.download(link);
+        if (!blob) {
+            await new InfoPrompt().show("Die Datei ist nicht verfügbar.", "Datei nicht gefunden");
+            return;
+        }
+        const text = await blob.text();
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            const area = document.createElement("textarea");
+            area.value = text;
+            document.body.append(area);
+            area.select();
+            document.execCommand("copy");
+            area.remove();
+        }
+        Toast.show("Text kopiert - jetzt in die E-Mail einfügen (Strg+V).", "success");
     }
 
     async viewFile(link) {
