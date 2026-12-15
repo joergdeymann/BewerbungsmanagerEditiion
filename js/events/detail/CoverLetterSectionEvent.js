@@ -165,6 +165,8 @@ export class CoverLetterSectionEvent {
 
     openDialog(name) {
         this.dialogName = name;
+        // Datei unter Dokumente umbenannt? Bezeichnung der Unterlage nachziehen
+        if (this.controller.updateUploadTitles(this.application)) this.saveDraftLater();
         this.drawDialog();
         const dialog = this.dialogs.querySelector("dialog");
         if (dialog && !dialog.open) dialog.showModal();

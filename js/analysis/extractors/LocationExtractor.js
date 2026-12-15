@@ -21,12 +21,35 @@ export class LocationExtractor {
                 const prefix = line.slice(0, match.index);
                 if (/\d+\s*-\s*$/.test(prefix)) continue;
 
-                const country = LocationConstants.countryName(match[1]);
+                let country = LocationConstants.countryName(match[1]);
+                let city = match[3].trim();
 
-                return { country: country, zip: match[2], city: match[3].trim() };
+                // "Dieselstraße 6, Osnabrück, 49076, DE": hinter der PLZ steht das Land, der Ort davor
+                const countryAfter = LocationConstants.countryOf(city);
+                if (countryAfter) {
+                    const before = this.cityBefore(prefix);
+                    if (!before) continue;
+                    country = countryAfter;
+                    city = before;
+                }
+
+                return { country: country, zip: match[2], city };
             }
         }
         return null;
+    }
+
+    /**
+     * Ort vor der PLZ ("..., Osnabrück, 49076"): letzter Abschnitt vor der PLZ ohne Ziffern.
+     * @param {string} prefix Text vor der PLZ.
+     * @returns {string} Ort oder "".
+     */
+    cityBefore(prefix) {
+        const parts = prefix.split(",").map(part => part.trim()).filter(Boolean);
+        const last = parts.pop() ?? "";
+        if (!last || /\d/.test(last) || LocationConstants.countryOf(last)) return "";
+        const match = last.match(new RegExp(`^${LocationConstants.CITY_NAME_REGEX.source}$`, "u"));
+        return match ? match[0].trim() : "";
     }
 
     // Nur fuer Kopfzeilen von Jobboersen ("Osnabrück, Niedersachsen, Deutschland · Vor 2 Monaten").

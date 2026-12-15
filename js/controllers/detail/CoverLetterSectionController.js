@@ -12,6 +12,7 @@ import { CoverLetterSources } from "../../ui/coverletter/CoverLetterSources.js";
 import { SkillCache } from "../../store/SkillCache.js";
 import { ProfileFromText } from "../../ui/coverletter/ProfileFromText.js";
 import { PersonalDataFilter } from "../../ui/coverletter/PersonalDataFilter.js";
+import { LocationConstants } from "../../constants/LocationConstants.js";
 
 /**
  * Logik des Bereichs "Anschreiben generieren": Entwurf anlegen und speichern, Auftrag bauen, KI fragen,
@@ -70,7 +71,14 @@ export class CoverLetterSectionController {
         delete draft.companyTexts;
         delete draft.documentIds;
         draft.recipient = CoverLetterSectionController.uniqueLines(Array.isArray(draft.recipient) ? draft.recipient : []);
-        if (!draft.recipient.length) draft.recipient = this.recipient(application);
+        // Anschrift folgt den Firmendaten, solange sie nicht von Hand geändert wurde (recipientAuto = zuletzt erzeugt).
+        // Ältere Entwürfe ohne Merker: mit Länderkürzel vor der PLZ ("D-49076") stammen sie von der App.
+        const computed = this.recipient(application);
+        const auto = typeof draft.recipientAuto === "string"
+            ? JSON.stringify(draft.recipient) === draft.recipientAuto
+            : draft.recipient.some(line => /^[A-Z]{1,3}-\d{4,5}\b/.test(line));
+        if (!draft.recipient.length || auto) draft.recipient = computed;
+        draft.recipientAuto = JSON.stringify(draft.recipient) === JSON.stringify(computed) ? JSON.stringify(computed) : (draft.recipientAuto ?? "");
         if (typeof draft.withEmail !== "boolean") draft.withEmail = true;
         if (draft.email && typeof draft.email !== "object") draft.email = null;
         return draft;
@@ -158,6 +166,11 @@ export class CoverLetterSectionController {
         return filled;
     }
 
+    /** Bezeichnungen der Unterlagen an umbenannte Dateien anpassen (ohne PDFs zu lesen). @returns {boolean} geändert */
+    updateUploadTitles(application) {
+        return CoverLetterSources.updateTitles(this.draft(application).sources, this.uploads(application));
+    }
+
     /** Meine Kenntnisse (gleicher Speicher wie die Bewerbungen). */
     async skills() {
         try {
@@ -209,9 +222,19 @@ export class CoverLetterSectionController {
             contact = new ContactModel();
             contact.data = raw;
         }
-        const lines = application.company?.address?.lines?.(application.company, contact) ?? [];
+        const address = application.company?.address;
+        const lines = address?.lines?.(application.company, contact) ?? [];
+        // Inland (DIN 5008): PLZ ohne Länderkürzel ("49076 Osnabrück" statt "D-49076 Osnabrück"), ohne Land
+        const country = LocationConstants.countryOf(address?.city?.country) || LocationConstants.countryOf(address?.city?.zipCountry);
+        const domestic = !country || country === LocationConstants.DEFAULT_COUNTRY;
+        const cityText = address?.city?.text;
+        if (domestic && cityText) {
+            const plain = `${address.city.zip ?? ""} ${address.city.city ?? ""}`.trim();
+            const index = lines.indexOf(cityText);
+            if (index >= 0) lines[index] = plain;
+        }
         if (!lines.length && application.company?.name) lines.push(application.company.name);
-        return CoverLetterSectionController.uniqueLines(lines.filter(line => line && line !== "Deutschland"));
+        return CoverLetterSectionController.uniqueLines(lines.filter(line => line && !(domestic && LocationConstants.countryOf(line))));
     }
 
     /** Doppelte Zeilen der Anschrift entfernen (z.B. Firmenname zweimal, Ansprechpartner = Firma). */
@@ -239,6 +262,7 @@ export class CoverLetterSectionController {
      */
     task(application, profile, options = {}) {
         const draft = this.draft(application);
+        this.updateUploadTitles(application);
         const withoutSalutation = text => CoverLetterHtml.withoutSalutation(String(text ?? "").split(/\n\s*\n/)).join("\n\n");
         return CoverLetterPrompt.build({
             app: application,

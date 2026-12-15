@@ -149,11 +149,37 @@ export class CoverLetterSources {
             }
         });
         const kept = (sources ?? []).filter(source => source.type === "manual" || (source.type === "upload" && uploadIds.has(source.fileId)));
+        CoverLetterSources.updateTitles(kept, uploads);
         const known = new Set(kept.filter(source => source.type === "upload").map(source => source.fileId));
         const missing = uploads.filter(file => !known.has(file.id));
         const companyManual = kept.filter(source => source.kind === "company");
         const user = kept.filter(source => source.kind === "user");
         return { sources: [...data, ...companyManual, ...(skillSource ? [keep(skillSource)] : []), ...user], missing };
+    }
+
+    /**
+     * Bezeichnung der Unterlagen folgt dem Namen der Datei (Dokumente → Lebenslauf), solange sie im Dialog nicht
+     * selbst geändert wurde (fileTitle = zuletzt übernommener Dateiname).
+     * @returns {boolean} true, wenn sich etwas geändert hat.
+     */
+    static updateTitles(sources, uploads) {
+        const byId = new Map((uploads ?? []).map(file => [file.id, file]));
+        let changed = false;
+        (sources ?? []).forEach(source => {
+            if (source.type !== "upload") return;
+            const name = CoverLetterSources.fileTitle(byId.get(source.fileId)?.name);
+            if (!name || name === source.fileTitle) return;
+            const auto = typeof source.fileTitle !== "string" || source.title === source.fileTitle;
+            if (auto) source.title = name;
+            source.fileTitle = name;
+            changed = true;
+        });
+        return changed;
+    }
+
+    /** Name einer Datei als Bezeichnung (ohne .pdf). */
+    static fileTitle(name) {
+        return String(name ?? "").replace(/\.pdf$/i, "").trim();
     }
 
     /** Quelle aus einer gelesenen PDF der Bewerbung. */
@@ -164,7 +190,8 @@ export class CoverLetterSources {
             type: "upload",
             fileId: file.id,
             link: file.link ?? "",
-            title: String(file.name ?? "Unterlage").replace(/\.pdf$/i, ""),
+            title: CoverLetterSources.fileTitle(file.name) || "Unterlage",
+            fileTitle: CoverLetterSources.fileTitle(file.name) || "Unterlage",
             generated: PersonalDataFilter.user(text, profile),
             edited: null,
             on: true,

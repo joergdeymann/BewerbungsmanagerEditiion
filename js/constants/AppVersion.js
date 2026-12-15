@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0066";
+    static VERSION = "1.00.0068";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,17 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0068", date: "2026-12-15", changes: [
+                "KI-Dokumente anpassen: die Bezeichnung einer Unterlage folgt dem Namen der Datei unter Dokumente (nach dem Umbenennen), solange sie im Dialog nicht selbst geändert wurde"
+            ]
+        },
+        {
+            version: "1.00.0067", date: "2026-12-15", changes: [
+                "Import: Adressen wie \"Dieselstraße 6, Osnabrück, 49076, DE\" werden richtig gelesen (Ort vor der PLZ, Land dahinter)",
+                "Anschreiben: Firmenanschrift im Inland ohne \"D-\" vor der PLZ und ohne Land; sie folgt geänderten Firmendaten, solange sie nicht von Hand geändert wurde"
+            ]
+        },
         {
             version: "1.00.0066", date: "2026-12-15", changes: [
                 "Anschreiben: deine bewerteten Kenntnisse gehen mit an die KI (zur Stelle passende zuerst); in den KI-Einstellungen abwählbar",
