@@ -60,6 +60,51 @@ export class SpellCheck {
         return result;
     }
 
+    /** Rechtsformen, vor denen ein Firmenname steht ("Hansaglo GmbH", "Muster & Co. KG"). */
+    static LEGAL_FORM = /(?:^|[\s(])(?:gGmbH|GmbH|mbH|AG|KGaA|KG|OHG|GbR|UG|SE|PartG|e\.\s?K\.|e\.\s?V\.|eG|Co\.\s?KG|Inc\.?|Ltd\.?|LLC|Corp\.?|S\.A\.|B\.V\.|N\.V\.|S\.p\.A\.|AB|A\/S|SAS|SARL|Holding)(?=$|[\s,.;:)!?])/gu;
+
+    /** Wort sieht nach einem Namen aus: "G&S", "SatConnect", "iPhone", "SAP", "H2O". */
+    static NAME_LIKE = /^(?:\S*&\S*|\p{L}*\p{Ll}\p{Lu}\p{L}*|\p{Lu}{2,}\p{L}*|\p{L}+\d[\p{L}\d]*|\d+\p{L}[\p{L}\d]*)$/u;
+
+    /**
+     * Rechtschreib-Fundstellen in Namen entfernen (Grammatik bleibt):
+     * - bekannte Namen (Firma, Ansprechpartner, Absender), wo sie im Text stehen
+     * - bis zu vier Wörter direkt vor einer Rechtsform (GmbH, AG, KG ...)
+     * - Wörter, die nach einem Namen aussehen (mit &, Großbuchstaben im Wort, nur Großbuchstaben, mit Ziffern)
+     * @param {object[]} matches Antwort von LanguageTool (offset/length im Gesamttext).
+     * @param {string} text Gesamttext.
+     * @param {string[]} [names] Bekannte Namen.
+     * @returns {object[]} Fundstellen ohne Namen.
+     */
+    static ignoreNames(matches, text, names = []) {
+        const value = String(text ?? "");
+        const spans = [];
+        const escape = word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        names.map(name => String(name ?? "").trim()).filter(name => name.length >= 2).forEach(name => {
+            const pattern = new RegExp(escape(name).replace(/\s+/g, "\\s+"), "giu");
+            for (const found of value.matchAll(pattern)) spans.push([found.index, found.index + found[0].length]);
+        });
+        for (const found of value.matchAll(SpellCheck.LEGAL_FORM)) {
+            const formStart = found.index + (found[0].length - found[0].trimStart().length);
+            // Bis zu vier Wörter davor (Großbuchstabe, &, Bindestrich, Ziffern), nicht über Satzzeichen/Zeilen hinweg
+            const before = value.slice(Math.max(0, formStart - 80), formStart);
+            const name = before.match(/((?:[\p{Lu}\d&][\p{L}\d&.'-]*[ \t]+(?:&[ \t]+)?){1,4})$/u);
+            const start = name ? formStart - name[1].length : formStart;
+            spans.push([start, found.index + found[0].length]);
+        }
+        const isSpelling = match => {
+            const rule = match.rule ?? {};
+            return rule.issueType === "misspelling" || rule.category?.id === "TYPOS" || /SPELL|MORFOLOGIK/i.test(String(rule.id ?? ""));
+        };
+        return (matches ?? []).filter(match => {
+            if (!isSpelling(match)) return true;
+            const start = match.offset;
+            const end = match.offset + match.length;
+            if (spans.some(([from, to]) => start >= from && end <= to)) return false;
+            return !SpellCheck.NAME_LIKE.test(value.slice(start, end));
+        });
+    }
+
     /**
      * Nach einer Ersetzung: spätere Fundstellen im selben Bereich verschieben, überlappende entfernen.
      * @returns {object[]} Neue Liste (ohne die angewendete Fundstelle).
