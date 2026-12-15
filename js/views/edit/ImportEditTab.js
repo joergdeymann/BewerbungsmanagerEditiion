@@ -1,3 +1,4 @@
+import { ImportSource } from "../../utils/ImportSource.js";
 import { BaseEditTab } from "./BaseEditTab.js";
 import { ImportEditTemplate } from "../../templates/edit/ImportEditTemplate.js";
 import { ImportedTextModel } from "../../models/ImportedTextModel.js";
@@ -46,6 +47,12 @@ export class ImportEditTab extends BaseEditTab {
         input.onblur = () => this.commitIfChanged();
         this.root.querySelector("#fetchUrl").onclick = () => this.fetchFromUrl();
         this.root.querySelector("#openLinkedIn").onclick = () => this.openLinkedIn();
+
+        const search = this.root.querySelector("#importHistorySearch");
+        if (search) search.oninput = () => {
+            this.searchTerm = search.value;
+            this.renderHistory();
+        };
 
         this.renderHistory();
         ImportInbox.subscribe(payload => this.importFromPayload(payload), () => this.root.isConnected);
@@ -564,22 +571,40 @@ export class ImportEditTab extends BaseEditTab {
         if (!list) return;
 
         const entries = this.application.importedRawData;
+        const term = String(this.searchTerm ?? "").trim();
+        const info = this.root.querySelector("#importHistorySearchInfo");
 
         empty.style.display = entries.length ? "none" : "";
         list.innerHTML = "";
 
+        // Wortsuche: nur Einträge mit Treffer, je Eintrag die Fundstellen mit Umgebung
+        const hits = new Map(entries.map(entry => [entry.id, term ? ImportSource.find(entry.content, term) : null]));
+        if (info) {
+            const total = [...hits.values()].reduce((sum, hit) => sum + (hit?.count ?? 0), 0);
+            const texts = [...hits.values()].filter(hit => hit?.count).length;
+            info.textContent = term ? (total ? `${total} Treffer in ${texts} von ${entries.length} Texten` : "Kein Treffer") : "";
+        }
+
         entries.forEach(entry => {
+            const hit = hits.get(entry.id);
+            if (term && !hit?.count) return;
             const preview = this.preview(entry.content);
             const row = document.createElement("div");
             row.className = "import-history-row" + (entry.id === this.selectedId ? " selected" : "");
+            const snippets = hit?.count
+                ? `<ul class="import-history-hits">${hit.snippets.map(snippet => `<li>${this.escapeAttribute(snippet.before)}<mark>${this.escapeAttribute(snippet.match)}</mark>${this.escapeAttribute(snippet.after)}</li>`).join("")}</ul>
+                   ${hit.count > hit.snippets.length ? `<p class="muted">… und ${hit.count - hit.snippets.length} weitere Treffer</p>` : ""}`
+                : "";
             row.innerHTML = `
               <div class="import-history-meta">
                 <strong>${this.formatDate(entry.capturedAt)}</strong>
+                <span class="import-history-source">${this.escapeAttribute(ImportSource.label(entry))}</span>
+                ${hit?.count ? `<span class="import-history-count">${hit.count} Treffer</span>` : ""}
                 ${entry.url ? `<a href="${this.escapeAttribute(entry.url)}" target="_blank" rel="noopener">Quelle öffnen ↗</a>` : ""}
               </div>
-              ${preview !== null
+              ${snippets || (preview !== null
                 ? `<p class="import-history-preview">${this.escapeAttribute(preview)}</p>`
-                : `<p class="import-history-preview import-history-missing">⚠ Kein Text vorhanden – dieser Eintrag ist unvollständig.</p>`}
+                : `<p class="import-history-preview import-history-missing">⚠ Kein Text vorhanden – dieser Eintrag ist unvollständig.</p>`)}
               <div class="import-history-actions">
                 <button type="button" class="secondary switch-entry" ${preview === null ? "disabled" : ""}>${entry.id === this.selectedId ? "Wird bearbeitet" : "Bearbeiten"}</button>
                 <button type="button" class="icon-button danger remove-entry">×</button>

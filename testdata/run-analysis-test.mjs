@@ -20,6 +20,7 @@ import { CompanyExtractor } from "../js/analysis/extractors/CompanyExtractor.js"
 import { BranchExtractor } from "../js/analysis/extractors/BranchExtractor.js";
 import { TextMerge } from "../js/utils/TextMerge.js";
 import { ImportConstants } from "../js/constants/ImportConstants.js";
+import { ImportSource } from "../js/utils/ImportSource.js";
 import { LocationExtractor } from "../js/analysis/extractors/LocationExtractor.js";
 
 // Verifiziert die Sprint-Punkte aus AI/workflow/WORKFLOW.md am Ferchau-Beispieltext.
@@ -553,6 +554,27 @@ for (const [label, ok] of benefitChecks) {
         ["Standort \"Hauptbüro\" mit Adresse \"..., 49076, DE\"", branch.primary?.city === "Osnabrück" && branch.primary?.zip === "49076" && branch.primary?.street === "Dieselstraße" && branch.primary?.country === "Deutschland"]
     ];
     for (const [label, ok] of descriptionChecks) {
+        console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
+        if (!ok) failed++;
+    }
+}
+
+// Übernommene Texte: Quelle und Wortsuche; "Wegbeschreibung" (LinkedIn-Link am Standort) nicht in die Beschreibung
+{
+    const sourceChecks = [
+        ["Quelle: LinkedIn Firma/Stelle, Jobbörse, Firmenwebsite, eingefügt",
+            ImportSource.label({ url: "https://www.linkedin.com/company/gs-it-group/about/" }) === "LinkedIn · Firma"
+            && ImportSource.label({ url: "https://www.linkedin.com/jobs/view/123" }) === "LinkedIn · Stelle"
+            && ImportSource.label({ url: "https://www.get-in-it.de/jobsuche/p1" }) === "get-in-it.de"
+            && ImportSource.label({ url: "https://www.gs-it-group.com/de/karriere", supplement: true }) === "gs-it-group.com · Firmenwebsite"
+            && ImportSource.label({ url: "" }) === "eingefügt"],
+        ["Wortsuche: Anzahl, Ausschnitt, Groß-/Kleinschreibung egal", (() => {
+            const found = ImportSource.find("Hauptbüro\nDieselstraße 6\nWegbeschreibung\nPersonen. Noch eine wegbeschreibung.", "WEGbeschreibung");
+            return found.count === 2 && found.snippets[0].match === "Wegbeschreibung" && found.snippets[0].before.includes("Dieselstraße 6") && ImportSource.find("abc", "").count === 0;
+        })()],
+        ["Beschreibung ohne \"Wegbeschreibung\"", !new CompanyExtractor(["Wir entwickeln Software.", "Wegbeschreibung"], ["Wir entwickeln Software.", "Wegbeschreibung"]).extractDescription().includes("Wegbeschreibung")]
+    ];
+    for (const [label, ok] of sourceChecks) {
         console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
         if (!ok) failed++;
     }

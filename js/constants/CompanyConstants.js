@@ -74,7 +74,9 @@ export class CompanyConstants {
     static COMPANY_INFO_IGNORE = new Set([
         'start', 'info', 'beiträge', 'jobs', 'was wir machen',
         'personen', 'übersicht', 'commitment', 'was wir tun',
-        'folgen', 'nachricht', 'produkte'
+        'folgen', 'nachricht', 'produkte',
+        // Link unter der Adresse eines Standorts (LinkedIn-Info-Seite)
+        'wegbeschreibung', 'route planen', 'anfahrt planen', 'get directions'
     ]);
 
     // Trenner und Reste der Seitenkopfzeile, die nicht zur Beschreibung gehoeren.
