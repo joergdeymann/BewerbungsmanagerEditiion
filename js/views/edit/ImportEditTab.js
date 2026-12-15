@@ -51,6 +51,7 @@ export class ImportEditTab extends BaseEditTab {
         const search = this.root.querySelector("#importHistorySearch");
         if (search) search.oninput = () => {
             this.searchTerm = search.value;
+            this.expandedHits = new Set();
             this.renderHistory();
         };
 
@@ -581,7 +582,8 @@ export class ImportEditTab extends BaseEditTab {
         if (searchBox) searchBox.hidden = !entries.length;
 
         // Wortsuche: nur Einträge mit Treffer, je Eintrag die Fundstellen mit Umgebung
-        const hits = new Map(entries.map(entry => [entry.id, term ? ImportSource.find(entry.content, term) : null]));
+        this.expandedHits ??= new Set();
+        const hits = new Map(entries.map(entry => [entry.id, term ? ImportSource.find(entry.content, term, 60, this.expandedHits.has(entry.id) ? Infinity : 5) : null]));
         if (info) {
             const total = [...hits.values()].reduce((sum, hit) => sum + (hit?.count ?? 0), 0);
             const texts = [...hits.values()].filter(hit => hit?.count).length;
@@ -596,7 +598,7 @@ export class ImportEditTab extends BaseEditTab {
             row.className = "import-history-row" + (entry.id === this.selectedId ? " selected" : "");
             const snippets = hit?.count
                 ? `<ul class="import-history-hits">${hit.snippets.map(snippet => `<li>${this.escapeAttribute(snippet.before)}<mark>${this.escapeAttribute(snippet.match)}</mark>${this.escapeAttribute(snippet.after)}</li>`).join("")}</ul>
-                   ${hit.count > hit.snippets.length ? `<p class="muted">… und ${hit.count - hit.snippets.length} weitere Treffer</p>` : ""}`
+                   ${hit.count > 5 ? `<p class="muted import-history-more" role="button" tabindex="0">${this.expandedHits.has(entry.id) ? "… weniger anzeigen" : `… und ${hit.count - hit.snippets.length} weitere Treffer`}</p>` : ""}`
                 : "";
             row.innerHTML = `
               <div class="import-history-meta">
@@ -613,6 +615,21 @@ export class ImportEditTab extends BaseEditTab {
                 <button type="button" class="icon-button danger remove-entry">×</button>
               </div>
             `;
+            const more = row.querySelector(".import-history-more");
+            if (more) {
+                const toggle = () => {
+                    if (this.expandedHits.has(entry.id)) this.expandedHits.delete(entry.id);
+                    else this.expandedHits.add(entry.id);
+                    this.renderHistory();
+                };
+                more.onclick = toggle;
+                more.onkeydown = event => {
+                    if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        toggle();
+                    }
+                };
+            }
             row.querySelector(".switch-entry").onclick = () => this.editEntry(entry.id);
             row.querySelector(".remove-entry").onclick = () => this.removeEntry(entry.id);
             list.appendChild(row);
