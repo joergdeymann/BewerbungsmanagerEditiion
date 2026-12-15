@@ -116,6 +116,15 @@ export class ProfileModel {
         return missing;
     }
 
+    /** @returns {string[]} Alle noch leeren Absenderangaben (Pflicht, Telefon, E-Mail, Unterschrift). */
+    incomplete() {
+        const list = this.missing();
+        if (!String(this.phone ?? "").trim()) list.push("Telefon");
+        if (!String(this.email ?? "").trim()) list.push("E-Mail");
+        if (!this.signatureImage) list.push("Unterschrift");
+        return list;
+    }
+
     get data() {
         return {
             id: this.id,

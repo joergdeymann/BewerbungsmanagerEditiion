@@ -9,6 +9,7 @@ import { AiApi } from "../../api/AiApi.js";
 import { DocumentApi } from "../../api/DocumentApi.js";
 import { PdfText } from "../../io/PdfText.js";
 import { CoverLetterSources } from "../../ui/coverletter/CoverLetterSources.js";
+import { ProfileFromText } from "../../ui/coverletter/ProfileFromText.js";
 import { PersonalDataFilter } from "../../ui/coverletter/PersonalDataFilter.js";
 
 /**
@@ -79,7 +80,9 @@ export class CoverLetterSectionController {
      * @param {object} application Bewerbung.
      * @param {object} profile Meine Angaben (für den Filter).
      * @param {Function} [onProgress] Meldung je gelesener Datei.
-     * @returns {Promise<{read: number, failed: string[]}>} Anzahl gelesener PDFs, Namen mit Fehler.
+     * Aus einem Lebenslauf werden leere Absenderangaben übernommen (vor dem Filtern, damit sie mit herausfallen).
+     * @returns {Promise<{read: number, failed: string[], filled: string[]}>} Anzahl gelesener PDFs, Namen mit Fehler,
+     *   übernommene Absenderangaben.
      */
     async refreshSources(application, profile, onProgress = () => {}) {
         const draft = this.draft(application);
@@ -87,6 +90,7 @@ export class CoverLetterSectionController {
         const { sources, missing } = CoverLetterSources.refresh(draft.sources, application, uploads);
         draft.sources = sources;
         const failed = [];
+        const filled = [];
         let read = 0;
         for (const file of missing) {
             onProgress(file.name);
@@ -96,10 +100,22 @@ export class CoverLetterSectionController {
             } catch {
                 failed.push(file.name);
             }
+            filled.push(...await this.fillProfile(profile, text, file.name));
             draft.sources.push(CoverLetterSources.fromUpload(file, text, profile));
             read++;
         }
-        return { read, failed };
+        return { read, failed, filled: [...new Set(filled)] };
+    }
+
+    /**
+     * Leere Absenderangaben aus einem Lebenslauf übernehmen und speichern (im Browser, nichts geht an die KI).
+     * @returns {Promise<string[]>} Beschriftungen der übernommenen Felder.
+     */
+    async fillProfile(profile, text, fileName) {
+        if (!String(text ?? "").trim() || !ProfileFromText.isResume(text, fileName)) return [];
+        const filled = ProfileFromText.fill(profile, ProfileFromText.extract(text));
+        if (filled.length) await this.saveProfile(profile);
+        return filled;
     }
 
     /** Quellen neu aus den Daten bzw. PDFs erzeugen (eigene Änderungen an diesen Texten gehen verloren). */

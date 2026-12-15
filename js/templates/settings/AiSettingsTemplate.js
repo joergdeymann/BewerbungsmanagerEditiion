@@ -59,14 +59,15 @@ export class AiSettingsTemplate {
     senderStep(state) {
         const profile = state.profile;
         const missing = profile.missing();
+        const open = profile.incomplete().filter(entry => !missing.includes(entry));
         const summary = missing.length
-            ? `<span class="cover-letter__badge cover-letter__badge--todo">fehlt: ${HtmlUtils.escape(missing.join(", "))}</span>`
-            : `<span class="cover-letter__badge cover-letter__badge--ok">✓ ${HtmlUtils.escape(profile.name)}</span>`;
+            ? `<span class="cover-letter__badge cover-letter__badge--todo">fehlt: ${HtmlUtils.escape(profile.incomplete().join(", "))}</span>`
+            : `<span class="cover-letter__badge cover-letter__badge--ok">✓ ${HtmlUtils.escape(profile.name)}</span>${open.length ? ` <span class="cover-letter__badge cover-letter__badge--todo">offen: ${HtmlUtils.escape(open.join(", "))}</span>` : ""}`;
         const signature = profile.signatureImage
             ? `<img class="cover-letter__signature" src="${HtmlUtils.escape(profile.signatureImage)}" alt="Deine Unterschrift">`
             : `<p class="muted">Noch keine Unterschrift. Am besten mit schwarzem Stift auf weißem Papier unterschreiben, fotografieren und das Bild hier wählen.</p>`;
         return this.step("sender", "Absender und Unterschrift", summary, `
-            <p class="cover-letter__hint">Gilt für alle Bewerbungen. Name, Anschrift und Unterschrift setzt die App erst ins PDF ein - sie gehen nicht an die KI und werden zusätzlich aus deinen Unterlagen herausgefiltert.</p>
+            <p class="cover-letter__hint">Gilt für alle Bewerbungen. Name, Anschrift und Unterschrift setzt die App erst ins PDF ein - sie gehen nicht an die KI und werden zusätzlich aus deinen Unterlagen herausgefiltert. Leere Felder füllt die App aus deinem hochgeladenen Lebenslauf.</p>
             <div class="cover-letter__grid">
                 ${this.field("Vorname", "firstname", profile.firstname, 'autocomplete="given-name"')}
                 ${this.field("Nachname", "lastname", profile.lastname, 'autocomplete="family-name"')}

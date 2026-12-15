@@ -70,6 +70,13 @@ export class CoverLetterTemplate {
             </div>`;
     }
 
+    /** Hinweis auf noch leere Absenderangaben (auch Unterschrift) - erscheint vor dem Erstellen. */
+    incompleteHint(profile) {
+        const list = profile.incomplete();
+        if (!list.length) return "";
+        return `<p class="cover-letter__warning">Noch nicht ausgefüllt: <strong>${HtmlUtils.escape(list.join(", "))}</strong>. Diese Angaben setzt die App in Briefkopf, E-Mail und Unterschrift ein. <a href="#/ki" data-cl-open-sender>Jetzt ergänzen</a></p>`;
+    }
+
     /** Erstellen: Quellen-Übersicht mit den zwei Dialog-Knöpfen, Wunsch, Optionen, je nach KI-Weg. */
     createArea(state) {
         const mode = CoverLetterTemplate.mode(state);
@@ -89,6 +96,7 @@ export class CoverLetterTemplate {
                         <button type="button" data-cl-action="open-texts">Generierte Texte ansehen/anpassen</button>
                     </div>
                 </div>
+                ${this.incompleteHint(state.profile)}
                 ${!userCount && !state.sourcesBusy ? `<p class="cover-letter__warning">Keine Unterlagen für die KI. Lade unter „Dokumente“ deinen Lebenslauf als PDF hoch oder füge unter „KI-Dokumente anpassen“ einen Text ein.</p>` : ""}
                 ${state.truncated ? `<p class="cover-letter__warning">Die Texte sind sehr lang und werden für die KI gekürzt. Bitte unter „KI-Dokumente anpassen“ Unnötiges abwählen.</p>` : ""}
 

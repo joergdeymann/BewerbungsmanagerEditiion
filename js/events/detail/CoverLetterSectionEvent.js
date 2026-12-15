@@ -26,6 +26,8 @@ export class CoverLetterSectionEvent {
         this.sourcesBusy = "";
         this.timers = {};
         this.openTexts = new Set();
+        // Hinweis auf fehlende Absenderangaben vor dem Erstellen: nach "Trotzdem erstellen" nicht erneut
+        this.incompleteAccepted = false;
         // Rechtschreibprüfung: { busy, error, matches, checkedText, changed }
         this.check = null;
     }
@@ -61,8 +63,9 @@ export class CoverLetterSectionEvent {
         const before = JSON.stringify(this.draft.sources);
         this.sourcesBusy = " ";
         this.render();
+        let result = null;
         try {
-            await this.controller.refreshSources(this.application, this.profile, name => {
+            result = await this.controller.refreshSources(this.application, this.profile, name => {
                 this.sourcesBusy = name;
                 this.render();
             });
@@ -72,6 +75,29 @@ export class CoverLetterSectionEvent {
         if (JSON.stringify(this.draft.sources) !== before) await this.controller.saveDraft(this.application);
         this.render();
         this.drawDialog();
+        this.showFilled(result?.filled);
+    }
+
+    /** Meldung, welche leeren Absenderangaben aus dem Lebenslauf übernommen wurden. */
+    showFilled(filled) {
+        if (!filled?.length) return;
+        Toast.show(`Aus dem Lebenslauf übernommen: ${filled.join(", ")}. Bitte unter ⚙ Einstellungen → KI & Anschreiben prüfen.`, "success");
+    }
+
+    /**
+     * Vor dem Erstellen: Hinweis, welche Absenderangaben (auch die Unterschrift) noch fehlen.
+     * @returns {Promise<boolean>} true = erstellen.
+     */
+    async confirmIncomplete() {
+        const list = this.profile.incomplete();
+        if (!list.length || this.incompleteAccepted) return true;
+        const go = await new VerifyPrompt().show(
+            `Noch nicht ausgefüllt: ${list.join(", ")}.<br><br>Diese Angaben setzt die App in Briefkopf, E-Mail und Unterschrift ein (sie gehen nicht an die KI). Ergänzen kannst du sie unter ⚙ Einstellungen → KI & Anschreiben → „Absender und Unterschrift“.`,
+            "Angaben fehlen noch",
+            { cancel: { class: "secondary", value: "Abbrechen" }, confirm: { class: "primary", value: "Trotzdem erstellen" } }
+        );
+        if (go) this.incompleteAccepted = true;
+        return go;
     }
 
     /** Gespeichertes HTML erneut auf die erlaubten Elemente beschränken. */
@@ -328,15 +354,29 @@ export class CoverLetterSectionEvent {
             await new InfoPrompt().show("In dieser PDF steht kein lesbarer Text - vermutlich ein eingescanntes Bild. Bitte den Text abtippen oder aus der Originaldatei (z.B. Word) kopieren und mit \"+ Text einfügen\" übernehmen.", "Kein Text gefunden");
             return;
         }
+        const filled = kind === "user" ? await this.controller.fillProfile(this.profile, text, file.name) : [];
         const source = this.controller.addManual(this.application, this.profile, kind, String(file.name).replace(/\.pdf$/i, ""), text);
         await this.controller.saveDraft(this.application);
         this.openTexts.add(source.id);
         this.drawDialog();
         this.refreshLight();
         Toast.show("Text übernommen (persönliche Angaben herausgefiltert) - unter „Generierte Texte ansehen/anpassen“ prüfen.", "success");
+        this.showFilled(filled);
     }
 
     async onClick(event) {
+        if (event.target.closest("[data-cl-open-sender]")) {
+            // Einstellungen mit aufgeklapptem Bereich "Absender und Unterschrift" öffnen
+            try {
+                const open = new Set(JSON.parse(sessionStorage.getItem("bm-ai-settings-open") ?? "[]") || []);
+                open.add("sender");
+                sessionStorage.setItem("bm-ai-settings-open", JSON.stringify([...open]));
+            } catch {
+                // ohne Speicher öffnet die Seite den Standardbereich
+            }
+            await this.flush();
+            return;
+        }
         if (event.target.closest("[data-cl-close]")) {
             this.closeDialog();
             return;
@@ -418,7 +458,8 @@ export class CoverLetterSectionEvent {
                 if (!confirmed) return;
                 this.sourcesBusy = " ";
                 this.drawDialog();
-                await this.controller.regenerateSources(this.application, this.profile, kind);
+                const result = await this.controller.regenerateSources(this.application, this.profile, kind);
+                this.showFilled(result?.filled);
                 this.sourcesBusy = "";
                 await this.controller.saveDraft(this.application);
                 this.drawDialog();
@@ -435,12 +476,14 @@ export class CoverLetterSectionEvent {
                 location.hash = "#/konto";
                 break;
             case "copy-prompt":
+                if (!(await this.confirmIncomplete())) return;
                 await this.copyPrompt();
                 break;
             case "apply-answer":
                 await this.applyAnswer(this.answer);
                 break;
             case "generate":
+                if (!(await this.confirmIncomplete())) return;
                 await this.generate();
                 break;
             case "email-copy": {
