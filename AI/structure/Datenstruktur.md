@@ -223,3 +223,6 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   `documentTexts` wird nicht mehr verwendet (bleibt für ältere Daten erhalten).
 - Anrede: die KI schreibt keine; die App setzt `CoverLetterPrompt.salutation(contact)` als ersten Absatz in
   Brief und E-Mail ein.
+- Ab 1.00.0063: beim Lesen eines Lebenslaufs (Dateiname oder Überschrift) füllt `ProfileFromText` leere Felder in
+  `my-profile` (Vor-/Nachname nur gemeinsam, PLZ/Ort nur gemeinsam, nur Kopfbereich des Textes) - vor dem Filtern.
+  `ProfileModel.incomplete()` = missing() + Telefon, E-Mail, Unterschrift.

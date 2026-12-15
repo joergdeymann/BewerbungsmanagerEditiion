@@ -12,6 +12,7 @@ import { AiHandler } from "../server/ai/AiHandler.js";
 import { SpellCheck } from "../js/ui/coverletter/SpellCheck.js";
 import { CoverLetterSources } from "../js/ui/coverletter/CoverLetterSources.js";
 import { PersonalDataFilter } from "../js/ui/coverletter/PersonalDataFilter.js";
+import { ProfileFromText } from "../js/ui/coverletter/ProfileFromText.js";
 import { SpellCheckHandler } from "../server/ai/SpellCheckHandler.js";
 
 let passed = 0;
@@ -395,6 +396,32 @@ let lastSc = 0;
 for (let i = 0; i < 11; i++) lastSc = (await scCall(publicHandler, "x")).status;
 check("Server-Prüfung: höchstens 10 je Minute und IP", lastSc === 429);
 check("Status meldet eigenen Prüf-Server", new AiHandler({ accounts: store, env: { LANGUAGETOOL_URL: "http://127.0.0.1:8081" } }).status(null).spellCheckOwn === true && handler.status(null).spellCheckOwn === false);
+
+
+// ---------- Absenderangaben aus dem Lebenslauf (leere Felder füllen) ----------
+{
+    const cvText = "Lebenslauf\nMax Mustermann\nHauptstraße 12\n49716 Meppen\nTelefon: 0591 123456\nE-Mail: max@example.de\nGeboren: 01.02.1985\nBerufserfahrung\n03/2019 - 05/2021 Muster GmbH, 12345 Berlin\nReferenz: chef@muster.de";
+    const found = ProfileFromText.extract(cvText);
+    check("Lebenslauf: Name", found.firstname === "Max" && found.lastname === "Mustermann");
+    check("Lebenslauf: Anschrift", found.street === "Hauptstraße 12" && found.zip === "49716" && found.city === "Meppen");
+    check("Lebenslauf: Telefon und E-Mail", found.phone === "0591 123456" && found.email === "max@example.de");
+    const inline = ProfileFromText.extract("Dr. Anna von Berg\nAm Lindenhof 3a · 10115 Berlin · +49 170 1234567 · anna.berg@web.de");
+    check("Lebenslauf: Titel weg, Namenszusatz zum Nachnamen", inline.firstname === "Anna" && inline.lastname === "von Berg" && inline.street === "Am Lindenhof 3a" && inline.city === "Berlin");
+    const labeled = ProfileFromText.extract("Persönliche Daten\nName: Mustermann, Erika\nAnschrift: Gartenweg 5, 26871 Papenburg\nMobil 0176/98765432");
+    check("Lebenslauf: Beschriftete Zeilen", labeled.firstname === "Erika" && labeled.lastname === "Mustermann" && labeled.street === "Gartenweg 5" && labeled.phone === "0176/98765432");
+    check("Lebenslauf: Überschriften sind kein Name", !ProfileFromText.extract("Persönliche Daten\nBeruflicher Werdegang").lastname);
+    check("Lebenslauf erkannt (Name/Überschrift), Zeugnis nicht", ProfileFromText.isResume("x", "Lebenslauf_Max.pdf") && ProfileFromText.isResume(cvText, "scan.pdf") && !ProfileFromText.isResume("Arbeitszeugnis\nHerr Max Mustermann", "Zeugnis.pdf"));
+    const target = new ProfileModel();
+    target.street = "Eigene Straße 1";
+    const filled = ProfileFromText.fill(target, found);
+    check("Füllen: nur leere Felder", target.street === "Eigene Straße 1" && target.firstname === "Max" && target.zip === "49716" && !filled.includes("Straße") && filled.includes("E-Mail"));
+    target.firstname = "";
+    check("Füllen: Vor- und Nachname nur gemeinsam", ProfileFromText.fill(target, found).length === 0 && target.firstname === "");
+    const empty = new ProfileModel();
+    check("Offene Angaben mit Unterschrift", empty.incomplete().join(",") === "Name,Straße,PLZ und Ort,Telefon,E-Mail,Unterschrift");
+    empty.data = { ...empty.data, firstname: "A", lastname: "B", street: "C 1", zip: "12345", city: "D", phone: "0", email: "a@b.de", signatureImage: "data:image/jpeg;base64,AA" };
+    check("Offene Angaben: alles ausgefüllt", empty.incomplete().length === 0);
+}
 
 console.log(`${passed} OK, ${failed} Fehler`);
 process.exit(failed ? 1 : 0);

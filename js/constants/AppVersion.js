@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0062";
+    static VERSION = "1.00.0063";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,12 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0063", date: "2026-12-15", changes: [
+                "Lebenslauf hochgeladen: leere Absenderangaben (Name, Anschrift, Telefon, E-Mail) werden daraus übernommen und für die KI herausgefiltert",
+                "Anschreiben generieren: Hinweis auf noch nicht ausgefüllte Angaben (auch die Unterschrift) mit Link zum Ergänzen; vor dem Erstellen fragt die App einmal nach"
+            ]
+        },
         {
             version: "1.00.0062", date: "2026-12-15", changes: [
                 "Neue Navigation: oben nur noch Suche & Übersicht, Kalender, + Neue Bewerbung und ⚙ Einstellungen; darin Kenntnisse, KI & Anschreiben, Daten und Konto mit eigener Menüzeile",

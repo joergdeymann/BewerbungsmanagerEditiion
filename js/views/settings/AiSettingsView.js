@@ -42,7 +42,7 @@ export class AiSettingsView {
         this.root = root;
         this.profile = await this.controller.loadProfile();
         if (!AiSettingsView.loadOpen()) {
-            this.open = new Set(this.profile.missing().length ? ["sender"] : ["mode"]);
+            this.open = new Set(this.profile.incomplete().length ? ["sender"] : ["mode"]);
         }
         this.draw();
         this.listen();
