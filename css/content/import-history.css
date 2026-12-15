@@ -114,3 +114,15 @@
    padding: 0 2px;
    border-radius: 2px;
 }
+
+/* "… und 3 weitere Treffer" / "… weniger anzeigen": anklickbar, Aussehen wie Hinweistext */
+.import-history-more {
+   cursor: pointer;
+   align-self: flex-start;
+}
+
+.import-history-more:hover,
+.import-history-more:focus-visible {
+   color: var(--primary);
+   outline: none;
+}

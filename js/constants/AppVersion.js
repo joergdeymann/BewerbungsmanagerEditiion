@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0079";
+    static VERSION = "1.00.0080";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,11 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0080", date: "2026-12-16", changes: [
+                "Wortsuche: \"… und x weitere Treffer\" ist anklickbar und zeigt alle Treffer des Textes; \"… weniger anzeigen\" kehrt zur kurzen Darstellung zurück"
+            ]
+        },
         {
             version: "1.00.0079", date: "2026-12-16", changes: [
                 "Übernommene Texte: die Suchleiste steht jetzt in der Liste (gleicher Abstand wie die Einträge) und erscheint nur, wenn Texte übernommen wurden",
