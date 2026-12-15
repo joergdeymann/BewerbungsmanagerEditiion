@@ -229,3 +229,6 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Ab 1.00.0064: Namenserkennung mit Punkten (Kopf, Beschriftung inkl. Kontoinhaber/Unterschrift, E-Mail-Adresse,
   Häufigkeit im ganzen Text, Zeile unter "Ort, Datum"; mindestens 3 Punkte). sessionStorage `bm-profile-scanned`:
   Datei-IDs, die in dieser Sitzung schon für die Absenderangaben gelesen wurden.
+- Ab 1.00.0066: Quelle `data-skills` (kind "user", type "skills", aus der Kenntnisliste `global-skills`, nur bewertete
+  Stufen EXPERT/ADVANCED/BASIC); `aiSources.skills` (Standard true). Upload-Quellen tragen zusätzlich `link`
+  (Zuordnung, falls sich die Datei-ID ändert). AppDB.getAll liefert `global-skills` nicht mehr als Bewerbung.

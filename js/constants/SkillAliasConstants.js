@@ -12,7 +12,11 @@ export class SkillAliasConstants {
         "k8s": "Kubernetes",
         "gcp": "Google Cloud", "google cloud platform": "Google Cloud",
         "cicd": "CI/CD", "ci/cd": "CI/CD",
-        "restful": "REST"
+        "restful": "REST-API",
+        "rest": "REST-API",
+        "rest-api": "REST-API", "rest-apis": "REST-API",
+        "rest api": "REST-API", "rest apis": "REST-API",
+        "restful api": "REST-API", "restful apis": "REST-API"
         // ... weitere nach Bedarf ergänzen
     };
 

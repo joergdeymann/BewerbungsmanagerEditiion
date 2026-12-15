@@ -9,6 +9,7 @@ import { AiApi } from "../../api/AiApi.js";
 import { DocumentApi } from "../../api/DocumentApi.js";
 import { PdfText } from "../../io/PdfText.js";
 import { CoverLetterSources } from "../../ui/coverletter/CoverLetterSources.js";
+import { SkillCache } from "../../store/SkillCache.js";
 import { ProfileFromText } from "../../ui/coverletter/ProfileFromText.js";
 import { PersonalDataFilter } from "../../ui/coverletter/PersonalDataFilter.js";
 
@@ -68,7 +69,7 @@ export class CoverLetterSectionController {
         }
         delete draft.companyTexts;
         delete draft.documentIds;
-        draft.recipient = Array.isArray(draft.recipient) ? draft.recipient : [];
+        draft.recipient = CoverLetterSectionController.uniqueLines(Array.isArray(draft.recipient) ? draft.recipient : []);
         if (!draft.recipient.length) draft.recipient = this.recipient(application);
         if (typeof draft.withEmail !== "boolean") draft.withEmail = true;
         if (draft.email && typeof draft.email !== "object") draft.email = null;
@@ -88,7 +89,7 @@ export class CoverLetterSectionController {
     async refreshSources(application, profile, onProgress = () => {}) {
         const draft = this.draft(application);
         const uploads = profile.aiSources.documents === false ? [] : this.uploads(application);
-        const { sources, missing } = CoverLetterSources.refresh(draft.sources, application, uploads);
+        const { sources, missing } = CoverLetterSources.refresh(draft.sources, application, uploads, await this.skills());
         draft.sources = sources;
         const failed = [];
         const filled = [];
@@ -157,6 +158,17 @@ export class CoverLetterSectionController {
         return filled;
     }
 
+    /** Meine Kenntnisse (gleicher Speicher wie die Bewerbungen). */
+    async skills() {
+        try {
+            const cache = new SkillCache();
+            await cache.load();
+            return cache.getAll();
+        } catch {
+            return [];
+        }
+    }
+
     /**
      * Leere Absenderangaben aus einem Lebenslauf übernehmen und speichern (im Browser, nichts geht an die KI).
      * @returns {Promise<string[]>} Beschriftungen der übernommenen Felder.
@@ -199,7 +211,18 @@ export class CoverLetterSectionController {
         }
         const lines = application.company?.address?.lines?.(application.company, contact) ?? [];
         if (!lines.length && application.company?.name) lines.push(application.company.name);
-        return lines.filter(line => line && line !== "Deutschland");
+        return CoverLetterSectionController.uniqueLines(lines.filter(line => line && line !== "Deutschland"));
+    }
+
+    /** Doppelte Zeilen der Anschrift entfernen (z.B. Firmenname zweimal, Ansprechpartner = Firma). */
+    static uniqueLines(lines) {
+        const seen = new Set();
+        return (lines ?? []).filter(line => {
+            const key = String(line ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
     }
 
     async saveDraft(application) {

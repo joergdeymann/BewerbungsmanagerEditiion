@@ -188,8 +188,10 @@ export class CoverLetterSectionEvent {
             if (newBody) newBody.scrollTop = scroll;
         } else {
             this.dialogs.innerHTML = html;
-            this.dialogs.querySelector("dialog")?.addEventListener("close", () => {
+            this.dialogs.querySelector("dialog")?.addEventListener("close", async () => {
                 this.dialogName = null;
+                // Änderungen an den Texten sofort speichern (nicht erst nach der Verzögerung)
+                await this.flush();
                 this.render();
             });
         }
@@ -367,6 +369,7 @@ export class CoverLetterSectionEvent {
                 // ohne Speicher öffnet die Seite den Standardbereich
             }
             await this.flush();
+            location.hash = "#/ki";
             return;
         }
         if (event.target.closest("[data-cl-close]")) {

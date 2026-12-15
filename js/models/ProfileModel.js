@@ -85,7 +85,7 @@ export class ProfileModel {
         // kostenlose Modelle), "service" (KI des Bewerbungsmanagers, bezahlt aus dem KI-Guthaben)
         this.aiMode = "chat";
         // Welche Bereiche die KI lesen darf (Einstellungen → KI & Anschreiben); standardmäßig alle
-        this.aiSources = { company: true, job: true, requirements: true, benefits: true, documents: true };
+        this.aiSources = { company: true, job: true, requirements: true, benefits: true, documents: true, skills: true };
     }
 
     /** Aktive Vorlage (immer vorhanden). */

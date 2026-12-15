@@ -480,5 +480,27 @@ for (const [label, ok] of benefitChecks) {
     if (!ok) failed++;
 }
 
+// Statistik der Jobbörse, Benefits in den Anforderungen, REST-APIs als Kenntnis
+{
+    const parsed = new ParseText([
+        "Senior Entwickler (m/w/d)", "Dein Profil", "Erfahrung mit REST-APIs und Docker", "Gute Deutschkenntnisse",
+        "Benefits darüber hinaus: Hansefit, die Möglichkeit zum Business-Bike- oder E-Auto-Leasing, Corporate Benefits und weitere Angebote.",
+        "26%", "Personalentwicklung", "Chart", "Chart with 25 data points.",
+        "The chart has 1 X axis displaying Time. Data ranges from 2024-12-01 00:00:00 to 2026-12-01 00:00:00.",
+        "End of interactive chart.", "Ausbildungsstufe von Bewerber:innen", "44%", "haben folgenden Abschluss: Bachelor", "63%"
+    ].join("\n")).parse();
+    const content = parsed.qualifications.required.content.join("\n");
+    const importChecks = [
+        ["Anforderungen ohne Prozentzahlen und Diagramm", !/%|Chart|chart|Bewerber:innen|Personalentwicklung|Abschluss/.test(content)],
+        ["Benefit-Zeile nicht in den Anforderungen", !content.includes("Hansefit")],
+        ["Benefit-Zeile bei den Benefits", parsed.benefits.content.some(line => line.includes("Hansefit")) && parsed.benefits.tags.includes("Hansefit") && parsed.benefits.tags.includes("Corporate Benefits")],
+        ["REST-APIs als Kenntnis erkannt", parsed.qualifications.required.tags.includes("rest-apis")]
+    ];
+    for (const [label, ok] of importChecks) {
+        console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
+        if (!ok) failed++;
+    }
+}
+
 console.log("\n" + (failed === 0 ? "=== ALLE TESTS OK ===" : `=== ${failed} FEHLER ===`));
 process.exit(failed === 0 ? 0 : 1);
