@@ -93,6 +93,8 @@ export class PaymentModule {
         // Guthaben aufladen (optional): erlaubte Beträge in Cent und Bezeichnung (z.B. "KI-Guthaben für Anschreiben")
         this.creditPackages = (options.creditPackages ?? []).map(Number).filter(cents => Number.isInteger(cents) && cents > 0);
         this.creditLabel = options.creditLabel ?? "Guthaben";
+        // Optional: Preis einer Einheit (z.B. ein Anschreiben) - der Bezahlblock zeigt die Anzahl je Betrag
+        this.creditUnit = options.creditUnit?.cents > 0 ? { cents: Math.round(options.creditUnit.cents), label: String(options.creditUnit.label ?? "") } : null;
         this.returnPath = options.returnPath ?? "/";
         this.now = options.now ?? Date.now;
         this.store = PaymentStore.forDir(options.dataDir);
@@ -330,7 +332,7 @@ export class PaymentModule {
             addressRequiredAboveCents: PaymentModule.ADDRESS_REQUIRED_ABOVE_CENTS,
             withdrawalDays: PaymentModule.WITHDRAWAL_DAYS,
             links: this.links,
-            credit: this.creditPackages.length ? { packages: this.creditPackages, label: this.creditLabel } : null,
+            credit: this.creditPackages.length ? { packages: this.creditPackages, label: this.creditLabel, unit: this.creditUnit } : null,
             // Testbetrieb: Hinweis für Kunden (Zahlungen mit Spielgeld)
             testMode: {
                 paypal: Boolean(this.paypal) && PaymentModule.isTestMode(this.paypalMode),
@@ -387,6 +389,7 @@ export class PaymentModule {
         const months = credit ? 0 : Number(body.months);
         const method = String(body.method ?? "");
         if (credit) {
+            if (!this.creditPackages.length) throw new PaymentError(400, "Aufladen ist derzeit nicht möglich.");
             if (!this.creditPackages.includes(Number(body.amountCents))) throw new PaymentError(400, "Bitte einen der angebotenen Beträge wählen.");
         } else if (!Number.isInteger(months) || months < this.minMonths || months > this.maxMonths) {
             throw new PaymentError(400, `Bitte zwischen ${this.minMonths} und ${this.maxMonths} Monaten wählen.`);

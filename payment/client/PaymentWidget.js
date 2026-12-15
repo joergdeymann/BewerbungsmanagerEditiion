@@ -142,6 +142,13 @@ export class PaymentWidget {
         return this.isCredit() ? this.amountCents ?? 0 : this.months * this.config.priceCentsPerMonth;
     }
 
+    /** Anzahl Einheiten je Betrag (z.B. "100 Anschreiben"), wenn der Server einen Einheitspreis nennt. */
+    unitText(cents) {
+        const unit = this.config?.credit?.unit;
+        if (!unit?.cents) return "";
+        return `<span class="payment-credit-unit">${Math.floor(cents / unit.cents).toLocaleString("de-DE")} ${PaymentWidget.escape(unit.label)}</span>`;
+    }
+
     /** Bezeichnung einer Zahlung in Liste und Status. */
     itemLabel(payment) {
         // Betrag steht in Liste und Status ohnehin daneben
@@ -363,7 +370,7 @@ export class PaymentWidget {
                     ${packages.map(cents => `
                         <label class="payment-method ${cents === this.amountCents ? "payment-method--active" : ""}">
                             <input type="radio" name="payment-credit" value="${cents}" data-payment-credit ${cents === this.amountCents ? "checked" : ""}>
-                            <span class="payment-method-text"><strong>${this.money(cents)}</strong></span>
+                            <span class="payment-method-text"><span class="payment-credit-amount">${this.money(cents)}</span>${this.unitText(cents)}</span>
                         </label>`).join("")}
                 </fieldset>
                 ${this.methodsHtml()}

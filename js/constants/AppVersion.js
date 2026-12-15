@@ -8,14 +8,26 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0059";
-    static DATE = "2026-12-14";
+    static VERSION = "1.00.0061";
+    static DATE = "2026-12-15";
 
     /**
      * Verlauf, neueste zuerst: je Version Datum und Änderungen.
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0061", date: "2026-12-15", changes: [
+                "Anleitung \"KI für Anschreiben\" und Hinweise mit den deutschen Menüpunkten von Mistral (Abrechnung → Abonnement, API → Datenschutz, API → API-Schlüssel)"
+            ]
+        },
+        {
+            version: "1.00.0060", date: "2026-12-15", changes: [
+                "KI-Guthaben: Reiter, Aufladen und die Option \"KI des Bewerbungsmanagers\" erscheinen nur, wenn die KI im Adminbereich eingerichtet ist",
+                "Beim Aufladen steht unter jedem Betrag die Anzahl der Anschreiben (z.B. 5,00 € - 500 Anschreiben)",
+                "Admin-Anleitung \"KI für Anschreiben\" an die neuen Mistral-Tarife angepasst (Pay-as-you-go statt Scale); verständliche Meldung, wenn bei Mistral Guthaben fehlt"
+            ]
+        },
         {
             version: "1.00.0059", date: "2026-12-14", changes: [
                 "Anschreiben: Knopf \"Text prüfen\" - Rechtschreibung und Grammatik von Betreff, Brief und E-Mail mit LanguageTool (kostenlos); Fundstellen mit Ausschnitt, Vorschlag anklicken übernimmt ihn",

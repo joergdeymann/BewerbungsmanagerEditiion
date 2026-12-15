@@ -97,8 +97,10 @@ function buildPaymentModule() {
         productName: "Bewerbungsmanager",
         referencePrefix: "BM",
         // KI-Guthaben für Anschreiben (aufladen mit 5, 10 oder 20 €; Verbrauch siehe server/ai/AiHandler.js)
-        creditPackages: [500, 1000, 2000],
+        // Nur mit eingerichteter KI (AI_API_KEY); je Aufladung wird die Anzahl der Anschreiben angezeigt
+        creditPackages: AiHandler.serviceFromEnv() ? [500, 1000, 2000] : [],
         creditLabel: "KI-Guthaben für Anschreiben",
+        creditUnit: { cents: AiHandler.priceFromEnv(), label: "Anschreiben" },
         returnPath: "/#/konto",
         // Rechnungen (PDF und E-Rechnung XML) je Zahlung; Ordner nur für den Admin erreichbar (/invoices/<Jahr>/<Nummer>.pdf|.xml)
         invoiceDir: path.join(__dirname, "invoices"),

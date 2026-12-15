@@ -54,8 +54,18 @@ export class AiHandler {
 
     /** Preis je Anschreiben in Cent (KI des Anbieters, aus dem Guthaben). */
     get priceCents() {
-        const value = Number(this.env.AI_PRICE_CENTS);
+        return AiHandler.priceFromEnv(this.env);
+    }
+
+    /** Preis je Anschreiben aus den Einstellungen (auch für den Bezahlbaustein: Anzahl je Aufladung). */
+    static priceFromEnv(env = process.env) {
+        const value = Number(env.AI_PRICE_CENTS);
         return Number.isFinite(value) && value >= 1 ? Math.round(value) : AiHandler.PRICE_CENTS;
+    }
+
+    /** KI des Bewerbungsmanagers eingerichtet (Schlüssel des Betreibers)? Ohne: kein Aufladen, kein Guthaben-Bereich. */
+    static serviceFromEnv(env = process.env) {
+        return String(env.AI_API_KEY ?? "").trim() !== "";
     }
 
     get baseUrl() {
@@ -197,6 +207,7 @@ export class AiHandler {
                 : "Die KI meldet: Limit erreicht. Bitte in ein paar Minuten noch einmal versuchen.");
         }
         if (response.status === 402 && openRouter) throw new AiError(402, "OpenRouter meldet ein negatives Guthaben - dann gehen auch kostenlose Modelle nicht. Bitte bei OpenRouter prüfen.");
+        if (response.status === 402) throw new AiError(402, "Mistral meldet: Für die Schnittstelle fehlt Guthaben. Bei Mistral unter Admin → Abrechnung Credits kaufen und unter Abrechnung → Abonnement \"API Pay-as-you-go\" aktivieren.");
         if (!response.ok) throw new AiError(502, `Die KI hat einen Fehler gemeldet (${response.status}). Bitte später noch einmal versuchen.`);
 
         const data = await response.json().catch(() => null);
