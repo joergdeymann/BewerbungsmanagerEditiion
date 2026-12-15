@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0071";
+    static VERSION = "1.00.0072";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,11 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0072", date: "2026-12-15", changes: [
+                "Rechtschreibprüfung: Namen gelten nicht als Fehler - Firmen vor GmbH, AG, KG usw. (\"Hansaglo GmbH\"), Schreibweisen wie \"G&S\" oder \"SatConnect\", Abkürzungen in Großbuchstaben sowie Firma, Ansprechpartner und dein Name; Grammatik-Hinweise bleiben"
+            ]
+        },
         {
             version: "1.00.0071", date: "2026-12-15", changes: [
                 "Anschreiben: auch der bearbeitbare Entwurf (Brieftext, Betreff, E-Mail, Wunsch, Anlagen) liegt verschlüsselt in der eigenen Datei und ist nach Verlassen und Neuladen wieder da",

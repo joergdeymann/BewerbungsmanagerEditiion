@@ -628,5 +628,19 @@ check("Status meldet eigenen Prüf-Server", new AiHandler({ accounts: store, env
     check("E-Mail-Datei: Name .txt", controller.emailFileName(model) === "E-Mail-Anschreiben Muster GmbH.txt");
 }
 
+// ---------- Rechtschreibung: Namen sind keine Fehler ----------
+{
+    const text = "Bei der Hansaglo GmbH und bei G&S SatConnect moechte ich arbeiten. Frau Schulzke freut sich. Ich habe Erfarung mit SAP bei der Nordwerk Data Systems AG.";
+    const spelling = word => ({ offset: text.indexOf(word), length: word.length, rule: { issueType: "misspelling", id: "GERMAN_SPELLER_RULE" } });
+    const words = list => list.map(match => text.slice(match.offset, match.offset + match.length));
+    const kept = words(SpellCheck.ignoreNames(["Hansaglo", "G&S", "SatConnect", "moechte", "Schulzke", "Erfarung", "SAP", "Nordwerk", "Data"].map(spelling), text, ["Schulzke"]));
+    check("Rechtschreibung: Firmen vor GmbH/AG kein Fehler", !kept.includes("Hansaglo") && !kept.includes("Nordwerk") && !kept.includes("Data"));
+    check("Rechtschreibung: G&S, SatConnect, SAP kein Fehler", !kept.includes("G&S") && !kept.includes("SatConnect") && !kept.includes("SAP"));
+    check("Rechtschreibung: bekannter Name (Ansprechpartner) kein Fehler", !kept.includes("Schulzke"));
+    check("Rechtschreibung: echte Fehler bleiben", kept.includes("moechte") && kept.includes("Erfarung"));
+    const grammar = { offset: text.indexOf("Hansaglo"), length: 8, rule: { issueType: "grammar", id: "AGREEMENT" } };
+    check("Rechtschreibung: Grammatik-Hinweise bleiben", SpellCheck.ignoreNames([grammar], text).length === 1);
+}
+
 console.log(`${passed} OK, ${failed} Fehler`);
 process.exit(failed ? 1 : 0);

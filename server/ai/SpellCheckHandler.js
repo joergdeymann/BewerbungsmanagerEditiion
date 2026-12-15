@@ -68,7 +68,11 @@ export class SpellCheckHandler {
             message: match.message,
             shortMessage: match.shortMessage,
             replacements: (match.replacements ?? []).slice(0, 5).map(item => ({ value: item.value })),
-            rule: { category: { name: match.rule?.category?.name ?? "" } }
+            rule: {
+                id: String(match.rule?.id ?? ""),
+                issueType: String(match.rule?.issueType ?? ""),
+                category: { id: String(match.rule?.category?.id ?? ""), name: match.rule?.category?.name ?? "" }
+            }
         }));
     }
 

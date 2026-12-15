@@ -577,6 +577,16 @@ export class CoverLetterSectionEvent {
         return this.segments().find(segment => segment.id === id)?.text ?? "";
     }
 
+    /** Namen, die keine Rechtschreibfehler sind: Firma, Ansprechpartner, Absender. */
+    knownNames() {
+        const app = this.application;
+        const names = [app.company?.name, this.profile?.firstname, this.profile?.lastname, this.profile?.name];
+        (app.contacts ?? []).forEach(contact => {
+            names.push(contact.name?.firstname, contact.name?.lastname, contact.name?.full);
+        });
+        return names.filter(Boolean);
+    }
+
     async runCheck() {
         if (!this.container.querySelector("[data-cl-editor]")) return;
         await this.flush();
@@ -585,7 +595,7 @@ export class CoverLetterSectionEvent {
         this.check = { busy: true };
         this.drawCheck();
         try {
-            const matches = await SpellCheck.check(joined.text, { own: !!this.aiStatus?.spellCheckOwn });
+            const matches = SpellCheck.ignoreNames(await SpellCheck.check(joined.text, { own: !!this.aiStatus?.spellCheckOwn }), joined.text, this.knownNames());
             this.check = { matches: SpellCheck.split(matches, joined), checkedText: joined.text, changed: false };
         } catch (error) {
             this.check = { error: error.message || "Die Prüfung ist fehlgeschlagen." };
