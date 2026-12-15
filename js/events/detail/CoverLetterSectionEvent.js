@@ -52,9 +52,13 @@ export class CoverLetterSectionEvent {
         this.render();
         this.listen(container);
         this.listen(this.dialogs);
-        // Gespeicherte KI-Texte (verschlüsselte Datei) laden, bevor sie aufbereitet werden
+        this.bindLeave();
+        // Gespeicherten Inhalt (KI-Texte, Entwurf - verschlüsselte Datei) laden, bevor die Texte aufbereitet werden
         try {
-            await this.controller.loadSources(application);
+            if (await this.controller.loadSources(application)) {
+                this.draft.html = this.sanitize(this.draft.html);
+                this.render();
+            }
         } catch {
             // ohne Datei werden die Texte neu erzeugt
         }
@@ -220,8 +224,35 @@ export class CoverLetterSectionEvent {
         this.timers[name] = setTimeout(task, delay);
     }
 
+    /**
+     * Beim Verlassen (anderer Bereich, andere Seite, Tab schließen oder in den Hintergrund): ausstehende Änderungen
+     * sofort sichern - auch ohne "Speichern".
+     */
+    bindLeave() {
+        if (this.onLeave) return;
+        this.onLeave = () => {
+            if (this.pending) this.flush().catch(() => {});
+            if (this.container && !this.container.isConnected) this.unbindLeave();
+        };
+        this.onHidden = () => {
+            if (document.visibilityState === "hidden") this.onLeave();
+        };
+        window.addEventListener("hashchange", this.onLeave);
+        window.addEventListener("pagehide", this.onLeave);
+        document.addEventListener("visibilitychange", this.onHidden);
+    }
+
+    unbindLeave() {
+        window.removeEventListener("hashchange", this.onLeave);
+        window.removeEventListener("pagehide", this.onLeave);
+        document.removeEventListener("visibilitychange", this.onHidden);
+        this.onLeave = null;
+    }
+
     saveDraftLater() {
+        this.pending = true;
         this.later("draft", async () => {
+            this.pending = false;
             await this.controller.saveDraft(this.application);
             const saved = this.container.querySelector("[data-cl-saved]");
             if (saved) saved.textContent = `gespeichert ${new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
@@ -230,9 +261,11 @@ export class CoverLetterSectionEvent {
 
     /** Ausstehendes Speichern sofort ausführen (vor PDF, KI und Verlassen). */
     async flush() {
+        this.pending = false;
         const editor = this.container.querySelector("[data-cl-editor]");
         if (editor) this.draft.html = CoverLetterHtml.sanitize(editor);
         clearTimeout(this.timers.draft);
+        clearTimeout(this.timers.editor);
         await this.controller.saveDraft(this.application);
     }
 
@@ -297,6 +330,7 @@ export class CoverLetterSectionEvent {
             return;
         }
         if (target.closest("[data-cl-editor]")) {
+            this.pending = true;
             this.later("editor", () => {
                 const editor = this.container.querySelector("[data-cl-editor]");
                 if (!editor) return;
@@ -726,6 +760,27 @@ export class CoverLetterSectionEvent {
         setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
 
+    /**
+     * E-Mail-Anschreiben zusätzlich als Textdatei unter Dokumente → Email-Anschreiben (zum Öffnen und Kopieren).
+     * Eine vorhandene Datei wird nach Rückfrage ersetzt.
+     * @returns {Promise<boolean>} true, wenn gespeichert.
+     */
+    async saveEmailFile() {
+        if (!String(this.draft.email?.text ?? "").trim()) return false;
+        const app = this.application.application;
+        if (app.emailCoverLetter) {
+            const replace = await new VerifyPrompt().show(app.emailCoverLetter.displayName || "E-Mail-Anschreiben", "Vorhandenes E-Mail-Anschreiben ersetzen?",
+                { cancel: { class: "secondary", value: "Behalten" }, confirm: { class: "primary", value: "Ersetzen" } });
+            if (!replace) return false;
+            const deleted = await this.documents.deleteOnServer(app.emailCoverLetter.link);
+            if (!deleted) return false;
+            app.emailCoverLetter = null;
+        }
+        const text = this.controller.emailText(this.profile, this.draft);
+        const file = new File([text], this.controller.emailFileName(this.application), { type: "text/plain" });
+        return Boolean(await this.documents.uploadFile(this.application, "emailCoverLetter", file, () => {}));
+    }
+
     async confirm() {
         await this.flush();
         const missing = this.profile.missing();
@@ -759,14 +814,18 @@ export class CoverLetterSectionEvent {
         const file = new File([bytes], this.controller.fileName(this.application), { type: "application/pdf" });
         this.draft.confirmedAt = new Date().toISOString();
         const model = await this.documents.uploadFile(this.application, "coverLetter", file, () => {});
-        this.busy = false;
         if (!model) {
+            this.busy = false;
             this.draft.confirmedAt = "";
             await this.controller.saveDraft(this.application);
             this.render();
             return;
         }
-        Toast.show("Anschreiben als PDF gespeichert (Dokumente → Anschreiben).", "success");
+        const emailSaved = await this.saveEmailFile();
+        this.busy = false;
+        Toast.show(emailSaved
+            ? "Anschreiben als PDF und E-Mail als Text gespeichert (Dokumente → Anschreiben / Email-Anschreiben)."
+            : "Anschreiben als PDF gespeichert (Dokumente → Anschreiben).", "success");
         this.onUpdate();
     }
 }

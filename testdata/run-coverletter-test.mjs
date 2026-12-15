@@ -582,8 +582,50 @@ check("Status meldet eigenen Prüf-Server", new AiHandler({ accounts: store, env
     legacy.application.coverLetterDraft = { sources: [{ id: "manual-2", kind: "company", type: "manual", title: "Alt", generated: "Alter Text", edited: null, on: true }], recipient: [] };
     await controller.saveDraft(legacy);
     check("Alter Entwurf: Texte in die Datei verschoben", saved.at(-1).application.coverLetterDraft.sources.length === 0 && [...files.values()].some(text => text.includes("Alter Text")));
-    check("Datei-Inhalt lesbar", SourcesStorage.parse(files.get(link))?.[0]?.id === "manual-1" && SourcesStorage.parse("kaputt") === null);
+    check("Datei-Inhalt lesbar", SourcesStorage.parse(files.get(link))?.sources?.[0]?.id === "manual-1" && SourcesStorage.parse("kaputt") === null);
+
+    // Bearbeitbarer Entwurf (Brieftext, Betreff, E-Mail) ebenfalls nur in der Datei
+    const letter = new AppModel();
+    const letterDraft = controller.draft(letter);
+    letterDraft.html = "<p>Sehr geehrte Frau Muster,</p><p>Mein geheimer Brieftext</p>";
+    letterDraft.subject = "Bewerbung als Entwickler";
+    letterDraft.email = { subject: "Bewerbung", text: "Geheime E-Mail" };
+    await controller.saveDraft(letter);
+    const letterRecord = saved.at(-1);
+    check("Entwurf: Brieftext, Betreff, E-Mail nicht im Datensatz", !JSON.stringify(letterRecord).includes("geheimer Brieftext") && !JSON.stringify(letterRecord).includes("Geheime E-Mail") && letterRecord.application.coverLetterDraft.html === "");
+    const letterLink = letterRecord.application.coverLetterDraft.sourcesFile.link;
+    check("Entwurf: in der Datei", files.get(letterLink).includes("geheimer Brieftext") && files.get(letterLink).includes("Geheime E-Mail"));
+    const letterAgain = new AppModel();
+    letterAgain.data = letterRecord;
+    await controller.loadSources(letterAgain);
+    const loadedDraft = controller.draft(letterAgain);
+    check("Entwurf: nach dem Neuladen wieder da und änderbar", loadedDraft.html.includes("geheimer Brieftext") && loadedDraft.subject === "Bewerbung als Entwickler" && loadedDraft.email?.text === "Geheime E-Mail");
+    loadedDraft.html += "<p>Ergänzt</p>";
+    await controller.saveDraft(letterAgain);
+    check("Entwurf: Änderung landet in derselben Datei", saved.at(-1).application.coverLetterDraft.sourcesFile.link === letterLink && files.get(letterLink).includes("Ergänzt"));
+
+    // Ältere Datei (nur Texte) + Brieftext im Datensatz: beides bleibt
+    const v1 = new AppModel();
+    const v1Link = `/documents/${"a".repeat(32)}/${crypto.randomUUID()}.txt`;
+    files.set(v1Link, JSON.stringify({ version: 1, sources: [{ id: "manual-9", kind: "user", type: "manual", title: "A", generated: "Alt", edited: null, on: true }] }));
+    v1.application.coverLetterDraft = { sourcesFile: { link: v1Link }, sources: [], html: "<p>Alter Brief</p>", recipient: [] };
+    await controller.loadSources(v1);
+    check("Alte Datei: Texte aus der Datei, Brief aus dem Datensatz", controller.draft(v1).sources[0]?.id === "manual-9" && controller.draft(v1).html === "<p>Alter Brief</p>");
+    await controller.saveDraft(v1);
+    check("Alte Datei: danach beides in der Datei", files.get(v1Link).includes("Alter Brief") && saved.at(-1).application.coverLetterDraft.html === "");
     globalThis.fetch = realFetch;
+}
+
+// ---------- E-Mail-Anschreiben als Textdatei ----------
+{
+    const controller = new CoverLetterSectionController(null);
+    const model = new AppModel();
+    model.company.name = "Muster GmbH";
+    const emailProfile = new ProfileModel();
+    emailProfile.data = { ...emailProfile.data, firstname: "Max", lastname: "Muster" };
+    const text = controller.emailText(emailProfile, { subject: "Brief", email: { subject: "Bewerbung", text: "Sehr geehrte Damen und Herren,\n\nanbei meine Unterlagen." } });
+    check("E-Mail-Datei: Betreff, Text und Name", text.startsWith("Betreff: Bewerbung\n\nSehr geehrte Damen und Herren,") && text.includes("Max Muster"));
+    check("E-Mail-Datei: Name .txt", controller.emailFileName(model) === "E-Mail-Anschreiben Muster GmbH.txt");
 }
 
 console.log(`${passed} OK, ${failed} Fehler`);

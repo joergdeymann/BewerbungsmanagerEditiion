@@ -243,3 +243,6 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   Datensatz und `sourcesPending: true`. Neue Route PUT /api/document?link=... ersetzt den Inhalt einer eigenen
   .txt-Datei (DocumentHandler.handleReplaceDocument, eigenes Limit 300/Stunde). Datensicherung/Relink nehmen die
   Datei mit (BackupFile).
+- Ab 1.00.0071: Datei-Inhalt Version 2 = { version, sources, subject, html, email, wish, attachments }
+  (SourcesStorage.CONTENT_KEYS); im Datensatz stehen diese Felder leer, solange die Datei aktuell ist. Version-1-
+  Dateien (nur sources) werden beim nächsten Speichern ergänzt.

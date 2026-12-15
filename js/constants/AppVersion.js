@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0070";
+    static VERSION = "1.00.0071";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,13 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0071", date: "2026-12-15", changes: [
+                "Anschreiben: auch der bearbeitbare Entwurf (Brieftext, Betreff, E-Mail, Wunsch, Anlagen) liegt verschlüsselt in der eigenen Datei und ist nach Verlassen und Neuladen wieder da",
+                "Beim Verlassen des Bereichs, der Seite oder des Tabs werden ausstehende Änderungen sofort gesichert - auch ohne \"Speichern\"",
+                "\"Bestätigen\" legt die E-Mail zusätzlich als Textdatei unter Dokumente → Email-Anschreiben ab; Textdateien haben dort einen Knopf \"Kopieren\""
+            ]
+        },
         {
             version: "1.00.0070", date: "2026-12-15", changes: [
                 "KI-Dokumente anpassen: Unterlagen heißen immer wie ihre Datei unter Dokumente → Lebenslauf; der Name ist dort nicht mehr änderbar (nur selbst eingefügte Texte)"

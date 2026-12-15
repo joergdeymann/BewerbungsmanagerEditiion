@@ -11,9 +11,17 @@ export class DocumentsSectionEvent {
         this.bindUploadChange(root, application, onUpdate);
         this.bindView(root);
         this.bindDownload(root);
+        this.bindCopy(root);
         this.bindRemove(root, application, onUpdate);
         this.bindRename(root, application);
         this.controller.refreshAvailability(root);
+    }
+
+    /** Textdateien (z.B. E-Mail-Anschreiben) in die Zwischenablage kopieren. */
+    bindCopy(root) {
+        root.querySelectorAll("[data-copy-upload]").forEach(button => {
+            button.onclick = () => this.controller.copyFile(button.dataset.copyUpload);
+        });
     }
 
     bindDownload(root) {

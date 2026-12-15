@@ -402,7 +402,7 @@ export class CoverLetterTemplate {
                 <button type="button" data-cl-action="pdf-download">PDF ansehen</button>
                 <button type="button" class="primary" data-cl-action="confirm" ${state.busy ? "disabled" : ""}>Bestätigen und als Anschreiben speichern</button>
             </div>
-            <p class="cover-letter__hint">„Bestätigen“ erzeugt das PDF mit Anschrift, Datum und Unterschrift und legt es oben unter „Dokumente → Anschreiben“ ab. Der Entwurf bleibt hier zum Weiterbearbeiten.</p>
+            <p class="cover-letter__hint">„Bestätigen“ erzeugt das PDF mit Anschrift, Datum und Unterschrift und legt es oben unter „Dokumente → Anschreiben“ ab${state.draft.email?.text ? " - die E-Mail zusätzlich als Text unter „Dokumente → Email-Anschreiben“ (zum Öffnen und Kopieren)" : ""}. Der Entwurf bleibt hier zum Weiterbearbeiten.</p>
             </section>`;
     }
 }
