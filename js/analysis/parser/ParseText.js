@@ -10,6 +10,7 @@ import { JobExtractor } from "../extractors/JobExtractor.js"
 import { QualificationExtractor } from "../extractors/QualificationExtractor.js"
 import { BenefitExtractor } from "../extractors/BenefitExtractor.js"
 import { WorkLocationResolver } from "../extractors/WorkLocationResolver.js"
+import { BenefitConstants } from "../../constants/BenefitConstants.js"
 
 export class ParseText {
     constructor(text) {
@@ -29,7 +30,7 @@ export class ParseText {
         const sectionParser = new SectionParser(ParserConstants.SECTION_HEADLINES);
         const sections = sectionParser.parse(this.lines);
 
-        const qualificationLines = this.moveRequirements(sections);
+        const qualificationLines = this.moveBenefits(sections, this.moveRequirements(sections));
 
         const companyContent = sections["companyInformation"]?.lines??[];
         const contactContent = sections["contact"]?.lines??[];
@@ -84,6 +85,38 @@ export class ParseText {
         sections["qualifications"] ??= new SectionPart("qualifications");
         sections["qualifications"].lines = [...requirements, ...own];
         return sections["qualifications"].lines;
+    }
+
+    /**
+     * Zeilen in Anforderungen oder Aufgaben, die Benefits sind (beginnen mit "Benefits", "Wir bieten" ... oder
+     * nennen mindestens zwei bekannte Benefits), wandern zu den Benefits.
+     * @param {object} sections Abschnitte (werden angepasst).
+     * @param {string[]} qualificationLines Zeilen der Anforderungen.
+     * @returns {string[]} Anforderungen ohne diese Zeilen.
+     */
+    moveBenefits(sections, qualificationLines) {
+        const extractor = new BenefitExtractor([]);
+        const tags = BenefitConstants.BENEFIT_TAGS.flatMap(rubric => rubric.tags);
+        const isBenefit = line => {
+            const text = line.trim();
+            if (ParserConstants.BENEFIT_LINE_REGEX.test(text)) return true;
+            const lower = text.toLowerCase();
+            return tags.filter(tag => extractor.containsKeyword(lower, tag.toLowerCase())).length >= ParserConstants.BENEFIT_LINE_MIN_TAGS;
+        };
+        const moved = [];
+        const keep = lines => lines.filter(line => {
+            if (!isBenefit(line)) return true;
+            moved.push(line);
+            return false;
+        });
+        const qualifications = keep(qualificationLines);
+        if (sections["qualifications"]) sections["qualifications"].lines = qualifications;
+        if (sections["tasks"]) sections["tasks"].lines = keep(sections["tasks"].lines);
+        if (moved.length) {
+            sections["benefits"] ??= new SectionPart("benefits");
+            sections["benefits"].lines = [...sections["benefits"].lines, ...moved];
+        }
+        return qualifications;
     }
 
     /**

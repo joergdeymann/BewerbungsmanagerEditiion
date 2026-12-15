@@ -78,6 +78,17 @@ export class ParserConstants {
             "follower",
             "auf linkedin",
             "folgen dieser Seite",
+
+            // LinkedIn-Einblicke (Diagramme, Bewerberstatistik)
+            "chart with",
+            "the chart has",
+            "end of interactive chart",
+            "data ranges from",
+            "von bewerber:innen",
+            "von bewerbern",
+            "haben folgenden abschluss",
+            "haben folgende karrierestufe",
+            "haben folgende berufserfahrung",
         ],
 
         allOf: [
@@ -94,10 +105,20 @@ export class ParserConstants {
             "jobs",
             "personen",
             "übersicht",
+            "chart",
         ]
 
     };
 
+
+    // Statistik der Jobbörse: Zeile nur mit Prozentzahl ("26%"); die kurze Beschriftung direkt danach
+    // ("Personalentwicklung") gehört dazu und entfällt mit (höchstens PERCENT_LABEL_WORDS Wörter, ohne Satzzeichen).
+    static PERCENT_LINE_REGEX = /^[<>~≈]?\s*\d{1,3}(?:[.,]\d+)?\s?%$/u;
+    static PERCENT_LABEL_WORDS = 3;
+
+    // Zeilen in Anforderungen/Aufgaben, die eigentlich Benefits sind ("Benefits darüber hinaus: Hansefit, ...").
+    static BENEFIT_LINE_REGEX = /^(?:benefits?|vorteile|zusatzleistungen|extras|goodies|wir bieten|unser angebot|das bieten wir|darüber hinaus bieten wir)\b/iu;
+    static BENEFIT_LINE_MIN_TAGS = 2;
 
     static IGNORE_SECTIONS = {
         anyOf: [
@@ -536,6 +557,13 @@ export class ParserConstants {
             "Vue 3",
             "responsive Design",
             "API-Anbindung",
+            "REST-API",
+            "REST-APIs",
+            "REST API",
+            "REST APIs",
+            "RESTful",
+            "RESTful API",
+            "RESTful APIs",
             "Statemangaement",
             "Mocks",
             "Unit-Test",

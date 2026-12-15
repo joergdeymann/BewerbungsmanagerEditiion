@@ -74,7 +74,7 @@ export class CoverLetterTemplate {
     incompleteHint(profile) {
         const list = profile.incomplete();
         if (!list.length) return "";
-        return `<p class="cover-letter__warning">Noch nicht ausgefüllt: <strong>${HtmlUtils.escape(list.join(", "))}</strong>. Diese Angaben setzt die App in Briefkopf, E-Mail und Unterschrift ein. <a href="#/ki" data-cl-open-sender>Jetzt ergänzen</a></p>`;
+        return `<p class="cover-letter__warning">Noch nicht ausgefüllt: <strong>${HtmlUtils.escape(list.join(", "))}</strong>. Diese Angaben setzt die App in Briefkopf, E-Mail und Unterschrift ein. <button type="button" data-cl-open-sender>⚙ Einstellungen</button></p>`;
     }
 
     /** Erstellen: Quellen-Übersicht mit den zwei Dialog-Knöpfen, Wunsch, Optionen, je nach KI-Weg. */
@@ -84,6 +84,7 @@ export class CoverLetterTemplate {
         const active = state.activeSources;
         const companyCount = active.filter(source => source.kind !== "user").length;
         const userCount = active.filter(source => source.kind === "user").length;
+        const documentCount = active.filter(source => source.kind === "user" && source.type !== "skills").length;
         const sourcesLine = state.sourcesBusy
             ? `<span class="cover-letter__hint">Unterlagen werden gelesen ... ${HtmlUtils.escape(state.sourcesBusy)}</span>`
             : `<span>Für die KI: <strong>${companyCount}</strong> ${companyCount === 1 ? "Text" : "Texte"} der Firma, <strong>${userCount}</strong> ${userCount === 1 ? "Unterlage" : "Unterlagen"} (${state.promptLength.toLocaleString("de-DE")} Zeichen, ohne persönliche Angaben)</span>`;
@@ -97,7 +98,7 @@ export class CoverLetterTemplate {
                     </div>
                 </div>
                 ${this.incompleteHint(state.profile)}
-                ${!userCount && !state.sourcesBusy ? `<p class="cover-letter__warning">Keine Unterlagen für die KI. Lade unter „Dokumente“ deinen Lebenslauf als PDF hoch oder füge unter „KI-Dokumente anpassen“ einen Text ein.</p>` : ""}
+                ${!documentCount && !state.sourcesBusy ? `<p class="cover-letter__warning">Keine Unterlagen für die KI. Lade unter „Dokumente“ deinen Lebenslauf als PDF hoch oder füge unter „KI-Dokumente anpassen“ einen Text ein.</p>` : ""}
                 ${state.truncated ? `<p class="cover-letter__warning">Die Texte sind sehr lang und werden für die KI gekürzt. Bitte unter „KI-Dokumente anpassen“ Unnötiges abwählen.</p>` : ""}
 
                 <label class="cover-letter__field cover-letter__field--wide">
@@ -168,10 +169,10 @@ export class CoverLetterTemplate {
     /** Zeile einer Quelle im Dialog "KI-Dokumente anpassen". */
     sourceRow(source, state) {
         const area = CoverLetterSources.area(source);
-        const blocked = (area && state.profile.aiSources[area] === false) || (source.kind === "user" && state.profile.aiSources.documents === false);
+        const blocked = Boolean(area && state.profile.aiSources[area] === false) || (!area && source.kind === "user" && state.profile.aiSources.documents === false);
         const text = CoverLetterSources.text(source);
         const info = [
-            source.type === "upload" ? "aus PDF der Bewerbung" : source.type === "manual" ? "selbst eingefügt" : "aus den Daten",
+            source.type === "upload" ? "aus PDF der Bewerbung" : source.type === "manual" ? "selbst eingefügt" : source.type === "skills" ? "aus ⚙ Kenntnisse" : "aus den Daten",
             `${text.length.toLocaleString("de-DE")} Zeichen`,
             typeof source.edited === "string" ? "geändert" : ""
         ].filter(Boolean).join(" · ");
@@ -233,7 +234,7 @@ export class CoverLetterTemplate {
     textsDialog(state) {
         const items = state.draft.sources.map(source => {
             const area = CoverLetterSources.area(source);
-            const blocked = (area && state.profile.aiSources[area] === false) || (source.kind === "user" && state.profile.aiSources.documents === false);
+            const blocked = Boolean(area && state.profile.aiSources[area] === false) || (!area && source.kind === "user" && state.profile.aiSources.documents === false);
             const used = !blocked && source.on !== false;
             const edited = typeof source.edited === "string";
             return `

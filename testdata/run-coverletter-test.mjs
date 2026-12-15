@@ -12,6 +12,8 @@ import { AiHandler } from "../server/ai/AiHandler.js";
 import { SpellCheck } from "../js/ui/coverletter/SpellCheck.js";
 import { CoverLetterSources } from "../js/ui/coverletter/CoverLetterSources.js";
 import { PersonalDataFilter } from "../js/ui/coverletter/PersonalDataFilter.js";
+import { CoverLetterSectionController } from "../js/controllers/detail/CoverLetterSectionController.js";
+import { AppModel } from "../js/models/AppModel.js";
 import { ProfileFromText } from "../js/ui/coverletter/ProfileFromText.js";
 import { SpellCheckHandler } from "../server/ai/SpellCheckHandler.js";
 
@@ -46,7 +48,7 @@ profile.zip = "49716";
 profile.city = "Meppen";
 profile.phone = "0591 123456";
 profile.email = "max@example.de";
-check("Freigaben: standardmäßig alle", Object.values(profile.aiSources).every(Boolean) && Object.keys(profile.aiSources).length === 5);
+check("Freigaben: standardmäßig alle", Object.values(profile.aiSources).every(Boolean) && Object.keys(profile.aiSources).length === 6);
 
 const cv = "Max Muster\nHauptstraße 1, 49716 Meppen\nTel.: 0591 123456\nmax@example.de\nGeboren am 01.02.1985 in Lingen\nFamilienstand: verheiratet\n01.2018 - 03.2023 Einkäufer bei Firma X, Kontakt +49 (0) 5931 / 98 76 54\nMax hat SAP MM betreut. Maximal 5 Lieferanten.";
 const filtered = PersonalDataFilter.user(cv, profile);
@@ -436,6 +438,44 @@ check("Status meldet eigenen Prüf-Server", new AiHandler({ accounts: store, env
     check("Name als letzte Zeile", name("Lebenslauf\nProjektleiter Vertrieb\n" + "Aufgabe\n".repeat(20) + "Jörg Deymann") === "Jörg|Deymann");
     check("Kein Name: Berufe, Firmen, Kenntnisse", name("Kurzprofil\nSoftware Entwickler mit 10 Jahren Erfahrung\nGute Kenntnisse\nMuster GmbH\nProjektleiter Vertrieb\nSAP Excel") === "|");
     check("Kein Name: Referenz einmal genannt", name("Kurzprofil\nReferenzen\nHerr Klaus Meier, Geschäftsführer") === "|");
+}
+
+// ---------- Kenntnisse, Schlussabsatz, Zuordnung der Uploads ----------
+{
+    const skills = [
+        { name: "JavaScript", level: "EXPERT", aliases: [] },
+        { name: "REST-API", level: "ADVANCED", aliases: ["rest-apis"] },
+        { name: "Python", level: "BASIC", aliases: [] },
+        { name: "Cobol", level: "NONE", aliases: [] },
+        { name: "Go", level: null, aliases: [] }
+    ];
+    const skillApp = { qualifications: { required: { tags: ["rest-apis", "javascript"] } } };
+    const source = CoverLetterSources.fromSkills(skills, skillApp);
+    check("Kenntnisse: Quelle mit Stufen", source && source.type === "skills" && source.kind === "user" && source.generated.includes("Experte: JavaScript") && source.generated.includes("Grundkenntnisse: Python"));
+    check("Kenntnisse: passende zuerst, ohne unbewertete/keine", source.generated.startsWith("Passend zu den Anforderungen: JavaScript, REST-API") && !source.generated.includes("Cobol") && !source.generated.includes("Go"));
+    check("Kenntnisse: eigener Bereich", CoverLetterSources.area(source) === "skills" && CoverLetterSources.active([source], { skills: false }).length === 0 && CoverLetterSources.active([source], { documents: false }).length === 1);
+    check("Kenntnisse: ohne Bewertung keine Quelle", CoverLetterSources.fromSkills([{ name: "X", level: null }]) === null);
+    const refreshed = CoverLetterSources.refresh([{ ...source, edited: "eigener Text", on: false }], { company: { name: "A" } }, [], skills);
+    const kept = refreshed.sources.find(entry => entry.id === "data-skills");
+    check("Kenntnisse: Änderung und Häkchen bleiben", kept && kept.edited === "eigener Text" && kept.on === false);
+    const task = CoverLetterPrompt.build({ app: { job: {}, company: {} }, profile: { rules: "" }, sources: [source] });
+    check("Auftrag: Kenntnisse enthalten", task.prompt.includes("## Meine Kenntnisse") && task.prompt.includes("Experte: JavaScript"));
+    check("Auftrag: Schluss mit Bitte um Vorstellungsgespräch", /Vorstellungsgespräch/.test(task.system));
+    const old = [{ id: "upload-alt", kind: "user", type: "upload", fileId: "alt", link: "/doc/a.pdf", title: "Lebenslauf", generated: "x", edited: "geändert", on: true }];
+    const moved = CoverLetterSources.refresh(old, { company: {} }, [{ id: "neu", link: "/doc/a.pdf", name: "Lebenslauf" }]);
+    check("Upload: neue Datei-ID über den Link zugeordnet, Änderung bleibt", moved.missing.length === 0 && moved.sources.some(entry => entry.fileId === "neu" && entry.edited === "geändert"));
+}
+
+// ---------- Anschrift ohne doppelte Zeilen ----------
+{
+    const model = new AppModel();
+    const data = model.data;
+    data.company = { ...data.company, name: "Muster GmbH", address: { street: "Industriestraße", houseNumber: "5", zip: "12345", city: "Musterstadt" } };
+    data.contacts = [{ id: "c1", name: { lastname: "Muster GmbH" } }];
+    model.data = data;
+    const lines = new CoverLetterSectionController(null).recipient(model);
+    check("Anschrift: Firmenname nur einmal", lines.join("|") === "Muster GmbH|Industriestraße 5|12345 Musterstadt");
+    check("Anschrift: gespeicherte Dopplung bereinigt", CoverLetterSectionController.uniqueLines(["Muster GmbH", "muster  gmbh", "Weg 1"]).join("|") === "Muster GmbH|Weg 1");
 }
 
 console.log(`${passed} OK, ${failed} Fehler`);

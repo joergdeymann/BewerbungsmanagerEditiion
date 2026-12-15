@@ -29,6 +29,11 @@ export class BenefitConstants {
             color: "blue",
             tags: [
                 "JobRad",
+                "Business-Bike",
+                "Business Bike",
+                "E-Auto-Leasing",
+                "Autoleasing",
+                "Dienstwagenleasing",
                 "Fahrradleasing",
                 "Bikeleasing",
                 "Dienstrad",
@@ -136,7 +141,10 @@ export class BenefitConstants {
                 "Kostenlose Getränke",
                 "Obstkorb",
                 "Kostenloses Obst",
-                "Einkaufsvergünstigungen"
+                "Einkaufsvergünstigungen",
+                "Corporate Benefits",
+                "Mitarbeiterrabatte",
+                "Mitarbeiterangebote"
             ]
         },
         {

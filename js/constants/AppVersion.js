@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0065";
+    static VERSION = "1.00.0066";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,16 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0066", date: "2026-12-15", changes: [
+                "Anschreiben: deine bewerteten Kenntnisse gehen mit an die KI (zur Stelle passende zuerst); in den KI-Einstellungen abwählbar",
+                "Anschreiben: der Schluss bittet immer um ein Vorstellungsgespräch bzw. freut sich auf ein Kennenlernen",
+                "Firmenanschrift im Anschreiben ohne doppelten Firmennamen",
+                "Hinweis auf fehlende Angaben mit Knopf \"⚙ Einstellungen\"; Änderungen an den Texten werden beim Schließen des Dialogs sofort gespeichert",
+                "Import: REST-APIs als Kenntnis, Benefit-Zeilen in den Anforderungen (z.B. \"Benefits darüber hinaus: Hansefit ...\") wandern zu den Benefits, Statistik und Diagramm-Texte der Jobbörse (26%, Chart ...) entfallen",
+                "Übersicht: die Liste der Kenntnisse erscheint nicht mehr als leere Bewerbung"
+            ]
+        },
         {
             version: "1.00.0065", date: "2026-12-15", changes: [
                 "Absenderangaben aus dem Lebenslauf werden ohne eigene Meldung übernommen; der Hinweis auf noch offene Angaben passt sich an"

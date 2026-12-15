@@ -62,6 +62,7 @@ export class CoverLetterPrompt {
             "Zeile 1: \"Betreff: \" und ein kurzer Betreff mit der Stellenbezeichnung" + (app.job?.referenceNumber ? " und der Kennziffer" : "") + ".",
             "Dann eine Leerzeile und gleich der erste Absatz - OHNE Anrede (die Anrede setzt das Programm ein).",
             "Die Absätze durch Leerzeilen trennen.",
+            "Der letzte Absatz bittet immer um ein persönliches Vorstellungsgespräch bzw. drückt die Freude auf ein Kennenlernen aus (z.B. \"Über die Einladung zu einem persönlichen Gespräch freue ich mich sehr.\") - ohne Grußformel danach.",
             "Keine Anrede, keine Grußformel, keinen Namen, keine Anschrift, kein Datum - das ergänzt das Programm.",
             ...(withEmail ? [
                 "",
@@ -94,7 +95,7 @@ export class CoverLetterPrompt {
         if (!companySources.length) sections.push("(keine)");
         companySources.forEach(source => sections.push(`## ${source.title || "Text"}`, limit(text(source)), ""));
 
-        sections.push("# Meine Unterlagen (Lebenslauf, Zeugnisse ...)");
+        sections.push("# Meine Unterlagen und Kenntnisse (Lebenslauf, Zeugnisse ...)");
         const userSources = sources.filter(source => source.kind === "user" && text(source).trim());
         if (!userSources.length) sections.push("(keine)");
         userSources.forEach(source => sections.push(`## ${source.title || "Unterlage"}`, limit(text(source)), ""));

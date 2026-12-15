@@ -17,11 +17,15 @@ export class CoverLetterSources {
         ["job", "Stelle", "Bezeichnung, Aufgaben, Arbeitszeit"],
         ["requirements", "Anforderungen", "Muss, wünschenswert, persönlich"],
         ["benefits", "Benefits", "Was die Firma bietet"],
-        ["documents", "Meine Unterlagen", "Hochgeladene PDFs der Bewerbung (Lebenslauf, Zeugnisse ...)"]
+        ["documents", "Meine Unterlagen", "Hochgeladene PDFs der Bewerbung (Lebenslauf, Zeugnisse ...)"],
+        ["skills", "Meine Kenntnisse", "Unter Kenntnisse bewertete Kenntnisse (Experte, erweitert, Grundkenntnisse)"]
     ];
+
+    static SKILL_LEVELS = [["EXPERT", "Experte"], ["ADVANCED", "Erweiterte Kenntnisse"], ["BASIC", "Grundkenntnisse"]];
 
     /** Bereich (Freigabe) einer Quelle. */
     static area(source) {
+        if (source.type === "skills") return "skills";
         if (source.kind === "user") return "documents";
         return source.type === "manual" ? null : source.type;
     }
@@ -88,26 +92,68 @@ export class CoverLetterSources {
     }
 
     /**
+     * Meine Kenntnisse (Einstellungen → Kenntnisse) als Text: nach Stufe, die zur Stelle passenden zuerst genannt.
+     * Unbewertete und "Keine Kenntnisse" entfallen. Enthält keine persönlichen Angaben.
+     * @param {{name: string, level: string|null, aliases?: string[]}[]} skills Kenntnisse.
+     * @param {object} [app] Bewerbung (Stichworte der Anforderungen und der Stelle).
+     * @returns {object|null} Quelle oder null.
+     */
+    static fromSkills(skills, app = {}) {
+        const rated = (skills ?? []).map(skill => skill?.data ?? skill).filter(skill => skill?.name && CoverLetterSources.SKILL_LEVELS.some(([level]) => level === skill.level));
+        if (!rated.length) return null;
+        const q = app.qualifications ?? {};
+        const wanted = [...(q.required?.tags ?? []), ...(q.preferred?.tags ?? []), ...(q.personal?.tags ?? []), ...(app.job?.tags ?? [])]
+            .map(tag => String(tag).trim().toLowerCase()).filter(Boolean);
+        const names = skill => [skill.name, ...(skill.aliases ?? [])].map(name => String(name).trim().toLowerCase());
+        const matching = rated.filter(skill => names(skill).some(name => wanted.includes(name)));
+        const parts = [];
+        if (matching.length) parts.push(`Passend zu den Anforderungen: ${matching.map(skill => skill.name).join(", ")}`);
+        CoverLetterSources.SKILL_LEVELS.forEach(([level, label]) => {
+            const list = rated.filter(skill => skill.level === level).map(skill => skill.name);
+            if (list.length) parts.push(`${label}: ${list.join(", ")}`);
+        });
+        return { id: "data-skills", kind: "user", type: "skills", title: "Meine Kenntnisse", generated: parts.join("\n") };
+    }
+
+    /**
      * Quellen auf den Stand der Daten bringen: Texte aus den Daten neu erzeugen (Änderungen und Häkchen bleiben),
      * hochgeladene PDFs ohne Quelle melden, Quellen gelöschter Dateien entfernen.
      * @param {object[]} sources Bisherige Quellen.
      * @param {object} app Bewerbung.
      * @param {{id: string, name: string}[]} uploads PDFs der Bewerbung.
+     * @param {object[]} [skills] Meine Kenntnisse (fromSkills).
      * @returns {{sources: object[], missing: {id: string, name: string, link?: string}[]}} Neue Liste und noch zu lesende PDFs.
      */
-    static refresh(sources, app, uploads) {
+    static refresh(sources, app, uploads, skills = []) {
         const previous = new Map((sources ?? []).map(source => [source.id, source]));
-        const data = CoverLetterSources.fromData(app).map(source => {
+        const keep = source => {
             const old = previous.get(source.id);
             return { ...source, on: old ? old.on !== false : true, edited: old?.edited ?? null };
-        });
+        };
+        const data = CoverLetterSources.fromData(app).map(keep);
+        const skillSource = CoverLetterSources.fromSkills(skills, app);
         const uploadIds = new Set(uploads.map(file => file.id));
+        // Datei-ID kann sich bei älteren Daten ändern: dann über den Link zuordnen (Änderungen am Text bleiben)
+        const byLink = new Map(uploads.filter(file => file.link).map(file => [file.link, file]));
+        const byId = new Map(uploads.map(file => [file.id, file]));
+        (sources ?? []).forEach(source => {
+            if (source.type !== "upload") return;
+            if (uploadIds.has(source.fileId)) {
+                if (!source.link && byId.get(source.fileId)?.link) source.link = byId.get(source.fileId).link;
+                return;
+            }
+            const file = source.link ? byLink.get(source.link) : null;
+            if (file) {
+                source.fileId = file.id;
+                source.id = `upload-${file.id}`;
+            }
+        });
         const kept = (sources ?? []).filter(source => source.type === "manual" || (source.type === "upload" && uploadIds.has(source.fileId)));
         const known = new Set(kept.filter(source => source.type === "upload").map(source => source.fileId));
         const missing = uploads.filter(file => !known.has(file.id));
         const companyManual = kept.filter(source => source.kind === "company");
         const user = kept.filter(source => source.kind === "user");
-        return { sources: [...data, ...companyManual, ...user], missing };
+        return { sources: [...data, ...companyManual, ...(skillSource ? [keep(skillSource)] : []), ...user], missing };
     }
 
     /** Quelle aus einer gelesenen PDF der Bewerbung. */
@@ -117,6 +163,7 @@ export class CoverLetterSources {
             kind: "user",
             type: "upload",
             fileId: file.id,
+            link: file.link ?? "",
             title: String(file.name ?? "Unterlage").replace(/\.pdf$/i, ""),
             generated: PersonalDataFilter.user(text, profile),
             edited: null,

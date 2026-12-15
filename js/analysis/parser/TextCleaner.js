@@ -32,9 +32,32 @@ constructor(text) {
                 );
             });
 
-        this.lines = this.lines
+        this.lines = this.removePercentBlocks(this.lines
             .map(line => this.stripBulletPrefix(line))
-            .filter(Boolean); // Jetzt sind wirklich alle Sonderzeichen weg
+            .filter(Boolean)); // Jetzt sind wirklich alle Sonderzeichen weg
+    }
+
+    /**
+     * Statistik der Jobbörse entfernen: Zeile nur mit Prozentzahl und die kurze Beschriftung direkt danach
+     * (ParserConstants.PERCENT_LINE_REGEX, PERCENT_LABEL_WORDS).
+     * @param {string[]} lines Zeilen.
+     * @returns {string[]} Zeilen ohne diese Blöcke.
+     */
+    removePercentBlocks(lines) {
+        const result = [];
+        for (let index = 0; index < lines.length; index++) {
+            if (!ParserConstants.PERCENT_LINE_REGEX.test(lines[index].trim())) {
+                result.push(lines[index]);
+                continue;
+            }
+            const next = (lines[index + 1] ?? "").trim();
+            const isLabel = next
+                && !ParserConstants.PERCENT_LINE_REGEX.test(next)
+                && next.split(/\s+/).length <= ParserConstants.PERCENT_LABEL_WORDS
+                && !/[.:!?]$/.test(next);
+            if (isLabel) index++;
+        }
+        return result;
     }
 
     mergeDuplicates(values) {
