@@ -180,7 +180,9 @@ export class CoverLetterTemplate {
             <li class="cover-letter__text ${blocked ? "cover-letter__text--blocked" : ""}" data-source-id="${HtmlUtils.escape(source.id)}">
                 <div class="cover-letter__text-head">
                     <input type="checkbox" data-src-toggle aria-label="An die KI geben" ${source.on !== false && !blocked ? "checked" : ""} ${blocked ? "disabled" : ""}>
-                    <input type="text" class="cover-letter__text-title" data-src-title value="${HtmlUtils.escape(source.title)}" aria-label="Bezeichnung">
+                    ${source.type === "manual"
+                        ? `<input type="text" class="cover-letter__text-title" data-src-title value="${HtmlUtils.escape(source.title)}" aria-label="Bezeichnung">`
+                        : `<span class="cover-letter__text-title cover-letter__text-title--fixed" title="${source.type === "upload" ? "Name der Datei - ändern unter Dokumente → Lebenslauf" : ""}">${HtmlUtils.escape(source.title)}</span>`}
                     <span class="cover-letter__count">${blocked ? "in den KI-Einstellungen nicht freigegeben" : HtmlUtils.escape(info)}</span>
                     ${source.type === "manual" ? `<button type="button" class="danger" data-src-remove title="Entfernen" aria-label="Entfernen">×</button>` : ""}
                 </div>

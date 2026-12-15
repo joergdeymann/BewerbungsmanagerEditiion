@@ -14,6 +14,7 @@ import { CoverLetterSources } from "../js/ui/coverletter/CoverLetterSources.js";
 import { PersonalDataFilter } from "../js/ui/coverletter/PersonalDataFilter.js";
 import { CoverLetterSectionController } from "../js/controllers/detail/CoverLetterSectionController.js";
 import { AppModel } from "../js/models/AppModel.js";
+import { SourcesStorage } from "../js/ui/coverletter/SourcesStorage.js";
 import { ProfileFromText } from "../js/ui/coverletter/ProfileFromText.js";
 import { SpellCheckHandler } from "../server/ai/SpellCheckHandler.js";
 
@@ -508,11 +509,81 @@ check("Status meldet eigenen Prüf-Server", new AiHandler({ accounts: store, env
     check("Unterlage: neuer Dateiname übernommen", renamed.sources.find(entry => entry.type === "upload")?.title === "Lebenslauf mit Dokumenten X");
     const own = { ...first, title: "Mein Lebenslauf" };
     const kept = CoverLetterSources.refresh([own], { company: {} }, [{ ...file, name: "Anderer Name" }]);
-    check("Unterlage: selbst vergebene Bezeichnung bleibt", kept.sources.find(entry => entry.type === "upload")?.title === "Mein Lebenslauf");
+    check("Unterlage: Bezeichnung immer = Dateiname", kept.sources.find(entry => entry.type === "upload")?.title === "Anderer Name");
     const legacy = { ...first };
     delete legacy.fileTitle;
     const old = CoverLetterSources.refresh([legacy], { company: {} }, [{ ...file, name: "Lebenslauf" }]);
     check("Unterlage: ältere Einträge übernehmen den Dateinamen", old.sources.find(entry => entry.type === "upload")?.title === "Lebenslauf");
+}
+
+// ---------- KI-Texte in eigener (verschlüsselter) Datei statt im Datensatz ----------
+{
+    const files = new Map();
+    let uploads = 0;
+    let replaces = 0;
+    let online = true;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, options = {}) => {
+        if (!online) throw new Error("offline");
+        const target = new URL(url, "http://app");
+        const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+        if (target.pathname === "/api/upload") {
+            uploads++;
+            const link = `/documents/${"a".repeat(32)}/${crypto.randomUUID()}.txt`;
+            files.set(link, await new Response(options.body).text());
+            return json(200, { link, originalName: "ki-texte.txt" });
+        }
+        if (target.pathname === "/api/document" && options.method === "PUT") {
+            const link = target.searchParams.get("link");
+            if (!files.has(link)) return json(404, { error: "weg" });
+            replaces++;
+            files.set(link, await new Response(options.body).text());
+            return json(200, { link });
+        }
+        if (target.pathname === "/api/document-exists") return json(200, { exists: files.has(target.searchParams.get("link")) });
+        if (files.has(target.pathname)) return new Response(files.get(target.pathname), { status: 200 });
+        return json(404, {});
+    };
+    const saved = [];
+    const controller = new CoverLetterSectionController({ save: async model => saved.push(JSON.parse(JSON.stringify(model.data))) });
+    const model = new AppModel();
+    const draft = controller.draft(model);
+    draft.sources = [{ id: "manual-1", kind: "user", type: "manual", title: "Notiz", generated: "Geheimer Text", edited: "Geändert", on: true }];
+    await controller.saveDraft(model);
+    const record = saved.at(-1).application.coverLetterDraft;
+    const link = record.sourcesFile?.link;
+    check("Texte: als Datei mit GUID-Namen gespeichert", /^\/documents\/[0-9a-f]{32}\/[0-9a-f-]{36}\.txt$/.test(link ?? "") && uploads === 1);
+    check("Texte: nicht im Datensatz", Array.isArray(record.sources) && record.sources.length === 0 && !JSON.stringify(saved.at(-1)).includes("Geheimer Text"));
+    await controller.saveDraft(model);
+    check("Texte: unverändert = kein erneutes Schreiben", uploads === 1 && replaces === 0);
+    draft.sources[0].edited = "Neu";
+    await controller.saveDraft(model);
+    check("Texte: Änderung ersetzt dieselbe Datei", uploads === 1 && replaces === 1 && files.get(link).includes("Neu"));
+
+    // Neu laden: Datensatz ohne Texte -> Texte aus der Datei
+    const reloaded = new AppModel();
+    reloaded.data = saved.at(-1);
+    check("Neu laden: Datensatz ohne Texte", controller.draft(reloaded).sources.length === 0);
+    await controller.loadSources(reloaded);
+    check("Neu laden: Texte aus der Datei", controller.draft(reloaded).sources[0]?.edited === "Neu");
+
+    // Offline: Datei nicht überschreiben, Texte bleiben im Datensatz
+    const offline = new AppModel();
+    offline.data = saved.at(-1);
+    online = false;
+    await controller.loadSources(offline);
+    controller.draft(offline).sources = [{ id: "data-job", kind: "company", type: "job", title: "Stelle", generated: "neu erzeugt", edited: null, on: true }];
+    await controller.saveDraft(offline);
+    online = true;
+    check("Offline: Datei bleibt unverändert", files.get(link).includes("Neu") && saved.at(-1).application.coverLetterDraft.sources.length === 1);
+
+    // Ältere Entwürfe mit Texten im Datensatz wandern in die Datei
+    const legacy = new AppModel();
+    legacy.application.coverLetterDraft = { sources: [{ id: "manual-2", kind: "company", type: "manual", title: "Alt", generated: "Alter Text", edited: null, on: true }], recipient: [] };
+    await controller.saveDraft(legacy);
+    check("Alter Entwurf: Texte in die Datei verschoben", saved.at(-1).application.coverLetterDraft.sources.length === 0 && [...files.values()].some(text => text.includes("Alter Text")));
+    check("Datei-Inhalt lesbar", SourcesStorage.parse(files.get(link))?.[0]?.id === "manual-1" && SourcesStorage.parse("kaputt") === null);
+    globalThis.fetch = realFetch;
 }
 
 console.log(`${passed} OK, ${failed} Fehler`);

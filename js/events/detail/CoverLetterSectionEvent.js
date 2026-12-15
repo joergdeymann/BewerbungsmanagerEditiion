@@ -48,9 +48,16 @@ export class CoverLetterSectionEvent {
         this.draft = this.controller.draft(application);
         this.draft.html = this.sanitize(this.draft.html);
         this.aiStatus = null;
+        this.sourcesBusy = " ";
         this.render();
         this.listen(container);
         this.listen(this.dialogs);
+        // Gespeicherte KI-Texte (verschlüsselte Datei) laden, bevor sie aufbereitet werden
+        try {
+            await this.controller.loadSources(application);
+        } catch {
+            // ohne Datei werden die Texte neu erzeugt
+        }
         this.controller.aiStatus().then(status => {
             this.aiStatus = status;
             if (this.container === container) this.render();

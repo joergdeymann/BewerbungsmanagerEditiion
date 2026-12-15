@@ -33,6 +33,8 @@ export class DocumentHandler {
             ?? new RateLimiter(SecurityConstants.UPLOAD_LIMIT_USER, SecurityConstants.UPLOAD_LIMIT_WINDOW_MS);
         this.ipLimiter = options.ipLimiter
             ?? new RateLimiter(SecurityConstants.UPLOAD_LIMIT_IP, SecurityConstants.UPLOAD_LIMIT_WINDOW_MS);
+        this.replaceLimiter = options.replaceLimiter
+            ?? new RateLimiter(SecurityConstants.REPLACE_LIMIT_USER, SecurityConstants.UPLOAD_LIMIT_WINDOW_MS);
     }
 
     /**
@@ -164,6 +166,61 @@ export class DocumentHandler {
                 Logger.logError("DocumentHandler.handleDeleteDocument", error);
                 this.sendJson(res, 500, { error: "Fehler beim Löschen der Datei." });
             }
+        }
+    }
+
+    /**
+     * Ersetzt den Inhalt einer eigenen, bereits hochgeladenen Textdatei (gleicher GUID-Name, wieder verschlüsselt).
+     * Dient den gespeicherten KI-Texten des Anschreibens, die sich beim Bearbeiten oft ändern - ohne jedes Mal eine
+     * neue Datei anzulegen. Nur eigene Dateien (auch nicht der Admin), nur SecurityConstants.REPLACE_EXTENSIONS.
+     */
+    async handleReplaceDocument(req, res, url) {
+        if (!AccessControl.isSameOrigin(req)) {
+            this.sendJson(res, 403, { error: "Anfrage nicht erlaubt." });
+            return;
+        }
+        const resolved = this.userStore.resolveLink(url.searchParams.get("link"));
+        if (!resolved || resolved.legacy || !this.userStore.canAccess(req.userId, false, resolved)) {
+            this.sendJson(res, 403, { error: "403 - Zugriff verweigert" });
+            return;
+        }
+        if (!SecurityConstants.REPLACE_EXTENSIONS.includes(path.extname(resolved.filePath).toLowerCase())) {
+            this.sendJson(res, 415, { error: "Diese Datei kann nicht ersetzt werden." });
+            return;
+        }
+        const contentLength = Number(req.headers["content-length"]);
+        if (Number.isFinite(contentLength) && contentLength > FileConstants.MAX_UPLOAD_SIZE) {
+            this.sendTooLarge(res);
+            return;
+        }
+        if (!this.replaceLimiter.allow(req.userId)) {
+            this.sendJson(res, 429, { error: "Zu viele Änderungen in kurzer Zeit. Bitte später erneut versuchen." });
+            return;
+        }
+        try {
+            const old = await fs.stat(resolved.filePath);
+            const buffer = await this.readBody(req);
+            if (!buffer) {
+                this.sendTooLarge(res);
+                return;
+            }
+            const maxBytes = req.account ? this.accountMaxBytes : this.maxBytes;
+            const usage = await this.userStore.usage(req.userId);
+            if (usage.bytes - old.size + buffer.length > maxBytes) {
+                const megabytes = Math.round(maxBytes / 1024 / 1024);
+                this.sendJson(res, 507, { error: `Speicherplatz voll (höchstens ${megabytes} MB). Bitte zuerst nicht mehr benötigte Dateien löschen.` });
+                return;
+            }
+            await this.userStore.touch(req.userId, true);
+            await this.userStore.crypto.writeFile(resolved.filePath, buffer);
+            this.sendJson(res, 200, { link: url.searchParams.get("link") });
+        } catch (error) {
+            if (error.code === "ENOENT") {
+                this.sendJson(res, 404, { error: "Datei nicht gefunden." });
+                return;
+            }
+            Logger.logError("DocumentHandler.handleReplaceDocument", error);
+            this.sendJson(res, 500, { error: "Datei konnte nicht gespeichert werden." });
         }
     }
 

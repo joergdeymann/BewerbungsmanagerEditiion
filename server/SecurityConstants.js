@@ -65,6 +65,10 @@ export class SecurityConstants {
     static UPLOAD_LIMIT_USER = 30;
     static UPLOAD_LIMIT_IP = 100;
     static UPLOAD_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+    // Ersetzen eigener Textdateien (gespeicherte KI-Texte des Anschreibens): je Benutzer und Stunde
+    static REPLACE_LIMIT_USER = 300;
+    // Nur diese Endungen dürfen ersetzt werden (keine Bewerbungsunterlagen)
+    static REPLACE_EXTENSIONS = [".txt"];
 
     // Header, die ein vorgeschalteter Webserver (Apache, nginx) setzt
     static FORWARDED_HEADERS = ["x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded"];

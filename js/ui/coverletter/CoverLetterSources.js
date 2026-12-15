@@ -158,8 +158,7 @@ export class CoverLetterSources {
     }
 
     /**
-     * Bezeichnung der Unterlagen folgt dem Namen der Datei (Dokumente → Lebenslauf), solange sie im Dialog nicht
-     * selbst geändert wurde (fileTitle = zuletzt übernommener Dateiname).
+     * Bezeichnung der Unterlagen = Name der Datei unter Dokumente → Lebenslauf (im Dialog nicht änderbar).
      * @returns {boolean} true, wenn sich etwas geändert hat.
      */
     static updateTitles(sources, uploads) {
@@ -168,9 +167,8 @@ export class CoverLetterSources {
         (sources ?? []).forEach(source => {
             if (source.type !== "upload") return;
             const name = CoverLetterSources.fileTitle(byId.get(source.fileId)?.name);
-            if (!name || name === source.fileTitle) return;
-            const auto = typeof source.fileTitle !== "string" || source.title === source.fileTitle;
-            if (auto) source.title = name;
+            if (!name || (name === source.title && name === source.fileTitle)) return;
+            source.title = name;
             source.fileTitle = name;
             changed = true;
         });
