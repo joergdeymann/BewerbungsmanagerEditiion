@@ -20,6 +20,7 @@ export class CoverLetterSectionController {
     // Eigene Schlüssel nur im Browser (nicht im Profil, nicht im Abgleich): je Anbieter ein Eintrag
     static KEY_STORAGE = { own: "bm-ai-own-key", openrouter: "bm-ai-openrouter-key" };
     static MODEL_STORAGE = "bm-ai-openrouter-model";
+    static SCAN_STORAGE = "bm-profile-scanned";
     static OPENROUTER_MODEL = "openrouter/free";
 
     constructor(repository) {
@@ -104,7 +105,56 @@ export class CoverLetterSectionController {
             draft.sources.push(CoverLetterSources.fromUpload(file, text, profile));
             read++;
         }
+        filled.push(...await this.scanUploads(application, profile, missing.map(file => file.id), onProgress));
         return { read, failed, filled: [...new Set(filled)] };
+    }
+
+    /**
+     * Fehlen noch Absenderangaben, werden bereits gelesene PDFs der Bewerbung (höchstens 5) einmal je Sitzung erneut
+     * gelesen; ausgewertet wird nur, was nach einem Lebenslauf aussieht (z.B. nach einem Update der Erkennung). Werden Angaben übernommen, filtert die App die Texte dieser
+     * Unterlagen gleich neu, damit die übernommenen Angaben nicht an die KI gehen.
+     * @param {string[]} skip Datei-IDs, die gerade schon gelesen wurden.
+     * @returns {Promise<string[]>} Übernommene Felder.
+     */
+    async scanUploads(application, profile, skip = [], onProgress = () => {}) {
+        const empty = ["firstname", "lastname", "street", "zip", "city", "phone", "email"].some(key => !String(profile[key] ?? "").trim());
+        if (!empty) return [];
+        let scanned = [];
+        try {
+            scanned = JSON.parse(sessionStorage.getItem(CoverLetterSectionController.SCAN_STORAGE) ?? "[]") || [];
+        } catch {
+            scanned = [];
+        }
+        const files = this.uploads(application)
+            .filter(file => !skip.includes(file.id) && !scanned.includes(file.id))
+            .slice(0, 5);
+        const filled = [];
+        for (const file of files) {
+            scanned.push(file.id);
+            onProgress(file.name);
+            let text = "";
+            try {
+                text = await this.uploadText(file.link);
+            } catch {
+                continue;
+            }
+            const found = await this.fillProfile(profile, text, file.name);
+            if (!found.length) continue;
+            filled.push(...found);
+            const draft = this.draft(application);
+            draft.sources.forEach(source => {
+                if (source.type !== "upload") return;
+                if (source.fileId === file.id) source.generated = PersonalDataFilter.user(text, profile);
+                else source.generated = PersonalDataFilter.user(source.generated, profile);
+                if (typeof source.edited === "string") source.edited = PersonalDataFilter.user(source.edited, profile);
+            });
+        }
+        try {
+            sessionStorage.setItem(CoverLetterSectionController.SCAN_STORAGE, JSON.stringify(scanned.slice(-200)));
+        } catch {
+            // ohne Speicher wird beim nächsten Öffnen erneut gelesen
+        }
+        return filled;
     }
 
     /**

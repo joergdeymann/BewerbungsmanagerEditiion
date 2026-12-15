@@ -423,5 +423,20 @@ check("Status meldet eigenen Prüf-Server", new AiHandler({ accounts: store, env
     check("Offene Angaben: alles ausgefüllt", empty.incomplete().length === 0);
 }
 
+// ---------- Name: Ausweichwege (Großbuchstaben, E-Mail, Häufigkeit, Zahlungsangaben, Unterschrift) ----------
+{
+    const name = text => { const found = ProfileFromText.extract(text); return `${found.firstname ?? ""}|${found.lastname ?? ""}`; };
+    check("Name in Großbuchstaben", name("JÖRG DEYMANN\nSoftware Entwickler\nMusterweg 3, 49716 Meppen") === "Jörg|Deymann");
+    check("Vor- und Nachname untereinander", name("JÖRG\nDEYMANN\nKontakt\nMusterweg 3\n49716 Meppen") === "Jörg|Deymann");
+    check("Name am häufigsten (Fußzeilen)", name("Kurzprofil\nProjektleiter Vertrieb\nSeite 1 von 3 - Jörg Deymann\nAusbildung\nSeite 2 von 3 - Jörg Deymann\nSeite 3 von 3 - Jörg Deymann") === "Jörg|Deymann");
+    check("Name bei Zahlungsangaben", name("Kurzprofil\nBankverbindung\nKontoinhaber: Jörg Deymann\nIBAN DE89 3704 0044 0532 0130 00") === "Jörg|Deymann");
+    check("Name unter Ort, Datum", name("Lebenslauf\nProjektleiter Vertrieb\n" + "Aufgabe\n".repeat(20) + "Meppen, 15.12.2026\nJörg Deymann") === "Jörg|Deymann");
+    check("Name mit E-Mail bestätigt", name("Kurzprofil\nJörg Deymann, Projektleiter\njoerg.deymann@gmx.de") === "Jörg|Deymann");
+    check("Name nach der Unterschrift (Monat und Jahr)", name("Lebenslauf\nProjektleiter Vertrieb\n" + "Aufgabe\n".repeat(20) + "Meppen, im Dezember 2026\nJörg Deymann") === "Jörg|Deymann");
+    check("Name als letzte Zeile", name("Lebenslauf\nProjektleiter Vertrieb\n" + "Aufgabe\n".repeat(20) + "Jörg Deymann") === "Jörg|Deymann");
+    check("Kein Name: Berufe, Firmen, Kenntnisse", name("Kurzprofil\nSoftware Entwickler mit 10 Jahren Erfahrung\nGute Kenntnisse\nMuster GmbH\nProjektleiter Vertrieb\nSAP Excel") === "|");
+    check("Kein Name: Referenz einmal genannt", name("Kurzprofil\nReferenzen\nHerr Klaus Meier, Geschäftsführer") === "|");
+}
+
 console.log(`${passed} OK, ${failed} Fehler`);
 process.exit(failed ? 1 : 0);
