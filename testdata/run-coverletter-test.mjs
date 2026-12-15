@@ -478,5 +478,42 @@ check("Status meldet eigenen Prüf-Server", new AiHandler({ accounts: store, env
     check("Anschrift: gespeicherte Dopplung bereinigt", CoverLetterSectionController.uniqueLines(["Muster GmbH", "muster  gmbh", "Weg 1"]).join("|") === "Muster GmbH|Weg 1");
 }
 
+// ---------- Anschrift: Inland ohne Länderkürzel, folgt den Firmendaten ----------
+{
+    const controller = new CoverLetterSectionController(null);
+    const model = new AppModel();
+    const data = model.data;
+    data.company = { ...data.company, name: "Beispiel AG", address: { street: "Dieselstraße", houseNumber: "6", zipCountry: "D", zip: "49076", city: "Osnabrück", country: "Deutschland" } };
+    model.data = data;
+    check("Anschrift Inland: ohne D- und ohne Land", controller.recipient(model).join("|") === "Beispiel AG|Dieselstraße 6|49076 Osnabrück");
+    const foreign = new AppModel();
+    const fdata = foreign.data;
+    fdata.company = { ...fdata.company, name: "Wien GmbH", address: { street: "Ring", houseNumber: "1", zipCountry: "A", zip: "1010", city: "Wien", country: "Österreich" } };
+    foreign.data = fdata;
+    check("Anschrift Ausland: mit Länderkürzel und Land", controller.recipient(foreign).join("|") === "Wien GmbH|Ring 1|A-1010 Wien|Österreich");
+    model.application.coverLetterDraft = { recipient: ["Beispiel AG", "Dieselstraße 6", "D-49076 DE"] };
+    check("Alter Entwurf mit D-PLZ wird neu erzeugt", controller.draft(model).recipient.join("|") === "Beispiel AG|Dieselstraße 6|49076 Osnabrück");
+    model.company.address.city.city = "Osnabrück-Hafen";
+    check("Anschrift folgt geänderten Firmendaten", controller.draft(model).recipient.includes("49076 Osnabrück-Hafen"));
+    model.application.coverLetterDraft.recipient = ["Personalabteilung", "Postfach 1"];
+    model.company.address.city.city = "Osnabrück";
+    check("Von Hand geänderte Anschrift bleibt", controller.draft(model).recipient.join("|") === "Personalabteilung|Postfach 1");
+}
+
+// ---------- Bezeichnung der Unterlage folgt dem Dateinamen ----------
+{
+    const file = { id: "f1", link: "/doc/x.pdf", name: "Lebenslauf-mit-Dokumente_compressed" };
+    const first = CoverLetterSources.fromUpload(file, "Text", {});
+    const renamed = CoverLetterSources.refresh([first], { company: {} }, [{ ...file, name: "Lebenslauf mit Dokumenten X" }]);
+    check("Unterlage: neuer Dateiname übernommen", renamed.sources.find(entry => entry.type === "upload")?.title === "Lebenslauf mit Dokumenten X");
+    const own = { ...first, title: "Mein Lebenslauf" };
+    const kept = CoverLetterSources.refresh([own], { company: {} }, [{ ...file, name: "Anderer Name" }]);
+    check("Unterlage: selbst vergebene Bezeichnung bleibt", kept.sources.find(entry => entry.type === "upload")?.title === "Mein Lebenslauf");
+    const legacy = { ...first };
+    delete legacy.fileTitle;
+    const old = CoverLetterSources.refresh([legacy], { company: {} }, [{ ...file, name: "Lebenslauf" }]);
+    check("Unterlage: ältere Einträge übernehmen den Dateinamen", old.sources.find(entry => entry.type === "upload")?.title === "Lebenslauf");
+}
+
 console.log(`${passed} OK, ${failed} Fehler`);
 process.exit(failed ? 1 : 0);

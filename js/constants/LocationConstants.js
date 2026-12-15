@@ -27,6 +27,25 @@ export class LocationConstants {
 
     static DEFAULT_COUNTRY = 'Deutschland';
 
+    // ISO-Länderkürzel, wie sie nach der PLZ stehen ("49076, DE") -> Kfz-Kürzel
+    static ISO_CODES = { DE: 'D', AT: 'A', CH: 'CH', FR: 'F', IT: 'I', NL: 'NL', BE: 'B', LU: 'L', ES: 'E', PT: 'P', PL: 'PL', CZ: 'CZ', DK: 'DK', SE: 'S', NO: 'N', FI: 'FIN', GB: 'GB', UK: 'GB', IE: 'IRL', GR: 'GR' };
+
+    /**
+     * Ist der Text ein Land (Kfz- oder ISO-Kürzel, ausgeschriebener Name)? Liefert den Ländernamen oder "".
+     * @param {string} value z.B. "DE", "D", "Deutschland", "Germany".
+     */
+    static countryOf(value) {
+        const text = String(value ?? '').trim();
+        if (!text) return '';
+        const upper = text.toUpperCase();
+        const code = LocationConstants.ISO_CODES[upper] ?? (LocationConstants.COUNTRY_NAMES[upper] ? upper : '');
+        if (code) return LocationConstants.COUNTRY_NAMES[code];
+        const lower = text.toLowerCase();
+        const header = LocationConstants.HEADER_COUNTRY_NAMES[lower];
+        if (header) return header;
+        return Object.values(LocationConstants.COUNTRY_NAMES).find(name => name.toLowerCase() === lower) ?? '';
+    }
+
     // Länderkürzel (Kfz-Kennzeichen-Format) -> ausgeschriebener Ländername
     static COUNTRY_NAMES = {
         D: 'Deutschland',

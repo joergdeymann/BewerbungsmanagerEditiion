@@ -14,6 +14,7 @@ import { AnalysisController } from "../js/controllers/edit/AnalysisController.js
 import { ContactPromptTemplate } from "../js/templates/windows/ContactPromptTemplate.js";
 import { UiContact } from "../js/ui/detail/UiContact.js";
 import { AppModel } from "../js/models/AppModel.js";
+import { LocationExtractor } from "../js/analysis/extractors/LocationExtractor.js";
 
 // Verifiziert die Sprint-Punkte aus AI/workflow/WORKFLOW.md am Ferchau-Beispieltext.
 const samplePath = new URL("../dok/Beispiel_Ferchau.txt", import.meta.url);
@@ -478,6 +479,22 @@ const benefitChecks = [
 for (const [label, ok] of benefitChecks) {
     console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
     if (!ok) failed++;
+}
+
+// Adresse "Straße Nr, Ort, PLZ, Land" (Selbstbeschreibung der Firma)
+{
+    const location = new LocationExtractor(["Dieselstraße 6, Osnabrück, 49076, DE"]).extractLocation();
+    const vienna = new LocationExtractor(["Bahnhofstr. 3, Wien, 1010, AT"]).extractLocation();
+    const normal = new LocationExtractor(["Hauptstr. 1, 12345 Berlin"]).extractLocation();
+    const addressChecks = [
+        ["Ort vor PLZ, Land dahinter: Osnabrück/49076/Deutschland", location?.city === "Osnabrück" && location?.zip === "49076" && location?.country === "Deutschland"],
+        ["ISO-Kürzel AT -> Österreich", vienna?.city === "Wien" && vienna?.country === "Österreich"],
+        ["PLZ Ort wie bisher", normal?.city === "Berlin" && normal?.zip === "12345"]
+    ];
+    for (const [label, ok] of addressChecks) {
+        console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
+        if (!ok) failed++;
+    }
 }
 
 // Statistik der Jobbörse, Benefits in den Anforderungen, REST-APIs als Kenntnis

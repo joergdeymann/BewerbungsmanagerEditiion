@@ -232,3 +232,8 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Ab 1.00.0066: Quelle `data-skills` (kind "user", type "skills", aus der Kenntnisliste `global-skills`, nur bewertete
   Stufen EXPERT/ADVANCED/BASIC); `aiSources.skills` (Standard true). Upload-Quellen tragen zusätzlich `link`
   (Zuordnung, falls sich die Datei-ID ändert). AppDB.getAll liefert `global-skills` nicht mehr als Bewerbung.
+- Ab 1.00.0067: `coverLetterDraft.recipientAuto` (JSON der zuletzt von der App erzeugten Anschrift; stimmt die
+  gespeicherte Anschrift damit überein, wird sie bei geänderten Firmendaten neu erzeugt). Inland: "PLZ Ort" ohne
+  Länderkürzel und ohne Land (DIN 5008).
+- Ab 1.00.0068: Upload-Quellen tragen `fileTitle` (zuletzt übernommener Dateiname); ist `title` gleich `fileTitle`,
+  folgt die Bezeichnung dem umbenannten Dateinamen (CoverLetterSources.updateTitles).
