@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0072";
+    static VERSION = "1.00.0073";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,14 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0073", date: "2026-12-15", changes: [
+                "Import für alle Berufe: Stellenbezeichnungen und Kenntnisse aus 18 Berufsfeldern (u.a. Pflege, Elektro, Handwerk, Lager/Logistik, Buchhaltung, Büro, Vertrieb, Gastronomie, Erziehung, Produktion, Kfz, Ingenieurwesen, Recht, Medien, Labor), gruppiert in js/constants/ProfessionConstants.js",
+                "Jede importierte Stelle bekommt ein Berufsfeld (Anzeige unter \"Stelle\"); weitere übliche Überschriften (\"Was Sie mitbringen\", \"Anforderungsprofil\", \"Unser Angebot\" ...) werden erkannt",
+                "Kenntnisse erscheinen in richtiger Schreibweise (DATEV, Grundpflege ...); Titelzeilen mit \"Vollzeit\" o.ä. dahinter werden erkannt",
+                "Server hat eine eigene Version mit Verlauf (Adminbereich → Version)"
+            ]
+        },
         {
             version: "1.00.0072", date: "2026-12-15", changes: [
                 "Rechtschreibprüfung: Namen gelten nicht als Fehler - Firmen vor GmbH, AG, KG usw. (\"Hansaglo GmbH\"), Schreibweisen wie \"G&S\" oder \"SatConnect\", Abkürzungen in Großbuchstaben sowie Firma, Ansprechpartner und dein Name; Grammatik-Hinweise bleiben"

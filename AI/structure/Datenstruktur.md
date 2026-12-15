@@ -246,3 +246,7 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Ab 1.00.0071: Datei-Inhalt Version 2 = { version, sources, subject, html, email, wish, attachments }
   (SourcesStorage.CONTENT_KEYS); im Datensatz stehen diese Felder leer, solange die Datei aktuell ist. Version-1-
   Dateien (nur sources) werden beim nächsten Speichern ergänzt.
+- Ab 1.00.0073: `job.field` (Berufsfeld, Schlüssel aus js/constants/ProfessionConstants.js FIELDS, beim Import
+  aus Stellenbezeichnung und Kenntnissen erkannt; "" = unbekannt). ProfessionConstants: je Berufsfeld titles
+  (Wortstämme) und skills (Kenntnisse, Gruppen in ParserConstants.TAGS). Server-Version: server/ServerVersion.js,
+  im Adminbereich über /api/admin/system (version).

@@ -1,3 +1,4 @@
+import { ProfessionConstants } from "../../constants/ProfessionConstants.js";
 import { DetailBaseTemplate } from "./DetailBaseTemplate.js";
 import { HtmlUtils } from "../../utils/HtmlUtils.js";
 import { FormatUtils } from "../../utils/FormatUtils.js";
@@ -21,6 +22,10 @@ export class JobTemplate extends DetailBaseTemplate {
                 </section>
 
                 <section class="section-body field-grid">
+                    ${application.job?.field ? `<div class="field">
+                        <label>Berufsfeld</label>
+                        <p>${HtmlUtils.escape(ProfessionConstants.label(application.job.field) || application.job.field)}</p>
+                    </div>` : ""}
                     <div class="field">
                         <label>Arbeitsort</label>
                         <p>${workLocation ? HtmlUtils.escape(workLocation).replace(/\n/g, "<br>") : "—"}</p>

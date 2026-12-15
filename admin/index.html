@@ -102,9 +102,14 @@
 
         <section class="admin-panel" data-panel="version" role="tabpanel" hidden>
             <h2>Version</h2>
+            <div id="serverVersion"><p>Server wird abgefragt ...</p></div>
+            <h3 class="admin-version-title">App (im Browser)</h3>
             <p>Bewerbungsmanager <strong id="versionNumber"></strong> vom <span id="versionDate"></span>
                <span class="admin-hint">(Version.Release.Build - der Build entspricht der Nummer der Lieferung)</span></p>
-            <div id="versionHistory"></div>
+            <details class="admin-version-details" open>
+                <summary>Verlauf der App</summary>
+                <div id="versionHistory"></div>
+            </details>
         </section>
     </main>
 
@@ -138,9 +143,38 @@
             if (name === "version") showVersion();
         }
 
-        // Version und Verlauf je Version (aus js/constants/AppVersion.js)
+        // Version und Verlauf je Version (App: js/constants/AppVersion.js, Server: server/ServerVersion.js über /api/admin/system)
         function showVersion() {
             const esc = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+            const day = value => { const [y, m, d] = String(value ?? "").split("-"); return y && m && d ? `${d}.${m}.${y}` : ""; };
+            const historyHtml = (history, current) => history.map(entry => `
+                <div class="admin-version${entry.version === current ? " admin-version--current" : ""}">
+                    <h3>${esc(entry.version)}${entry.date ? ` <small>${esc(day(entry.date))}</small>` : ""}${entry.version === current ? ' <span class="admin-version-badge">aktuell</span>' : ""}</h3>
+                    <ul>${entry.changes.map(change => `<li>${esc(change)}</li>`).join("")}</ul>
+                </div>`).join("");
+            fetch("/api/admin/system", { cache: "no-store" }).then(response => response.ok ? response.json() : null).then(info => {
+                const version = info?.version;
+                const box = document.getElementById("serverVersion");
+                if (!version) {
+                    box.innerHTML = "<p>Server-Version nicht abrufbar.</p>";
+                    return;
+                }
+                const appBrowser = AppVersion.VERSION;
+                box.innerHTML = `
+                    <h3 class="admin-version-title">Server</h3>
+                    <table class="admin-table">
+                        <tr><th>Server läuft mit</th><td><strong>${esc(version.running)}</strong> · gestartet ${esc(new Date(version.startedAt).toLocaleString("de-DE"))}</td></tr>
+                        <tr><th>Server-Dateien</th><td>${esc(version.files)}</td></tr>
+                        <tr><th>App beim Serverstart / Dateien</th><td>${esc(version.appRunning)} / ${esc(version.appFiles)}${version.appFiles !== appBrowser ? ` · <strong>dieser Browser hat ${esc(appBrowser)} - Seite neu laden (Strg+F5)</strong>` : ""}</td></tr>
+                    </table>
+                    ${version.restartNeeded ? `<p class="admin-warning"><strong>Neue Server-Dateien (${esc(version.files)}) sind hochgeladen, der Server läuft aber noch mit ${esc(version.running)}.</strong> Bitte in Plesk unter Node.js „App neu starten“ wählen.</p>` : ""}
+                    <details class="admin-version-details">
+                        <summary>Verlauf des Servers</summary>
+                        ${historyHtml(version.history, version.running)}
+                    </details>`;
+            }).catch(() => {
+                document.getElementById("serverVersion").innerHTML = "<p>Server-Version nicht abrufbar.</p>";
+            });
             document.getElementById("versionNumber").textContent = AppVersion.VERSION;
             document.getElementById("versionDate").textContent = AppVersion.formatDate();
             document.getElementById("versionHistory").innerHTML = AppVersion.HISTORY.map(entry => `
@@ -258,6 +292,7 @@
             document.getElementById("systemInfo").innerHTML = `
                 <table class="admin-table">
                     <tr><th>Betriebsart</th><td>${esc(info.mode)}</td></tr>
+                    <tr><th>Version</th><td>App ${esc(info.version?.appRunning)} · Server ${esc(info.version?.running)}${info.version?.restartNeeded ? ` · <strong class="admin-warning">neue Server-Dateien ${esc(info.version.files)} hochgeladen - Server neu starten</strong>` : ""}</td></tr>
                     <tr><th>Node.js</th><td>${esc(info.node)} (Prozess ${esc(info.pid)})</td></tr>
                     <tr><th>Adresse (APP_URL)</th><td>${esc(info.appUrl || "nicht gesetzt - " + info.origin)}</td></tr>
                     <tr><th>Deine IP laut Server</th><td>${esc(info.clientIp)} ${info.https ? "· HTTPS" : "· <strong>kein HTTPS</strong>"}</td></tr>

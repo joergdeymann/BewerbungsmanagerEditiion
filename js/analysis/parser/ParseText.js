@@ -11,6 +11,8 @@ import { QualificationExtractor } from "../extractors/QualificationExtractor.js"
 import { BenefitExtractor } from "../extractors/BenefitExtractor.js"
 import { WorkLocationResolver } from "../extractors/WorkLocationResolver.js"
 import { BenefitConstants } from "../../constants/BenefitConstants.js"
+import { ProfessionConstants } from "../../constants/ProfessionConstants.js"
+import { LineParser } from "./LineParser.js"
 
 export class ParseText {
     constructor(text) {
@@ -46,12 +48,20 @@ export class ParseText {
         job.workLocation = new WorkLocationResolver(this.lines).resolve(job.workLocation, company.branches?.locations);
         const contacts = this.dropJobTitleRoles(new ContactExtractor(this.lines).extractContacts(), job.title);
 
+        const qualifications = new QualificationExtractor(qualificationLines).extractQualifications();
+        // Berufsfeld aus Stellenbezeichnung und erkannten Kenntnissen (ProfessionConstants)
+        const skillTags = [
+            ...["required", "preferred", "personal"].flatMap(key => qualifications?.[key]?.tags ?? []),
+            ...(job.tasks ?? []).flatMap(task => new LineParser(String(task?.text ?? task ?? "")).getTags())
+        ];
+        job.field = ProfessionConstants.detect(job.title, skillTags);
+
         return {
             sections: sections,
             company,
             contacts,
             job,
-            qualifications: new QualificationExtractor(qualificationLines).extractQualifications(),
+            qualifications,
             benefits: new BenefitExtractor(sections["benefits"]?.lines??[]).extractBenefits(),
         };
     }
