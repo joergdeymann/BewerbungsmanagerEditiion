@@ -5,6 +5,8 @@ import { MailLayout } from "../account/MailLayout.js";
 import { MailLog } from "../account/Mailer.js";
 import dns from "node:dns/promises";
 import { PaymentModule } from "../../payment/server/PaymentModule.js";
+import { ServerVersion } from "../ServerVersion.js";
+import { AppVersion } from "../../js/constants/AppVersion.js";
 
 /**
  * Routen /api/admin/... (nur Admin): Einstellungen lesen und speichern, Haken der Einrichtungsanleitung,
@@ -47,7 +49,8 @@ export class AdminHandler {
             cronUrl: this.cronUrl ? await this.cronUrl(req) : null,
             cron: this.cronState ? await this.cronState() : null,
             cronRules: this.cronRules ? this.cronRules() : null,
-            documentsCrypto: this.documentsCrypto ? this.documentsCrypto() : null
+            documentsCrypto: this.documentsCrypto ? this.documentsCrypto() : null,
+            version: await ServerVersion.status(AppVersion.VERSION)
         };
     }
 

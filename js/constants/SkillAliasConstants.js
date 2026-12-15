@@ -1,3 +1,5 @@
+import { ProfessionConstants } from "./ProfessionConstants.js";
+
 export class SkillAliasConstants {
 
     static ALIASES = {
@@ -24,6 +26,19 @@ export class SkillAliasConstants {
         const trimmed = (rawName || "").trim();
         if (!trimmed) return "";
 
-        return this.ALIASES[trimmed.toLowerCase()] || trimmed;
+        return this.ALIASES[trimmed.toLowerCase()] || this.spelling(trimmed);
+    }
+
+    /**
+     * Schreibweise einer Kenntnis aus den Berufsfeldern ("grundpflege" -> "Grundpflege", "datev" -> "DATEV").
+     * Unbekanntes bleibt, wie es ist.
+     */
+    static spelling(name) {
+        if (!this.SPELLINGS) {
+            this.SPELLINGS = new Map();
+            [...ProfessionConstants.COMMON_SKILLS, ...ProfessionConstants.FIELDS.flatMap(field => field.skills)]
+                .forEach(skill => this.SPELLINGS.set(skill.toLowerCase(), skill));
+        }
+        return this.SPELLINGS.get(name.toLowerCase()) ?? name;
     }
 }

@@ -14,6 +14,8 @@ export class JobModel {
         this.referenceNumber = "";
         this.tasks = [];
         this.tags = [];
+        // Berufsfeld (ProfessionConstants.FIELDS key), beim Import erkannt
+        this.field = "";
     }
 
     get data() {
@@ -27,7 +29,8 @@ export class JobModel {
             wage: this.wage.data,
             referenceNumber: this.referenceNumber,
             tasks: this.tasks,
-            tags: this.tags
+            tags: this.tags,
+            field: this.field
         };
     }
 
@@ -43,6 +46,7 @@ export class JobModel {
         this.referenceNumber = raw.referenceNumber ?? this.referenceNumber;
         this.tasks = raw.tasks ?? this.tasks;
         this.tags = raw.tags ?? this.tags;
+        this.field = typeof raw.field === "string" ? raw.field : this.field;
 
         // Abwärtskompatibilität: die frühere Beschäftigungsart (Text) ist jetzt workModel.type.
         if (raw.employmentType && !this.workModel.type.includes(raw.employmentType)) {

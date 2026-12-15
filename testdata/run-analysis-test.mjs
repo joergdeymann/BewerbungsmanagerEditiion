@@ -14,6 +14,8 @@ import { AnalysisController } from "../js/controllers/edit/AnalysisController.js
 import { ContactPromptTemplate } from "../js/templates/windows/ContactPromptTemplate.js";
 import { UiContact } from "../js/ui/detail/UiContact.js";
 import { AppModel } from "../js/models/AppModel.js";
+import { SkillAliasConstants } from "../js/constants/SkillAliasConstants.js";
+import { ProfessionConstants } from "../js/constants/ProfessionConstants.js";
 import { LocationExtractor } from "../js/analysis/extractors/LocationExtractor.js";
 
 // Verifiziert die Sprint-Punkte aus AI/workflow/WORKFLOW.md am Ferchau-Beispieltext.
@@ -495,6 +497,40 @@ for (const [label, ok] of benefitChecks) {
         console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
         if (!ok) failed++;
     }
+}
+
+// Berufsfelder: Stellenbezeichnung, Kenntnisse und Zuordnung auch außerhalb der IT
+{
+    const ads = [
+        ["Pflege", "Pflegefachkraft (m/w/d) Vollzeit\nSeniorenzentrum Am Park GmbH\nIhre Aufgaben\nDurchführung der Grundpflege und Behandlungspflege\nPflegedokumentation mit Vivendi\nIhr Profil\nAbgeschlossene Ausbildung als Pflegefachkraft (Examen)\nFührerschein Klasse B wünschenswert\nWir bieten\n30 Tage Urlaub",
+            "Pflegefachkraft (m/w/d)", "HEALTH", ["examen"]],
+        ["Elektro", "Elektroniker für Betriebstechnik (m/w/d)\nMuster Industrie AG\nDas erwartet Sie\nFehlersuche an SPS-Steuerungen (Siemens S7, TIA Portal)\nWas Sie mitbringen\nKenntnisse in Pneumatik und Hydraulik\nBereitschaft zur Schichtarbeit\nUnser Angebot\nBetriebliche Altersvorsorge",
+            "Elektroniker für Betriebstechnik (m/w/d)", "ELECTRICAL", ["pneumatik", "hydraulik"]],
+        ["Lager", "Fachkraft für Lagerlogistik (w/m/d)\nSpedition Nord GmbH\nIhre Tätigkeiten\nWareneingang und Warenausgang\nAnforderungsprofil\nStaplerschein zwingend erforderlich\nErfahrung mit Lagerverwaltungssystem",
+            "Fachkraft für Lagerlogistik (w/m/d)", "LOGISTICS", ["staplerschein", "lagerverwaltungssystem"]],
+        ["Buchhaltung", "Finanzbuchhalter (m/w/d)\nSteuerkanzlei Meier\nIhr Aufgabengebiet\nKreditorenbuchhaltung und Debitorenbuchhaltung\nIhre Qualifikation\nSicherer Umgang mit DATEV und MS Office\nKenntnisse im HGB",
+            "Finanzbuchhalter (m/w/d)", "FINANCE", ["datev", "hgb"]],
+        ["Gastronomie", "Koch / Köchin (m/w/d)\nHotel Seeblick\nWas dich erwartet\nZubereitung von à la carte Gerichten\nDas bringst du mit\nHACCP-Kenntnisse\nGesundheitszeugnis",
+            "Koch / Köchin (m/w/d)", "HOSPITALITY", ["haccp", "gesundheitszeugnis"]],
+        ["IT", "Frontend Developer (m/w/d)\nMuster GmbH\nDeine Aufgaben\nEntwicklung mit Vue 3 und TypeScript\nDein Profil\nErfahrung mit JavaScript, HTML, CSS und Git",
+            "Frontend Developer (m/w/d)", "IT", ["javascript", "git"]]
+    ];
+    for (const [label, text, title, field, tags] of ads) {
+        const parsed = new ParseText(text).parse();
+        const found = ["required", "preferred", "personal"].flatMap(key => parsed.qualifications[key].tags);
+        const ok = parsed.job.title === title && parsed.job.field === field && tags.every(tag => found.includes(tag));
+        console.log(`${ok ? "OK    " : "FEHLER"} | Berufsfeld ${label}: Titel, Feld ${field}, Kenntnisse`);
+        if (!ok) {
+            console.log("         ", parsed.job.title, parsed.job.field, found);
+            failed++;
+        }
+    }
+    const spelling = SkillAliasConstants.resolve("datev") === "DATEV" && SkillAliasConstants.resolve("grundpflege") === "Grundpflege" && SkillAliasConstants.resolve("unbekannt") === "unbekannt";
+    console.log(`${spelling ? "OK    " : "FEHLER"} | Kenntnisse in richtiger Schreibweise (DATEV, Grundpflege)`);
+    if (!spelling) failed++;
+    const noField = ProfessionConstants.detect("Mitarbeiter (m/w/d)", []) === "" && ProfessionConstants.detect("", ["datev", "hgb", "finanzbuchhaltung"]) === "FINANCE";
+    console.log(`${noField ? "OK    " : "FEHLER"} | Berufsfeld nur bei genug Hinweisen`);
+    if (!noField) failed++;
 }
 
 // Statistik der Jobbörse, Benefits in den Anforderungen, REST-APIs als Kenntnis

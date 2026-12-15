@@ -1040,3 +1040,8 @@ body.admin-page {
    font-size: 12px;
    color: #64748b;
 }
+
+/* Version: Server und App getrennt */
+.admin-version-title { margin: 18px 0 8px; font-size: 1.1rem; }
+.admin-version-details { margin: 10px 0 0; }
+.admin-version-details > summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }

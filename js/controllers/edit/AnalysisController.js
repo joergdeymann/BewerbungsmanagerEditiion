@@ -254,6 +254,7 @@ export class AnalysisController {
         if (job.referenceNumber) application.job.referenceNumber = job.referenceNumber;
         this.applyWorkModel(application.job.workModel, job.workModel);
         if (job.tags?.length) application.job.tags = job.tags;
+        if (job.field) application.job.field = job.field;
         if (job.tasks?.length) application.job.tasks = job.tasks;
         if (job.wage) application.job.wage.data = job.wage;
 

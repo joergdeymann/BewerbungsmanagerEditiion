@@ -72,6 +72,17 @@ export class JobExtractor {
      * @returns {string} Stellenbezeichnung oder "".
      */
     findTitle() {
+        // Zuerst eine Zeile mit Geschlechtsangabe ("(m/w/d)", ":innen") - eindeutig die Stellenbezeichnung;
+        // sonst die erste Zeile, die nach einer Stellenbezeichnung aussieht (auch "Personalreferentin" eines Kontakts)
+        const marked = /\(\s*m\s*\/?\s*w\s*\/?\s*[dx]\s*\)|[-–/]\s*:innen\b|\(\s*[wm]\s*\/\s*[mw]\s*\/\s*[dx]\s*\)/iu;
+        for (const name of JobConstants.TITLE_SECTIONS) {
+            for (const line of this.sections[name]?.lines ?? []) {
+                if (!marked.test(line)) continue;
+                // "Pflegefachkraft (m/w/d) Vollzeit": Arbeitszeit/-modell dahinter gehört nicht zum Titel
+                const title = this.withoutBadges(line);
+                if (this.isJobTitle(title)) return title;
+            }
+        }
         for (const name of JobConstants.TITLE_SECTIONS) {
             for (const line of this.sections[name]?.lines ?? []) {
                 if (this.isJobTitle(line)) return line.trim();
@@ -79,6 +90,17 @@ export class JobExtractor {
         }
 
         return "";
+    }
+
+    /**
+     * Arbeitszeit- und Arbeitsmodell-Angaben am Ende einer Titelzeile entfernen ("... (m/w/d) Vollzeit / Remote").
+     * @param {string} line Zeile.
+     * @returns {string} Titel ohne diese Angaben.
+     */
+    withoutBadges(line) {
+        const words = ParserConstants.JOB_TAG_KEYWORDS.map(word => word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+        const tail = new RegExp(`(?:[\\s,|·/–-]+(?:${words}))+[\\s,|·/–-]*$`, "iu");
+        return line.trim().replace(tail, "").trim();
     }
 
     /**

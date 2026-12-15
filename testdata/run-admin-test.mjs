@@ -66,6 +66,17 @@ const notAdmin = await call("/settings", null, { "x-forwarded-for": "1.2.3.4" })
 const notAdminPost = await call("/settings", { values: { LEGAL_NAME: "Hacker" } }, { "x-forwarded-for": "1.2.3.4" });
 const crossSite = await call("/settings", { values: { LEGAL_NAME: "Hacker" } }, { "sec-fetch-site": "cross-site" });
 const overview = await call("/settings");
+const systemInfo = await call("/system");
+const systemNotAdmin = await call("/system", null, { "x-forwarded-for": "1.2.3.4" });
+const { ServerVersion } = await import("../server/ServerVersion.js");
+const versionAfterUpload = await (async () => {
+    // Simuliert hochgeladene neuere Server-Dateien: laufende Version älter als die Datei
+    const running = ServerVersion.RUNNING;
+    ServerVersion.RUNNING = "0.00.0000";
+    const status = await ServerVersion.status("1.00.0000");
+    ServerVersion.RUNNING = running;
+    return status;
+})();
 const saveBad = await call("/settings", { values: { LEGAL_EMAIL: "x" } });
 const saveOk = await call("/settings", { values: { PAYPAL_SANDBOX_CLIENT_ID: "cid", PAYPAL_MODE: "sandbox", STRIPE_TEST_SECRET_KEY: "sk_test_ok" } });
 const changesAfterSave = changes;
@@ -98,6 +109,9 @@ const stepGroups = new Set(SETUP_STEPS.map(step => step.group).filter(Boolean));
 const settingGroups = new Set(SETTINGS.map(setting => setting.group));
 
 const checks = [
+    ["Server-Version im Überblick (nur Admin): laufend = Dateien, Verlauf vorhanden", systemInfo.status === 200 && systemInfo.body.version?.running === ServerVersion.VERSION && systemInfo.body.version?.files === ServerVersion.VERSION && systemInfo.body.version?.restartNeeded === false && systemInfo.body.version?.history?.[0]?.version === ServerVersion.VERSION && systemNotAdmin.status !== 200 && !JSON.stringify(systemNotAdmin.body).includes("history")],
+    ["Server-Version: neuere Dateien hochgeladen -> Neustart nötig", versionAfterUpload.restartNeeded === true && versionAfterUpload.files === ServerVersion.VERSION],
+    ["Server-Version: Format und Datum", /^\d+\.\d{2}\.\d{4}$/.test(ServerVersion.VERSION) && ServerVersion.HISTORY[0].version === ServerVersion.VERSION && ServerVersion.formatDate() !== ""],
     ["Laden: Werte der Einstellungsdatei bleiben, solange nichts gepflegt ist", before.name === "Aus Datei"],
     ["Prüfen: E-Mail, IBAN (Prüfziffer), Adresse ohne Pfad, Zahl, Auswahl, Zeilenumbruch - nichts gespeichert", badErrors.length === 6 && afterBad.email === undefined],
     ["Speichern: sofort in process.env, unbekannte Namen ignoriert", okErrors.length === 0 && afterOk.LEGAL_NAME === "Jörg Muster" && afterOk.APP_URL === "https://bewerbung.example.de" && afterOk.INVOICE_VAT_RATE === "0" && afterOk.UNBEKANNT === undefined],

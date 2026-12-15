@@ -1,3 +1,4 @@
+import { ProfessionConstants } from "./ProfessionConstants.js";
 /*
  * ParserConfig
  * ------------
@@ -138,7 +139,26 @@ export class ParserConstants {
                 "ihre aufgaben",
                 "das erwartet dich",
                 "aufgabenbereich",
-                "darauf kannst du dich freuen"
+                "darauf kannst du dich freuen",
+                "das erwartet sie",
+                "was sie erwartet",
+                "was dich erwartet",
+                "ihr aufgabengebiet",
+                "ihre tätigkeiten",
+                "deine tätigkeiten",
+                "ihr aufgabenbereich",
+                "dein aufgabenbereich",
+                "ihre hauptaufgaben",
+                "deine hauptaufgaben",
+                "tätigkeitsbeschreibung",
+                "aufgabenbeschreibung",
+                "ihre verantwortung",
+                "deine verantwortung",
+                "das sind ihre aufgaben",
+                "das sind deine aufgaben",
+                "das machst du",
+                "was du bei uns machst",
+                "was sie bei uns tun"
             ]
         },
 
@@ -153,7 +173,25 @@ export class ParserConstants {
                 "qualifikationen",
                 "das bringst du mit",
                 "das bringen sie mit",
-                "das ist dein erfolgsrezept"
+                "das ist dein erfolgsrezept",
+                "was sie mitbringen",
+                "was du mitbringst",
+                "das solltest du mitbringen",
+                "das sollten sie mitbringen",
+                "voraussetzungen",
+                "ihre qualifikation",
+                "deine qualifikation",
+                "anforderungsprofil",
+                "wir erwarten",
+                "was wir erwarten",
+                "was wir von ihnen erwarten",
+                "was wir von dir erwarten",
+                "ihre kompetenzen",
+                "deine kompetenzen",
+                "ihre stärken",
+                "deine stärken",
+                "damit überzeugen sie uns",
+                "damit überzeugst du uns"
             ],
 
             // Direkt benannte Erforderlich-/Wunsch-Überschriften landen ebenfalls
@@ -176,7 +214,19 @@ export class ParserConstants {
                 "das bieten wir",
                 "deine benefits",
                 "unsere benefits",
-                "was wir dir bieten"
+                "was wir dir bieten",
+                "was wir ihnen bieten",
+                "wir bieten ihnen",
+                "wir bieten dir",
+                "unser angebot",
+                "unser angebot an sie",
+                "unser angebot an dich",
+                "ihre vorteile",
+                "deine vorteile",
+                "ihre benefits",
+                "das bieten wir ihnen",
+                "das bieten wir dir",
+                "darauf können sie sich freuen"
             ]
         },
 
@@ -343,7 +393,22 @@ export class ParserConstants {
                 "lösungsorientiert",
                 "qualitätsbewusst",
                 "zeichnen dich aus",
-                "zeichnen sie aus"
+                "zeichnen sie aus",
+                "belastbar",
+                "freundlich",
+                "flexibilität",
+                "flexibel",
+                "pünktlich",
+                "sorgfältig",
+                "einsatzbereitschaft",
+                "empathie",
+                "einfühlungsvermögen",
+                "serviceorientiert",
+                "kundenorientiert",
+                "körperliche fitness",
+                "körperlich belastbar",
+                "gepflegtes erscheinungsbild",
+                "hands-on"
             ]
         },
 
@@ -375,7 +440,12 @@ export class ParserConstants {
         ["erfahrung in"],
         ["verfügst"],
         ["fließende", "kenntnisse"],
-        ["fliessende", "kenntnisse"]
+        ["fliessende", "kenntnisse"],
+        ["abgeschlossen", "ausbildung"],
+        ["führerschein"],
+        ["staatlich", "anerkannt"],
+        ["examinierte"],
+        ["berufserfahrung", "als"]
     ];
 
     // Kurze Zeilen ohne Satzende unter einer Zeile mit ":" ("Erfahrung in folgenden Gebieten:")
@@ -646,7 +716,10 @@ export class ParserConstants {
             "automatisierung",
             "software development",
             "software engineering"
-        ]
+        ],
+
+        // Kenntnisse aller anderen Berufsfelder, gruppiert (ProfessionConstants)
+        ...ProfessionConstants.tagGroups()
     };
 
 
@@ -708,7 +781,9 @@ export class ParserConstants {
         /\(m\/?w\/?[dx]\)/iu,
         /[-–/]\s*:innen\b/iu,
         /\b(?:entwickler|entwicklerin|engineer|ingenieur|ingenieurin|spezialist|spezialistin|manager|berater|beraterin|analyst|designer|architekt|architektin|techniker|sachbearbeiter|teamleiter|referent|referentin|geschäftsführer|geschäftsführerin)\b/iu,
-        /\b(?:praktikum|ausbildung|werkstudent|werkstudentin|trainee|referendariat)\b/iu
+        /\b(?:praktikum|ausbildung|werkstudent|werkstudentin|trainee|referendariat)\b/iu,
+        // Stellenbezeichnungen aller Berufsfelder (Pflegefachkraft, Elektriker, Lagerist, Koch ...)
+        ProfessionConstants.ALL_TITLES_PATTERN
     ];
 
     // Muster fuer eine Kennziffer / Referenznummer des Arbeitgebers.
@@ -748,3 +823,7 @@ export class ParserConstants {
         'Führungsposition', 'Neu', 'Dringend gesucht'
     ];
 }
+
+// IT-Kenntnisse für die Zuordnung zum Berufsfeld IT (ProfessionConstants.detect)
+["Developer", "TecS-Stack", "IT"].forEach(group => (ParserConstants.TAGS[group] ?? []).forEach(tag => ProfessionConstants.IT_TAGS.add(tag.toLowerCase())));
+ProfessionConstants.IT_TAGS.delete("deutsch");
