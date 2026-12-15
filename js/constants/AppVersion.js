@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0064";
+    static VERSION = "1.00.0065";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,11 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0065", date: "2026-12-15", changes: [
+                "Absenderangaben aus dem Lebenslauf werden ohne eigene Meldung übernommen; der Hinweis auf noch offene Angaben passt sich an"
+            ]
+        },
         {
             version: "1.00.0064", date: "2026-12-15", changes: [
                 "Name aus dem Lebenslauf besser erkannt: auch in Großbuchstaben oder untereinander, bestätigt durch die E-Mail-Adresse, häufigstes Vorkommen (z.B. Fußzeilen), Zahlungsangaben (Kontoinhaber), Name nach der Unterschrift am Ende (unter Ort und Datum oder als letzte Zeile)",
