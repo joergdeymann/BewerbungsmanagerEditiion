@@ -2,11 +2,14 @@ import { CoverLetterPrompt } from "../../ui/coverletter/CoverLetterPrompt.js";
 import { CoverLetterHtml } from "../../ui/coverletter/CoverLetterHtml.js";
 import { LetterPdf } from "../../ui/coverletter/LetterPdf.js";
 import { ContactModel } from "../../models/ContactModel.js";
+import { HtmlUtils } from "../../utils/HtmlUtils.js";
 import { ProfileModel } from "../../models/ProfileModel.js";
 import { ProfileStore } from "../../store/ProfileStore.js";
 import { AiApi } from "../../api/AiApi.js";
 import { DocumentApi } from "../../api/DocumentApi.js";
 import { PdfText } from "../../io/PdfText.js";
+import { CoverLetterSources } from "../../ui/coverletter/CoverLetterSources.js";
+import { PersonalDataFilter } from "../../ui/coverletter/PersonalDataFilter.js";
 
 /**
  * Logik des Bereichs "Anschreiben generieren": Entwurf anlegen und speichern, Auftrag bauen, KI fragen,
@@ -32,16 +35,16 @@ export class CoverLetterSectionController {
     }
 
     /**
-     * Entwurf der Bewerbung; beim ersten Öffnen mit Vorschlägen für die Texte der Firma und der Anschrift.
+     * Entwurf der Bewerbung (application.application.coverLetterDraft); legt ihn beim ersten Öffnen an.
+     * Ältere Entwürfe (companyTexts) werden übernommen: selbst eingefügte Texte werden zu eigenen Quellen.
      * @param {object} application Bewerbung (AppModel).
-     * @returns {object} Entwurf (application.application.coverLetterDraft).
+     * @returns {object} Entwurf.
      */
     draft(application) {
         const app = application.application;
         if (!app.coverLetterDraft) {
             app.coverLetterDraft = {
-                companyTexts: CoverLetterPrompt.companyTexts(application),
-                documentIds: null,
+                sources: [],
                 subject: "",
                 html: "",
                 recipient: this.recipient(application),
@@ -56,12 +59,68 @@ export class CoverLetterSectionController {
             };
         }
         const draft = app.coverLetterDraft;
-        draft.companyTexts = Array.isArray(draft.companyTexts) ? draft.companyTexts : [];
+        if (!Array.isArray(draft.sources)) {
+            draft.sources = (draft.companyTexts ?? [])
+                .filter(entry => entry && entry.auto === false && String(entry.text ?? "").trim())
+                .map(entry => ({ ...CoverLetterSources.manual("company", entry.title || "Text der Firma", entry.text), on: entry.on !== false }));
+        }
+        delete draft.companyTexts;
+        delete draft.documentIds;
         draft.recipient = Array.isArray(draft.recipient) ? draft.recipient : [];
         if (!draft.recipient.length) draft.recipient = this.recipient(application);
         if (typeof draft.withEmail !== "boolean") draft.withEmail = true;
         if (draft.email && typeof draft.email !== "object") draft.email = null;
         return draft;
+    }
+
+    /**
+     * Quellen auf den Stand bringen: Texte aus den Daten neu erzeugen, neue PDFs der Bewerbung lesen (im Browser),
+     * persönliche Angaben herausfiltern.
+     * @param {object} application Bewerbung.
+     * @param {object} profile Meine Angaben (für den Filter).
+     * @param {Function} [onProgress] Meldung je gelesener Datei.
+     * @returns {Promise<{read: number, failed: string[]}>} Anzahl gelesener PDFs, Namen mit Fehler.
+     */
+    async refreshSources(application, profile, onProgress = () => {}) {
+        const draft = this.draft(application);
+        const uploads = profile.aiSources.documents === false ? [] : this.uploads(application);
+        const { sources, missing } = CoverLetterSources.refresh(draft.sources, application, uploads);
+        draft.sources = sources;
+        const failed = [];
+        let read = 0;
+        for (const file of missing) {
+            onProgress(file.name);
+            let text = "";
+            try {
+                text = await this.uploadText(file.link);
+            } catch {
+                failed.push(file.name);
+            }
+            draft.sources.push(CoverLetterSources.fromUpload(file, text, profile));
+            read++;
+        }
+        return { read, failed };
+    }
+
+    /** Quellen neu aus den Daten bzw. PDFs erzeugen (eigene Änderungen an diesen Texten gehen verloren). */
+    async regenerateSources(application, profile, kind) {
+        const draft = this.draft(application);
+        draft.sources = draft.sources.filter(source => source.type === "manual" || source.kind !== kind);
+        if (kind === "company") draft.sources.forEach(source => { if (source.kind === "company" && source.type !== "manual") source.edited = null; });
+        return this.refreshSources(application, profile);
+    }
+
+    /** Selbst eingefügter oder aus einer PDF vom Rechner gelesener Text - ebenfalls gefiltert. */
+    addManual(application, profile, kind, title, text) {
+        const filter = kind === "user" ? value => PersonalDataFilter.user(value, profile) : value => PersonalDataFilter.company(value, application);
+        const source = CoverLetterSources.manual(kind, title, text, text ? filter : null);
+        this.draft(application).sources.push(source);
+        return source;
+    }
+
+    /** Quellen, die an die KI gehen. */
+    activeSources(application, profile) {
+        return CoverLetterSources.active(this.draft(application).sources, profile.aiSources);
     }
 
     /** Anschrift: Firma, Ansprechpartner, Straße, Ort (aus den Firmendaten). */
@@ -91,20 +150,21 @@ export class CoverLetterSectionController {
      */
     task(application, profile, options = {}) {
         const draft = this.draft(application);
+        const withoutSalutation = text => CoverLetterHtml.withoutSalutation(String(text ?? "").split(/\n\s*\n/)).join("\n\n");
         return CoverLetterPrompt.build({
             app: application,
             profile,
-            companyTexts: draft.companyTexts,
-            documentTexts: profile.documentTexts.filter(entry => this.isDocumentSelected(draft, entry.id)),
-            current: options.revise && draft.html ? CoverLetterHtml.toText(draft.html) : "",
+            sources: this.activeSources(application, profile),
+            current: options.revise && draft.html ? withoutSalutation(CoverLetterHtml.toText(draft.html)) : "",
             wish: draft.wish,
             withEmail: draft.withEmail,
-            currentEmail: options.revise && draft.email?.text ? draft.email.text : ""
+            currentEmail: options.revise && draft.email?.text ? withoutSalutation(draft.email.text) : ""
         });
     }
 
-    isDocumentSelected(draft, id) {
-        return !Array.isArray(draft.documentIds) || draft.documentIds.includes(id);
+    /** Anrede mit dem Ansprechpartner der Bewerbung (setzt die App selbst ein). */
+    salutation(application) {
+        return CoverLetterPrompt.salutation(CoverLetterPrompt.contact(application));
     }
 
     /**
@@ -115,11 +175,12 @@ export class CoverLetterSectionController {
         const draft = this.draft(application);
         const result = CoverLetterHtml.fromAnswer(answer);
         if (!result.html) return false;
-        draft.html = result.html;
+        const salutation = this.salutation(application);
+        draft.html = `<p>${HtmlUtils.escape(salutation)}</p>${result.html}`;
         if (result.subject) draft.subject = result.subject;
         else if (!draft.subject) draft.subject = this.defaultSubject(application);
         if (result.email) {
-            draft.email = { subject: result.email.subject || draft.subject || this.defaultSubject(application), text: result.email.text };
+            draft.email = { subject: result.email.subject || draft.subject || this.defaultSubject(application), text: `${salutation}\n\n${result.email.text}` };
         }
         draft.createdAt = new Date().toISOString();
         draft.confirmedAt = "";
@@ -203,12 +264,12 @@ export class CoverLetterSectionController {
         return this.pdfText(blob);
     }
 
-    /** PDF-Dateien dieser Bewerbung (für die Auswahl unter "Meine Unterlagen"). */
+    /** Hochgeladene PDFs der Bewerbung (Lebenslauf und weitere Unterlagen; nicht das Anschreiben selbst). */
     uploads(application) {
         const app = application.application;
-        return [...(app.resume ?? []), app.coverLetter, app.emailCoverLetter]
-            .filter(file => file?.link && /\.pdf$/i.test(file.originalName || file.link))
-            .map(file => ({ link: file.link, name: file.displayName || file.originalName || "PDF" }));
+        return (app.resume ?? [])
+            .filter(file => file?.link && /\.pdf$/i.test(file.originalName || file.name || file.link))
+            .map(file => ({ id: file.id || file.link, link: file.link, name: file.displayName || file.originalName || "PDF" }));
     }
 
     dateLine(profile, date = new Date()) {

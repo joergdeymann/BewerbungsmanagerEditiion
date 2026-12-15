@@ -208,3 +208,18 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Konto (`data/accounts/...`): `aiCredit` { balanceCents, history: [{at, type: "topup"|"use"|"return"|"admin", cents,
   balanceCents, ref}] (letzte 200) } - KI-Guthaben (server/ai/AiCredit.js). Preis je Anschreiben AI_PRICE_CENTS (Standard 5).
 - `data/payments.json`: Guthaben-Zahlungen mit `product: "credit"`, `label`, `months: 0`.
+
+## Anschreiben: Quellen und Einstellungen (Stand 1.00.0062)
+
+- Navigation: oben Suche & Übersicht, Kalender, + Neue Bewerbung, ⚙ Einstellungen (#/einstellungen → zuletzt
+  genutzter Bereich). Einstellungen = SettingsShellView mit Menüzeile Kenntnisse (#/skills), KI & Anschreiben (#/ki,
+  AiSettingsView, auch ohne Anmeldung), Daten (#/data), Konto (#/konto).
+- `application.coverLetterDraft.sources`: [{ id, kind: "company"|"user", type: "company"|"job"|"requirements"|
+  "benefits"|"upload"|"manual", title, generated (aufbereitet, ohne persönliche Angaben), edited (string|null),
+  on, fileId?, error? }] - ersetzt `companyTexts`/`documentIds` (selbst eingefügte Firmentexte werden übernommen).
+  Text für die KI = edited ?? generated (js/ui/coverletter/CoverLetterSources.js, PersonalDataFilter.js).
+- Uploads: nur `application.resume[]` (PDF) als Unterlagen; gelesen beim Öffnen von "Bewerbung & Ausgabe".
+- Profil `my-profile`: `aiSources` { company, job, requirements, benefits, documents } (Standard alle true).
+  `documentTexts` wird nicht mehr verwendet (bleibt für ältere Daten erhalten).
+- Anrede: die KI schreibt keine; die App setzt `CoverLetterPrompt.salutation(contact)` als ersten Absatz in
+  Brief und E-Mail ein.

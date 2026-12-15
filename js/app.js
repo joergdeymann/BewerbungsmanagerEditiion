@@ -9,6 +9,8 @@ import { SkillsView } from "./views/skills/SkillsView.js";
 import { DataView } from "./views/data/DataView.js";
 import { CalendarView } from "./views/calendar/CalendarView.js";
 import { AccountView } from "./views/account/AccountView.js";
+import { AiSettingsView } from "./views/settings/AiSettingsView.js";
+import { SettingsShellView } from "./views/settings/SettingsShellView.js";
 import { LegalView } from "./views/legal/LegalView.js";
 import { WithdrawView } from "./views/legal/WithdrawView.js";
 import { LegalController } from "./controllers/legal/LegalController.js";
@@ -42,11 +44,12 @@ await appcache.load();
 
 // Konto: angemeldet -> Daten mit dem Server abgleichen (ohne Anmeldung bleibt alles nur in diesem Browser)
 const sync = new SyncService(appcache, skillCache);
+// Konto-Knopf in den Einstellungen: "Konto" bzw. "Anmelden"
+let loggedIn = false;
 function updateAccountNav(me) {
-    const button = document.querySelector("#accountNavButton");
-    if (!button) return;
-    button.textContent = me?.loggedIn ? "Konto" : "Anmelden";
-    button.title = me?.loggedIn ? `Angemeldet als ${me.email}` : "Anmelden, Daten auf allen Geräten";
+    loggedIn = Boolean(me?.loggedIn);
+    const button = document.querySelector('.settings-header [data-route="#/konto"]');
+    if (button) button.textContent = loggedIn ? "Konto" : "Anmelden";
 }
 const accountController = new AccountController(sync, updateAccountNav);
 try {
@@ -65,11 +68,14 @@ const router = new Router(root, {
     "/new": () => new EditView(appcache, null),
     "/edit/:id": (params) => new EditView(appcache, params.id),
     "/detail/:id": (params) => new DetailView(appcache, params.id, skillCache),
-    "/skills": () => new SkillsView(skillCache),
-    "/data": () => new DataView(appcache, skillCache),
     "/kalender": () => new CalendarView(appcache),
-    "/konto": () => new AccountView(accountController),
-    "/konto/link/:token": (params) => new AccountView(accountController, params.token),
+    // Einstellungen: gemeinsame Menüzeile (SettingsShellView), Seiten behalten ihre Adressen
+    "/einstellungen": () => ({ render: () => { location.replace(SettingsShellView.last()); } }),
+    "/skills": () => new SettingsShellView("#/skills", new SkillsView(skillCache), { loggedIn }),
+    "/ki": () => new SettingsShellView("#/ki", new AiSettingsView(), { loggedIn }),
+    "/data": () => new SettingsShellView("#/data", new DataView(appcache, skillCache), { loggedIn }),
+    "/konto": () => new SettingsShellView("#/konto", new AccountView(accountController), { loggedIn }),
+    "/konto/link/:token": (params) => new SettingsShellView("#/konto", new AccountView(accountController, params.token), { loggedIn }),
     "/impressum": () => new LegalView("impressum"),
     "/datenschutz": () => new LegalView("datenschutz"),
     "/agb": () => new LegalView("agb"),
@@ -82,21 +88,6 @@ document.addEventListener("click", event => {
     if (!button) return;
     location.hash = button.dataset.route;
 });
-
-function updateSkillsNavButton() {
-    const button = document.querySelector("#skillsNavButton");
-    if (!button) return;
-
-    const onSkillsPage = location.hash.startsWith("#/skills");
-
-    if (onSkillsPage && NavigationState.lastDetail) {
-        button.textContent = `← ${NavigationState.lastDetail.companyName}`;
-        button.dataset.route = `#/detail/${encodeURIComponent(NavigationState.lastDetail.id)}`;
-    } else {
-        button.textContent = "Kenntnisse";
-        button.dataset.route = "#/skills";
-    }
-}
 
 // Abgleich im Hintergrund hat etwas geändert: Übersicht neu zeichnen (andere Seiten nicht, dort wird evtl. gerade bearbeitet)
 sync.onChange(({ changed }) => {
@@ -119,14 +110,12 @@ new LegalController().footerLine().then(line => {
 function updateActiveNav() {
     const hash = location.hash || "#/";
     const area = hash === "#/" || hash.startsWith("#/detail") || hash.startsWith("#/edit") ? "#/"
-        : hash.startsWith("#/skills") ? "#/skills"
-        : hash.startsWith("#/data") ? "#/data"
+        : ["#/skills", "#/ki", "#/data", "#/konto", "#/einstellungen"].some(route => hash.startsWith(route)) ? "#/einstellungen"
         : hash.startsWith("#/kalender") ? "#/kalender"
-        : hash.startsWith("#/konto") ? "#/konto"
         : hash.startsWith("#/new") ? "#/new"
         : null;
-    document.querySelectorAll(".app-header > nav > button[data-route]").forEach(button => {
-        const route = button.id === "skillsNavButton" ? "#/skills" : button.dataset.route;
+    document.querySelectorAll(".app-header.main-header > nav > button[data-route]").forEach(button => {
+        const route = button.dataset.route;
         const current = route === area;
         button.classList.toggle("nav-current", current);
         if (current) button.setAttribute("aria-current", "page");
@@ -135,6 +124,5 @@ function updateActiveNav() {
 }
 
 router.start();
-window.addEventListener("hashchange", () => { updateSkillsNavButton(); updateActiveNav(); });
-updateSkillsNavButton();
+window.addEventListener("hashchange", () => { updateActiveNav(); updateAccountNav({ loggedIn }); });
 updateActiveNav();

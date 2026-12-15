@@ -40,7 +40,7 @@ export class CoverLetterHtml {
             || /^\s*freundliche\s+gr(ü|ue)(ß|ss)e/i.test(line));
         if (closingIndex >= 0) lines = lines.slice(0, closingIndex);
 
-        const paragraphs = lines.join("\n").split(/\n\s*\n/).map(part => part.trim()).filter(Boolean);
+        const paragraphs = CoverLetterHtml.withoutSalutation(lines.join("\n").split(/\n\s*\n/).map(part => part.trim()).filter(Boolean));
         const html = [];
         for (const paragraph of paragraphs) {
             const rows = paragraph.split("\n").map(row => row.trim()).filter(Boolean);
@@ -69,12 +69,29 @@ export class CoverLetterHtml {
         }
         const closingIndex = lines.findIndex(line => /^\s*(mit\s+)?(freundlichen|besten|herzlichen|vielen|viele)\s+gr(ü|ue)(ß|ss)(en|e)/i.test(line));
         if (closingIndex >= 0) lines = lines.slice(0, closingIndex);
-        const text = lines.join("\n")
+        const text = CoverLetterHtml.withoutSalutation(lines.join("\n").split(/\n\s*\n/).map(part => part.trim()).filter(Boolean)).join("\n\n")
             .replace(/\*\*(.+?)\*\*/g, "$1")
             .replace(/\n{3,}/g, "\n\n")
             .trim();
         return text ? { subject, text } : null;
     }
+
+    /** Anrede am Anfang ("Sehr geehrte ...,", "Guten Tag ...,") weglassen - die setzt die App selbst ein. */
+    static withoutSalutation(paragraphs) {
+        const list = [...paragraphs];
+        if (list.length) {
+            const lines = list[0].split("\n");
+            if (CoverLetterHtml.SALUTATION.test(lines[0].replace(/\*\*/g, "").trim())) {
+                lines.shift();
+                const rest = lines.join("\n").trim();
+                if (rest) list[0] = rest;
+                else list.shift();
+            }
+        }
+        return list;
+    }
+
+    static SALUTATION = /^(sehr geehrte[rs]?|guten tag|hallo|liebe[rs]?|moin|servus)\b.{0,80}[,!]?$/i;
 
     /** Markdown **fett** und *kursiv* -> HTML, alles andere maskiert. */
     static inline(text) {

@@ -710,3 +710,182 @@
 .cover-letter__finding .cover-letter__actions button {
    min-width: 0;
 }
+
+/* ---------- Generator: Kopfzeile, Erstellen, Bearbeiten (Stand 1.00.0062) ---------- */
+
+.cover-letter__bar {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px 18px;
+   padding: 10px 14px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-md, 10px);
+   background: var(--bg-sub, #f8fafc);
+   font-size: 14px;
+}
+
+.cover-letter__bar-item {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+}
+
+.cover-letter__bar-link {
+   margin-left: auto;
+   font-size: 14px;
+}
+
+.cover-letter__create,
+.cover-letter__edit {
+   display: flex;
+   flex-direction: column;
+   gap: 12px;
+   padding: 14px 16px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-md, 10px);
+   background: var(--bg-card, #ffffff);
+   box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.06));
+}
+
+.cover-letter__sources-line {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 8px 14px;
+   font-size: 14px;
+}
+
+.cover-letter__edit-head {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px 12px;
+}
+
+.cover-letter__edit-head h3 {
+   margin: 0;
+   font-size: 16px;
+}
+
+/* ---------- Dialoge: KI-Dokumente anpassen / Generierte Texte ---------- */
+
+.cover-letter__dialog {
+   width: min(860px, calc(100vw - 24px));
+   max-height: calc(100vh - 40px);
+   margin: auto;
+   padding: 0;
+   border: 0;
+   border-radius: var(--radius-md, 10px);
+   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
+}
+
+.cover-letter__dialog::backdrop {
+   background: rgba(15, 23, 42, 0.45);
+}
+
+.cover-letter__dialog-inner {
+   display: flex;
+   flex-direction: column;
+   max-height: calc(100vh - 40px);
+}
+
+.cover-letter__dialog-head {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 12px;
+   padding: 14px 18px;
+   border-bottom: 1px solid var(--border-color, #e2e8f0);
+}
+
+.cover-letter__dialog-head h3 {
+   margin: 0;
+   font-size: 18px;
+}
+
+.cover-letter__dialog-close {
+   min-width: 0;
+   width: 2.2rem;
+   padding: 0;
+   font-size: 20px;
+}
+
+.cover-letter__dialog-body {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+   padding: 14px 18px;
+   overflow-y: auto;
+}
+
+.cover-letter__dialog-body h4 {
+   margin: 6px 0 0;
+}
+
+.cover-letter__dialog footer {
+   padding: 12px 18px;
+   border-top: 1px solid var(--border-color, #e2e8f0);
+}
+
+.cover-letter__text--blocked {
+   opacity: 0.6;
+}
+
+.cover-letter__accordion {
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-sm, 6px);
+   background: var(--bg-sub, #f8fafc);
+}
+
+.cover-letter__accordion > summary {
+   display: flex;
+   flex-wrap: wrap;
+   justify-content: space-between;
+   gap: 4px 12px;
+   padding: 9px 12px;
+   cursor: pointer;
+   font-weight: 600;
+}
+
+.cover-letter__accordion > summary small {
+   font-weight: 400;
+   color: var(--text-muted, #64748b);
+}
+
+.cover-letter__accordion[open] > summary {
+   border-bottom: 1px solid var(--border-color, #e2e8f0);
+}
+
+.cover-letter__accordion > textarea,
+.cover-letter__accordion > .cover-letter__actions {
+   margin: 10px 12px;
+   width: calc(100% - 24px);
+}
+
+.cover-letter__accordion textarea[readonly] {
+   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+   font-size: 12px;
+}
+
+/* ---------- Einstellungen: Freigaben ---------- */
+
+.cover-letter__areas {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+   gap: 8px;
+}
+
+.cover-letter__check--area {
+   align-items: flex-start;
+   padding: 8px 10px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: var(--radius-sm, 6px);
+   background: #ffffff;
+}
+
+.cover-letter__check--area small {
+   display: block;
+   color: var(--text-muted, #64748b);
+}

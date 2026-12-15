@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0061";
+    static VERSION = "1.00.0062";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,15 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0062", date: "2026-12-15", changes: [
+                "Neue Navigation: oben nur noch Suche & Übersicht, Kalender, + Neue Bewerbung und ⚙ Einstellungen; darin Kenntnisse, KI & Anschreiben, Daten und Konto mit eigener Menüzeile",
+                "KI & Anschreiben (auch ohne Anmeldung): Absender und Unterschrift, Vorlagen, KI-Weg und Schlüssel, und welche Bereiche die KI lesen darf",
+                "Anschreiben generieren: die Texte kommen aus Firma, Stelle, Anforderungen, Benefits und den hochgeladenen PDFs - persönliche Angaben werden vorher herausgefiltert",
+                "Neue Knöpfe \"KI-Dokumente anpassen\" (Texte an/aus, hinzufügen, neu einlesen) und \"Generierte Texte ansehen/anpassen\" (Texte vor der KI-Anfrage ändern)",
+                "Die KI schreibt keine Anrede mehr - Ansprechpartner und Firmenanschrift setzt die App selbst ein"
+            ]
+        },
         {
             version: "1.00.0061", date: "2026-12-15", changes: [
                 "Anleitung \"KI für Anschreiben\" und Hinweise mit den deutschen Menüpunkten von Mistral (Abrechnung → Abonnement, API → Datenschutz, API → API-Schlüssel)"
