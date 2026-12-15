@@ -63,7 +63,9 @@ export class AnalysisController {
         // Ein Firmenname von einer Website ist nur mit Rechtsform verlässlich (sonst oft ein Ansprechpartner).
         if (!target.name && company.name && company.legalForm) target.name = company.name;
 
-        target.description = TextMerge.supplementText(target.description, company.description, ImportConstants.MAX_SUPPLEMENT_SENTENCES);
+        // Ohne das Menü der Website ("Wegbeschreibung", "Leistungen", "Karriere" ...)
+        const menu = ImportConstants.menuLines(company.description);
+        target.description = TextMerge.supplementText(target.description, company.description, ImportConstants.MAX_SUPPLEMENT_SENTENCES, sentence => !menu.has(sentence));
         target.specialties = TextMerge.union(target.specialties, company.specialties);
 
         if (company.branches?.locations?.length || company.branches?.count) {

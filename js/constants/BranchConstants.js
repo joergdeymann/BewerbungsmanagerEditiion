@@ -18,7 +18,7 @@ export class BranchConstants {
     static BLOCK_LABELS = ["orte", "standorte", "locations"];
 
     // Markierung des Hauptstandorts innerhalb der Liste.
-    static PRIMARY_MARKERS = ["primär", "primary", "hauptstandort"];
+    static PRIMARY_MARKERS = ["primär", "primary", "hauptstandort", "hauptbüro", "hauptsitz", "zentrale", "headquarters", "hauptverwaltung"];
 
     // Zeilen der Liste, die keinen Standort darstellen (Ueberschrift pro Land).
     static COUNTRY_LINES = new Set([
@@ -36,7 +36,8 @@ export class BranchConstants {
     static PIN_MARKERS = ["📍", "standorte:"];
 
     // Adresszeile: Komma-getrennt und mit Postleitzahl am Ende ("..., Deutschland 30823", "..., BE 10405").
-    static ADDRESS_LINE_REGEX = /,.*\b\d{4,5}\s*$/;
+    // Auch "Dieselstraße 6, Osnabrück, 49076, DE" (Postleitzahl, dahinter das Länderkürzel)
+    static ADDRESS_LINE_REGEX = /,.*\b\d{4,5}(?:\s*,\s*\p{L}{2,3})?\s*$/u;
 
     static MAX_ADDRESS_CHARS = 140;
     static MAX_NAME_WORDS = 6;
