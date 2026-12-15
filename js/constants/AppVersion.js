@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0076";
+    static VERSION = "1.00.0077";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,13 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0077", date: "2026-12-16", changes: [
+                "Bearbeiten → Import: übernommene Texte zeigen neben dem Datum die Quelle (z.B. \"LinkedIn · Firma\", \"get-in-it.de\", \"gs-it-group.com · Firmenwebsite\", \"eingefügt\")",
+                "Wortsuche über alle übernommenen Texte mit Trefferzahl und markierten Fundstellen",
+                "\"Wegbeschreibung\" (Link unter der Adresse auf der LinkedIn-Firmenseite) kommt nicht mehr in die Firmenbeschreibung"
+            ]
+        },
         {
             version: "1.00.0076", date: "2026-12-15", changes: [
                 "Firmenbeschreibung: ein Menü wird nur erkannt, wenn mindestens zwei typische Menüpunkte (Leistungen, Karriere, Kontakt ...) darin stehen - Aufzählungen mit ein, zwei Wörtern bleiben erhalten"
