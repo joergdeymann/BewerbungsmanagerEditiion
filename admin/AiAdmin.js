@@ -1,3 +1,5 @@
+import { AdminConfirm } from "./AdminConfirm.js";
+
 // admin/AiAdmin.js
 /**
  * Adminbereich → KI: echte Kosten (Mistral) neben dem, was die Benutzer bezahlt haben - je Monat und je Anfrage,
@@ -11,6 +13,9 @@ export class AiAdmin {
         this.mistral = null;
         this.showAllRequests = false;
     }
+
+    /** Mistral: Credits, Aufladungen und Rechnungen. */
+    static BILLING_URL = "https://admin.mistral.ai/organization/billing";
 
     static esc(value) {
         return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -136,20 +141,23 @@ export class AiAdmin {
 
             <div class="admin-card">
                 <h3>Aufladungen bei Mistral</h3>
+                <p><a href="${AiAdmin.BILLING_URL}" target="_blank" rel="noopener">Mistral → Billing öffnen ↗</a> - dort Credits aufladen und Rechnungen ansehen</p>
                 <form class="admin-row admin-ai-topup" data-ai-topup>
                     <label>Datum <input type="date" name="date" required value="${new Date().toISOString().slice(0, 10)}"></label>
                     <label>Betrag (€) <input type="text" name="amount" inputmode="decimal" placeholder="10,00" required></label>
                     <label>Notiz <input type="text" name="note" maxlength="120" placeholder="z.B. Rechnungsnummer"></label>
+                    <label>Link (optional) <input type="url" name="link" maxlength="500" placeholder="https://admin.mistral.ai/... (Rechnung)"></label>
                     <button type="submit" class="primary">Eintragen</button>
                 </form>
                 ${data.topups.length ? `<table class="admin-table">
-                    <thead><tr><th>Datum</th><th>Betrag</th><th>Notiz</th><th></th></tr></thead>
+                    <thead><tr><th>Datum</th><th>Betrag</th><th>Notiz</th><th>Bei Mistral</th><th></th></tr></thead>
                     <tbody>${data.topups.map(topup => `<tr>
                         <td>${esc(AiAdmin.day(topup.date))}</td>
                         <td>${money(topup.amountCents)}</td>
                         <td>${esc(topup.note)}</td>
+                        <td><a href="${esc(topup.link || AiAdmin.BILLING_URL)}" target="_blank" rel="noopener">${topup.link ? "Rechnung öffnen ↗" : "Billing öffnen ↗"}</a></td>
                         <td><button type="button" class="secondary" data-ai-topup-delete="${esc(topup.id)}">Löschen</button></td></tr>`).join("")}</tbody>
-                    <tfoot><tr><th>Summe</th><th>${money(data.topupCents)}</th><th colspan="2">davon verbraucht (geschätzt): ${money(data.spentSinceTopupCents, true)}</th></tr></tfoot>
+                    <tfoot><tr><th>Summe</th><th>${money(data.topupCents)}</th><th colspan="3">davon verbraucht (geschätzt): ${money(data.spentSinceTopupCents, true)}</th></tr></tfoot>
                 </table>` : `<p class="muted">Noch keine Aufladung eingetragen. Mistral bietet dafür keine Schnittstelle - Aufladungen stehen bei Mistral unter Admin → Billing → Credits.</p>`}
             </div>
 
@@ -254,7 +262,7 @@ export class AiAdmin {
         };
         this.container.querySelectorAll("[data-ai-topup-delete]").forEach(button => {
             button.onclick = async () => {
-                if (!confirm("Diese Aufladung löschen?")) return;
+                if (!(await AdminConfirm.ask({ title: "Aufladung löschen?", message: "Der Eintrag wird aus der Liste entfernt; bei Mistral ändert sich nichts.", confirm: "Löschen" }))) return;
                 this.data = await this.request("/ai/topup-delete", { id: button.dataset.aiTopupDelete });
                 this.draw();
             };

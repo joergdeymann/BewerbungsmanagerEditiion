@@ -29,6 +29,7 @@ import { CronHandler } from "./server/CronHandler.js";
 import { AiUsageLog } from "./server/ai/AiUsageLog.js";
 import { AiAdmin } from "./server/ai/AiAdmin.js";
 import { AiPrices } from "./server/ai/AiPrices.js";
+import { RestartPlanner } from "./server/RestartPlanner.js";
 import { AiHandler } from "./server/ai/AiHandler.js";
 import { SpellCheckHandler } from "./server/ai/SpellCheckHandler.js";
 
@@ -71,6 +72,16 @@ const spellCheckHandler = new SpellCheckHandler();
 let paymentModule = buildPaymentModule();
 
 // Adminbereich: Einstellungen pflegen (sofort wirksam: Mailversand und Bezahlbaustein neu aufbauen)
+// Geplanter Neustart mit Hinweis in der App und Mail an die Kunden (Adminbereich → Version)
+const restartPlanner = new RestartPlanner({
+    dataDir: path.join(__dirname, "data"),
+    accounts: accountHandler.accounts,
+    getMailer: () => accountHandler.mailer,
+    restart: () => restartServer(),
+    history: AppVersion.HISTORY
+});
+restartPlanner.start().catch(error => console.error("[Server] Geplanter Neustart nicht geladen:", error.message));
+
 const adminHandler = new AdminHandler({
     settings,
     getMailer: () => accountHandler.mailer,
@@ -82,6 +93,7 @@ const adminHandler = new AdminHandler({
     cronState: () => cron.state(),
     cronRun: () => cron.run("admin", true),
     restart: () => restartServer(),
+    restartPlanner,
     // Für die Erklärung im Adminbereich: Fristen des Aufräumens (immer aus den echten Einstellungen)
     documentsCrypto: () => ({ algorithm: "AES-256-GCM, eigener Schlüssel je Benutzer", keySource: userStore.crypto.source }),
     cronRules: () => ({
@@ -216,6 +228,13 @@ const server = http.createServer(async (req, res) => {
 
         if (pathname === "/api/upload" && method === "POST") {
             await documentHandler.handleUploadDocument(req, res);
+            return;
+        }
+
+        // Hinweis für alle, die die App offen haben (z.B. geplanter Neustart) - öffentlich, ohne Daten
+        if (pathname === "/api/notice" && method === "GET") {
+            res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+            res.end(JSON.stringify({ notice: await restartPlanner.notice() }));
             return;
         }
 

@@ -255,3 +255,10 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   nur Anfragen mit AI_API_KEY, höchstens 20000 Einträge). Einstellungen AI_COST_INPUT / AI_COST_OUTPUT (€ je 1 Mio. Tokens).
 - Ab App 1.00.0082 / Server 1.00.0004: data/ai-prices.json { model, usd {key,input,output}, rate {usdPerEur,date},
   eur {input,output}, converted, source, updatedAt, checkedAt, error, history[] } (server/ai/AiPrices.js, monatlich).
+- Ab Server 1.00.0006: topups[].link (optional, nur https) in data/ai-usage.json.
+- Ab App 1.00.0085 / Server 1.00.0007: data/restart-plan.json { plan: { id, at, warn, leadMinutes, message, mail
+  { requested, sent, failed, done }, news[], createdAt } | null, lastAnnouncedVersion, lastRestartAt }.
+  localStorage `bm-notice-dismissed` = id des weggeklickten Hinweises (js/ui/ServiceNotice.js).
+- Ab App 1.00.0086 / Server 1.00.0008: Konto (data/accounts/<id>) bekommt `mailOptOut: string[]` (abbestellte
+  E-Mail-Arten, AccountConstants.MAIL_TOPICS, z.B. "service"; fehlt = alles an) und `mailKey` (Zufallswert für den
+  Abbestell-Link "<id>.<mailKey>", beim ersten Versand angelegt). restart-plan.json: leadMinutes bis 43200 (30 Tage).

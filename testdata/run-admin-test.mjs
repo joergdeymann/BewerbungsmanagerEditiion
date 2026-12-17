@@ -113,7 +113,78 @@ await fs.rm(migrateDir, { recursive: true, force: true });
 const stepGroups = new Set(SETUP_STEPS.map(step => step.group).filter(Boolean));
 const settingGroups = new Set(SETTINGS.map(setting => setting.group));
 
+// Geplanter Neustart: Zeitpunkt, Hinweis in der App, Mail an Kunden, Neuerungen
+const { RestartPlanner } = await import("../server/RestartPlanner.js");
+const planDir = await fs.mkdtemp(path.join(os.tmpdir(), "bm-restart-"));
+let planClock = Date.parse("2026-12-18T10:00:00Z");
+const timers = [];
+const planMails = [];
+let planRestarts = 0;
+const planAccounts = new Map([
+    ["a1", { id: "a1", email: "kunde1@example.de", verifiedAt: "2026-01-01T00:00:00Z" }],
+    ["a2", { id: "a2", email: "kunde2@example.de", verifiedAt: "2026-01-01T00:00:00Z" }],
+    ["a3", { id: "a3", email: "angefangen@example.de", verifiedAt: null }],
+    ["a4", { id: "a4", email: "abbestellt@example.de", verifiedAt: "2026-01-01T00:00:00Z", mailOptOut: ["service"] }]
+]);
+const planner = new RestartPlanner({
+    dataDir: planDir,
+    accounts: { listIds: async () => [...planAccounts.keys()], get: async id => planAccounts.get(id), update: async (id, change) => change(planAccounts.get(id)) },
+    getMailer: () => ({ send: async mail => { planMails.push(mail); return { sent: true }; } }),
+    restart: async () => { planRestarts++; return { ok: true }; },
+    history: [
+        { version: "1.00.0090", changes: ["Anschreiben: neue Vorlage Modern", "Adminbereich: neuer Reiter", "Server: neue Route /api/x"] },
+        { version: "1.00.0089", changes: ["Kalender zeigt Feiertage"] }
+    ],
+    now: () => planClock,
+    setTimer: (fn, ms) => { const timer = { fn, at: planClock + ms }; timers.push(timer); return timer; },
+    clearTimer: timer => { const index = timers.indexOf(timer); if (index >= 0) timers.splice(index, 1); }
+});
+const news = await planner.suggestedNews();
+let tooSoon = "";
+try { await planner.schedule({ at: new Date(planClock + 10000).toISOString() }); } catch (error) { tooSoon = error.message; }
+const at = new Date(planClock + 2 * 60 * 60 * 1000).toISOString();
+const plan = await planner.schedule({ at, warn: true, leadMinutes: 15, message: "Neustart um {zeit}", mail: true, news: "- Anschreiben: neue Vorlage Modern\nKalender zeigt Feiertage" }, "https://bewerbung.example.de");
+await new Promise(resolve => setTimeout(resolve, 50));
+const noticeEarly = await planner.notice();
+planClock = Date.parse(at) - 10 * 60 * 1000;
+const noticeLate = await planner.notice();
+const afterMail = await planner.status();
+const mailText = planMails[0]?.text ?? "";
+const unsubscribeKey = `a1.${planAccounts.get("a1").mailKey}`;
+const unsubscribeOk = mailText.includes(`https://bewerbung.example.de/#/abbestellen/service/${unsubscribeKey}`) && mailText.includes("Mein Konto → E-Mails")
+    && planMails[0]?.unsubscribe === `https://bewerbung.example.de/api/mail/unsubscribe?t=service&k=${encodeURIComponent(unsubscribeKey)}`
+    && !planMails.some(mail => mail.to === "abbestellt@example.de") && afterMail.accounts === 2 && afterMail.optedOut === 1;
+// Serverneustart dazwischen: Planung wird wieder aufgenommen
+const planner2 = new RestartPlanner({ dataDir: planDir, accounts: { listIds: async () => [] }, getMailer: () => null, restart: async () => { planRestarts++; }, history: [], now: () => planClock, setTimer: (fn, ms) => { const timer = { fn, at: planClock + ms }; timers.push(timer); return timer; }, clearTimer: () => {} });
+const resumed = await planner2.start();
+planClock = Date.parse(at);
+for (const timer of [...timers]) if (timer.at <= planClock) await timer.fn();
+const afterRestart = await planner.status();
+const suggestedAfter = await planner.suggestedNews();
+// Vergangene Planung beim Start verwerfen
+await planner.schedule({ at: new Date(planClock + 5 * 60 * 1000).toISOString(), warn: false });
+planClock += 60 * 60 * 1000;
+const stale = await planner.start();
+const staleStatus = await planner.status();
+// "Sofort" mit Hinweis: Neustart erst nach dem Vorlauf, Hinweis sofort sichtbar, keine Mail
+await planner.cancel();
+const mailsBeforeSoon = planMails.length;
+const soonPlan = await planner.soon({ leadMinutes: 10, message: "gleich", mail: true });
+const soonNotice = await planner.notice();
+const longLead = await planner.soon({ leadMinutes: 999999 });
+await planner.cancel();
+await fs.rm(planDir, { recursive: true, force: true });
+
 const checks = [
+    ["Neustart planen: mindestens 1 Minute voraus", tooSoon.includes("Minute")],
+    ["Neustart planen: Neuerungen ohne interne Punkte vorgeschlagen", news.join("|") === "Anschreiben: neue Vorlage Modern|Kalender zeigt Feiertage"],
+    ["Neustart planen: Mail nur an bestätigte Konten, mit Zeitpunkt (deutsche Zeit) und Neuerungen", planMails.length === 2 && planMails[0].subject.includes("Wartung") && mailText.includes("13:00 Uhr (deutsche Zeit)") && mailText.includes("• Kalender zeigt Feiertage") && mailText.includes("ungespeicherten Daten") && afterMail.plan.mail.sent === 2 && afterMail.plan.mail.done],
+    ["Neustart planen: Mail mit Abbestell-Link (Seite und List-Unsubscribe), nicht an abbestellte Konten", unsubscribeOk],
+    ["Sofort mit Hinweis: Neustart nach dem Vorlauf, Hinweis gleich sichtbar, keine Mail, Vorlauf höchstens 30 Tage", Date.parse(soonPlan.at) === planClock + 10 * 60 * 1000 && soonPlan.warn && soonNotice?.id === soonPlan.id && planMails.length === mailsBeforeSoon && longLead.leadMinutes === 30 * 24 * 60],
+    ["Neustart planen: Hinweis in der App erst im Vorlauf", noticeEarly === null && noticeLate?.id === plan.id && noticeLate.message === "Neustart um {zeit}"],
+    ["Neustart planen: übersteht Serverneustart, startet zum Zeitpunkt neu, Planung danach weg", resumed?.id === plan.id && planRestarts >= 1 && afterRestart.plan === null],
+    ["Neustart planen: danach nur noch neuere Neuerungen vorgeschlagen", afterRestart.lastAnnouncedVersion === "1.00.0090" && suggestedAfter.length === 0],
+    ["Neustart planen: vergangene Planung beim Start verworfen", stale === null && staleStatus.plan === null],
     ["Neustart: nur Admin, gleiche Herkunft, ruft den Neustart auf", restartOk.status === 200 && restartOk.body.ok === true && restartForeign.status !== 200 && restartCross.status === 403 && restarts === 1],
     ["Server-Version im Überblick (nur Admin): laufend = Dateien, Verlauf vorhanden", systemInfo.status === 200 && systemInfo.body.version?.running === ServerVersion.VERSION && systemInfo.body.version?.files === ServerVersion.VERSION && systemInfo.body.version?.restartNeeded === false && systemInfo.body.version?.history?.[0]?.version === ServerVersion.VERSION && systemNotAdmin.status !== 200 && !JSON.stringify(systemNotAdmin.body).includes("history")],
     ["Server-Version: neuere Dateien hochgeladen -> Neustart nötig", versionAfterUpload.restartNeeded === true && versionAfterUpload.files === ServerVersion.VERSION],

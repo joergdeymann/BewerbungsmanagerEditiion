@@ -6,7 +6,7 @@ import { AiUsageLog } from "./AiUsageLog.js";
  * - GET  /ai               : Überblick (Kosten je Monat und je Anfrage, echte Kosten neben der Abbuchung beim Kunden,
  *                            Aufladungen bei Mistral, geschätztes Guthaben, Käufe von KI-Guthaben der Benutzer)
  * - GET  /ai/mistral       : Abfrage bei Mistral (Budget/Verbrauch des laufenden Zeitraums) mit AI_API_KEY - kostet keine Tokens
- * - POST /ai/topup         : { date: "JJJJ-MM-TT", amount: "10,00", note } Aufladung bei Mistral eintragen
+ * - POST /ai/topup         : { date: "JJJJ-MM-TT", amount: "10,00", note, link } Aufladung bei Mistral eintragen (link nur https)
  * - POST /ai/topup-delete  : { id } Aufladung löschen
  * - POST /ai/prices-update : Preise von Mistral jetzt abfragen (sonst monatlich automatisch, AiPrices)
  */
@@ -42,7 +42,7 @@ export class AiAdmin {
         if (route === "GET /ai/mistral") return this.mistral();
         if (route === "POST /ai/topup") {
             const amount = Number(String(body?.amount ?? "").trim().replace(/\./g, "").replace(",", "."));
-            const topup = await this.usageLog.addTopup({ date: body?.date, amountCents: Math.round(amount * 100), note: body?.note });
+            const topup = await this.usageLog.addTopup({ date: body?.date, amountCents: Math.round(amount * 100), note: body?.note, link: body?.link });
             return { ok: true, topup, ...(await this.overview()) };
         }
         if (route === "POST /ai/prices-update" && this.prices) {

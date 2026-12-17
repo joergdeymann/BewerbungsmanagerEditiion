@@ -13,9 +13,11 @@ import { AiSettingsView } from "./views/settings/AiSettingsView.js";
 import { SettingsShellView } from "./views/settings/SettingsShellView.js";
 import { LegalView } from "./views/legal/LegalView.js";
 import { WithdrawView } from "./views/legal/WithdrawView.js";
+import { UnsubscribeView } from "./views/legal/UnsubscribeView.js";
 import { LegalController } from "./controllers/legal/LegalController.js";
 import { AccountController } from "./controllers/account/AccountController.js";
 import { SyncService } from "./store/SyncService.js";
+import { ServiceNotice } from "./ui/ServiceNotice.js";
 import { AccountApi } from "./api/AccountApi.js";
 import { ImportInbox } from "./io/ImportInbox.js";
 import { ImportConstants } from "./constants/ImportConstants.js";
@@ -80,7 +82,9 @@ const router = new Router(root, {
     "/datenschutz": () => new LegalView("datenschutz"),
     "/agb": () => new LegalView("agb"),
     "/widerruf": () => new LegalView("widerruf"),
-    "/widerrufen": () => new WithdrawView()
+    "/widerrufen": () => new WithdrawView(),
+    // Link am Ende abbestellbarer E-Mails (ohne Anmeldung)
+    "/abbestellen/:topic/:key": (params) => new UnsubscribeView(params.topic, params.key)
 });
 
 document.addEventListener("click", event => {
@@ -124,5 +128,7 @@ function updateActiveNav() {
 }
 
 router.start();
+// Hinweise des Betreibers (z.B. geplanter Neustart) für alle, die die App offen haben
+ServiceNotice.start();
 window.addEventListener("hashchange", () => { updateActiveNav(); updateAccountNav({ loggedIn }); });
 updateActiveNav();

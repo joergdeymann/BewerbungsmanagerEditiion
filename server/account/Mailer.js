@@ -136,7 +136,7 @@ export class Mailer {
      * Baut die Mail (RFC 5322/MIME). Mit html: multipart/alternative (Text + HTML), mit Anhängen zusätzlich
      * multipart/mixed. Reply-To: replyTo oder MAIL_REPLY_TO bzw. LEGAL_EMAIL (wenn sie vom Absender abweicht).
      */
-    build({ to, subject, text, html = null, attachments = [], replyTo = null }) {
+    build({ to, subject, text, html = null, attachments = [], replyTo = null, unsubscribe = null }) {
         const fromAddress = Mailer.address(this.from || "app@localhost");
         const domain = fromAddress.split("@")[1];
         const base64 = buffer => buffer.toString("base64").replace(/.{1,76}/g, "$&\r\n");
@@ -148,6 +148,8 @@ export class Mailer {
             `Subject: ${Mailer.encodeHeader(subject)}`,
             `Date: ${new Date().toUTCString()}`,
             `Message-ID: <${crypto.randomUUID()}@${domain}>`,
+            // Abbestellbare Mails (MailPreferences): Abbestellen direkt im Mailprogramm (RFC 2369/8058)
+            ...(unsubscribe && /^https:\/\/[^\s<>]+$/.test(unsubscribe) ? [`List-Unsubscribe: <${unsubscribe}>`, "List-Unsubscribe-Post: List-Unsubscribe=One-Click"] : []),
             "Content-Language: de",
             "MIME-Version: 1.0"
         ];

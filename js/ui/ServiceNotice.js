@@ -1,0 +1,168 @@
+/**
+ * Hinweis des Betreibers für alle, die die App offen haben (z.B. geplanter Neustart des Servers), aus /api/notice:
+ * - einmal als Meldung zum Wegklicken ("Verstanden", gemerkt je Hinweis in localStorage)
+ * - danach bis zum Neustart als eine Zeile im Kopf der App: "Neustart in 12 Minuten" (Minuten, Stunden oder Tage,
+ *   je nachdem, was passt). Ist der Server neu gestartet (kein Hinweis mehr), verschwindet die Zeile.
+ * Abfrage beim Start, alle 5 Minuten, beim Zurückkehren in den Tab und ab dem Zeitpunkt alle 15 Sekunden.
+ * {datum} und {zeit} im Text werden in der Ortszeit des Benutzers eingesetzt.
+ */
+export class ServiceNotice {
+    static INTERVAL_MS = 5 * 60 * 1000;
+    static FAST_INTERVAL_MS = 15 * 1000;
+    static TICK_MS = 20 * 1000;
+    static STORAGE = "bm-notice-dismissed";
+
+    static start() {
+        const notice = new ServiceNotice();
+        notice.check();
+        notice.schedule();
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") notice.check();
+        });
+        return notice;
+    }
+
+    constructor() {
+        this.notice = null;
+        this.banner = null;
+        this.line = null;
+        this.tick = null;
+    }
+
+    /** Nächste Abfrage: normal alle 5 Minuten, ab dem Zeitpunkt des Neustarts öfter (bis der Server wieder da ist). */
+    schedule() {
+        clearTimeout(this.next);
+        const due = this.notice && Date.parse(this.notice.at) <= Date.now();
+        this.next = setTimeout(async () => {
+            await this.check();
+            this.schedule();
+        }, due ? ServiceNotice.FAST_INTERVAL_MS : ServiceNotice.INTERVAL_MS);
+    }
+
+    dismissed() {
+        try {
+            return localStorage.getItem(ServiceNotice.STORAGE) ?? "";
+        } catch {
+            return this.dismissedId ?? "";
+        }
+    }
+
+    dismiss(id) {
+        this.dismissedId = id;
+        try {
+            localStorage.setItem(ServiceNotice.STORAGE, id);
+        } catch {
+            // ohne Speicher: nur für diese Sitzung
+        }
+        this.banner?.remove();
+        this.banner = null;
+    }
+
+    async check() {
+        let notice;
+        try {
+            const response = await fetch("/api/notice", { cache: "no-store" });
+            if (!response.ok) return; // Server startet gerade neu: Zeile bleibt stehen
+            notice = (await response.json())?.notice ?? null;
+        } catch {
+            return;
+        }
+        const wasDue = this.notice && Date.parse(this.notice.at) <= Date.now();
+        this.notice = notice;
+        if (!notice) {
+            this.clear();
+            return;
+        }
+        this.showLine(notice);
+        if (notice.id !== this.dismissed()) this.showBanner(notice);
+        if (!wasDue && Date.parse(notice.at) <= Date.now()) this.schedule();
+    }
+
+    clear() {
+        this.banner?.remove();
+        this.banner = null;
+        this.line?.remove();
+        this.line = null;
+        clearInterval(this.tick);
+        this.tick = null;
+    }
+
+    /** Text mit Datum und Uhrzeit in der Ortszeit des Benutzers. */
+    static text(notice) {
+        const at = new Date(notice.at);
+        const datum = at.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+        const zeit = ServiceNotice.time(at);
+        return String(notice.message ?? "").replaceAll("{datum}", datum).replaceAll("{zeit}", zeit);
+    }
+
+    static time(date) {
+        return date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    /**
+     * Restzeit in der passenden Einheit: unter 2 Stunden Minuten, unter 2 Tagen Stunden, sonst Tage.
+     * @param {number} ms Millisekunden bis zum Neustart.
+     * @returns {string} z.B. "in 12 Minuten", "in 5 Stunden", "in 3 Tagen".
+     */
+    static remaining(ms) {
+        const minutes = Math.ceil(ms / 60000);
+        if (minutes <= 1) return "in weniger als einer Minute";
+        if (minutes < 120) return `in ${minutes} Minuten`;
+        const hours = Math.round(minutes / 60);
+        if (hours < 48) return `in ${hours} Stunden`;
+        return `in ${Math.round(hours / 24)} Tagen`;
+    }
+
+    /** Zeile im Kopf der App. */
+    static lineText(notice, now = Date.now()) {
+        const at = new Date(notice.at);
+        const left = at.getTime() - now;
+        if (left <= 0) return "Der Server startet gerade neu - gleich ist alles wieder da.";
+        const sameDay = at.toDateString() === new Date(now).toDateString();
+        const when = sameDay ? `um ${ServiceNotice.time(at)} Uhr` : `am ${at.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} um ${ServiceNotice.time(at)} Uhr`;
+        return `Neustart ${ServiceNotice.remaining(left)} (${when}) - bitte Eingaben vorher abschließen.`;
+    }
+
+    showLine(notice) {
+        const header = document.querySelector(".app-header.main-header");
+        if (!header) return;
+        if (!this.line || !this.line.isConnected) {
+            this.line = document.createElement("div");
+            this.line.className = "service-countdown";
+            this.line.setAttribute("role", "status");
+            this.line.append(
+                Object.assign(document.createElement("span"), { className: "service-countdown__icon", textContent: "🔧", ariaHidden: "true" }),
+                Object.assign(document.createElement("span"), { className: "service-countdown__text" })
+            );
+            this.line.title = "Hinweis wieder anzeigen";
+            this.line.onclick = () => this.notice && this.showBanner(this.notice);
+            header.append(this.line);
+        }
+        const update = () => {
+            if (!this.notice || !this.line) return;
+            this.line.querySelector(".service-countdown__text").textContent = ServiceNotice.lineText(this.notice);
+            this.line.classList.toggle("service-countdown--due", Date.parse(this.notice.at) <= Date.now());
+        };
+        update();
+        clearInterval(this.tick);
+        this.tick = setInterval(update, ServiceNotice.TICK_MS);
+    }
+
+    showBanner(notice) {
+        if (this.banner?.dataset.id === notice.id) return;
+        this.banner?.remove();
+        const element = document.createElement("div");
+        element.className = "service-notice";
+        element.setAttribute("role", "alert");
+        element.dataset.id = notice.id;
+        const text = document.createElement("p");
+        text.textContent = ServiceNotice.text(notice);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Verstanden";
+        button.onclick = () => this.dismiss(notice.id);
+        element.append(Object.assign(document.createElement("span"), { className: "service-notice__icon", textContent: "🔧", ariaHidden: "true" }), text, button);
+        document.body.append(element);
+        this.banner = element;
+    }
+}

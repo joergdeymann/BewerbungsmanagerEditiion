@@ -94,12 +94,20 @@ export class AiUsageLog {
     }
 
     /** Aufladung bei Mistral eintragen. */
-    addTopup({ date, amountCents, note }) {
+    addTopup({ date, amountCents, note, link }) {
         const day = String(date ?? "").trim();
         const cents = Math.round(Number(amountCents));
         if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw Object.assign(new Error("Bitte ein gültiges Datum angeben."), { status: 400 });
         if (!Number.isFinite(cents) || cents <= 0 || cents > 10000000) throw Object.assign(new Error("Bitte einen Betrag über 0 € angeben."), { status: 400 });
-        const topup = { id: crypto.randomUUID(), date: day, amountCents: cents, note: String(note ?? "").trim().slice(0, 120), createdAt: new Date(this.now()).toISOString() };
+        // Link (z.B. Rechnung bei Mistral): nur https, sonst leer
+        let url = String(link ?? "").trim();
+        try {
+            url = url && new URL(url).protocol === "https:" ? new URL(url).toString().slice(0, 500) : "";
+        } catch {
+            url = "";
+        }
+        if (String(link ?? "").trim() && !url) throw Object.assign(new Error("Der Link muss mit https:// beginnen."), { status: 400 });
+        const topup = { id: crypto.randomUUID(), date: day, amountCents: cents, note: String(note ?? "").trim().slice(0, 120), link: url, createdAt: new Date(this.now()).toISOString() };
         return this.change(data => {
             data.topups.push(topup);
             data.topups.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));

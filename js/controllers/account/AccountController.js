@@ -92,6 +92,11 @@ export class AccountController {
         return this.api.revokeAdminAccess();
     }
 
+    /** Abbestellbare E-Mails an- oder abwählen, z.B. { service: false }. */
+    mailSettings(topics) {
+        return this.api.mailSettings(topics);
+    }
+
     newRecoveryCodes() {
         return this.api.newRecoveryCodes();
     }

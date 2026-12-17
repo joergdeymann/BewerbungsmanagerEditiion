@@ -85,7 +85,8 @@ export class AccountTemplate {
                     <button type="submit" class="primary">Link senden</button>
                 </form>
                 <p class="muted">Mit dem Anlegen eines Kontos gilt die <a href="#/datenschutz">Datenschutzerklärung</a>.
-                   Ohne Konto werden hochgeladene Dateien nach 30 Tagen ohne Nutzung gelöscht; mit Konto bleiben deine Daten erhalten.</p>
+                   Ohne Konto werden hochgeladene Dateien nach 30 Tagen ohne Nutzung gelöscht; mit Konto bleiben deine Daten erhalten.
+                   Vor Wartungen schicken wir dir eine kurze E-Mail mit den Neuerungen - du kannst ihr jederzeit kostenlos widersprechen (Link in der E-Mail oder unter Mein Konto → E-Mails).</p>
                 ${state.devLink ? `<p class="account-devlink">Entwicklung (kein Mailserver eingestellt): <a href="${esc(state.devLink)}">Link öffnen</a></p>` : ""}
             </div>
             ${state.passkeySupported ? `
@@ -187,6 +188,7 @@ export class AccountTemplate {
         { id: "guthaben", label: "KI-Guthaben" },
         { id: "login", label: "Login" },
         { id: "daten", label: "Persönliche Daten" },
+        { id: "emails", label: "E-Mails" },
         { id: "loeschen", label: "Löschen" }
     ];
 
@@ -244,6 +246,10 @@ export class AccountTemplate {
                     text: "Alle Bewerbungen und Kontakte kannst du jederzeit als Datei herunterladen.",
                     actions: `<a class="account-button-link" href="#/data">Zu "Daten"</a>`
                 })}
+            </div>
+
+            <div ${open("emails")}>
+                ${this.mailCard(me)}
             </div>
 
             <div ${open("login")}>
@@ -365,6 +371,40 @@ export class AccountTemplate {
                 </form>
                 ${history}`
         });
+    }
+
+    /** E-Mails, die immer kommen (für den Vertrag oder die Anmeldung nötig) - nur zur Information. */
+    static REQUIRED_MAILS = [
+        "Anmelde-Links und Hinweise zur Sicherheit deines Kontos",
+        "Bestellbestätigung, Rechnung und Zahlungserinnerungen",
+        "Kündigung, Widerruf und Löschung des Kontos",
+        "Änderungen, die der Support mit deiner Freigabe macht"
+    ];
+
+    /** Reiter "E-Mails": abbestellbare Arten zum An- und Abwählen (sofort gespeichert), nötige Mails zur Info. */
+    mailCard(me) {
+        const topics = me.mailTopics ?? [];
+        const on = topics.filter(topic => topic.enabled).length;
+        return `
+            ${this.card({
+                title: "E-Mails, die du abbestellen kannst",
+                badge: topics.length ? [on ? "ok" : "neutral", on === topics.length ? "Alle an" : on ? `${on} von ${topics.length} an` : "Alle aus"] : null,
+                body: `
+                    <fieldset class="account-access-fields account-mail-topics">
+                        <legend>Diese E-Mails möchte ich bekommen:</legend>
+                        ${topics.map(topic => `
+                            <label class="data-option account-check">
+                                <input type="checkbox" name="mailTopic" value="${esc(topic.id)}" ${topic.enabled ? "checked" : ""}>
+                                <span><strong>${esc(topic.label)}</strong><small>${esc(topic.text)}</small></span>
+                            </label>`).join("")}
+                    </fieldset>`,
+                text: "Änderungen gelten sofort. Abbestellen geht auch über den Link am Ende jeder dieser E-Mails."
+            })}
+            ${this.card({
+                title: "E-Mails, die immer kommen",
+                body: `<ul class="account-list">${AccountTemplate.REQUIRED_MAILS.map(item => `<li>${esc(item)}</li>`).join("")}</ul>`,
+                text: "Diese Nachrichten brauchst du für dein Konto und deinen Vertrag - sie lassen sich deshalb nicht abbestellen."
+            })}`;
     }
 
     /** Läuft gerade eine bezahlte, nicht gekündigte Zeit (dann kann gekündigt werden)? */

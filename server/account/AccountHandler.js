@@ -16,6 +16,7 @@ import { RateLimiter } from "../RateLimiter.js";
 import { AiCredit } from "../ai/AiCredit.js";
 import { Logger } from "../Logger.js";
 import { MailLayout } from "./MailLayout.js";
+import { MailPreferences } from "./MailPreferences.js";
 
 /**
  * Anmeldung und Abgleich (Routen /api/account/... und /api/sync).
@@ -659,6 +660,7 @@ export class AccountHandler {
      * @returns {Promise<boolean>} true, wenn die Route bearbeitet wurde.
      */
     async handle(req, res, pathname, method) {
+        if (pathname === "/api/mail/unsubscribe") return this.oneClickUnsubscribe(req, res, method);
         if (!pathname.startsWith("/api/account/") && pathname !== "/api/sync") return false;
 
         const routes = {
@@ -684,7 +686,9 @@ export class AccountHandler {
             "POST /api/account/admin/paid": body => this.requireAdmin(req, () => this.adminUpdate(req, { email: body.email, changes: { paidUntil: body.paidUntil ?? "" } })),
             "POST /api/account/admin/update": body => this.requireAdmin(req, () => this.adminUpdate(req, body)),
             "POST /api/account/admin-access": body => this.grantAdminAccess(req, body),
-            "POST /api/account/admin-access/revoke": () => this.revokeAdminAccess(req)
+            "POST /api/account/admin-access/revoke": () => this.revokeAdminAccess(req),
+            "POST /api/account/mail-settings": body => this.mailSettings(req, body),
+            "POST /api/account/mail/unsubscribe": body => this.unsubscribe(body)
         };
 
         const route = routes[`${method} ${pathname}`];
@@ -749,8 +753,63 @@ export class AccountHandler {
             cancelled: account.cancelled && account.cancelled.accessUntil === account.paidUntil
                 ? { at: account.cancelled.at, deleteData: account.cancelled.deleteData } : null,
             adminAccess: this.activeAdminAccess(account),
-            adminChanges: (account.adminChanges ?? []).slice(0, 5)
+            adminChanges: (account.adminChanges ?? []).slice(0, 5),
+            mailTopics: MailPreferences.topics(account)
         };
+    }
+
+    // ---------- Abbestellbare E-Mails (Mein Konto → E-Mails, Link in der Mail) ----------
+
+    /** Angemeldet: Arten an- oder abwählen, z.B. { topics: { service: false } }. */
+    async mailSettings(req, body) {
+        const account = this.requireAccount(req);
+        const topics = body?.topics && typeof body.topics === "object" ? body.topics : {};
+        const changes = Object.fromEntries(Object.entries(topics).map(([id, enabled]) => [String(id), Boolean(enabled)]));
+        return { mailTopics: await MailPreferences.set(this.accounts, account.id, changes) };
+    }
+
+    /**
+     * Seite #/abbestellen ohne Anmeldung: action "info" (Adresse gekürzt, Stand), "off" (abbestellen), "on" (rückgängig).
+     * Der Schlüssel aus dem Link genügt - er ist zufällig und gehört nur zu diesem Konto.
+     */
+    async unsubscribe(body) {
+        const account = await MailPreferences.resolve(this.accounts, body?.key);
+        const topic = MailPreferences.topic(String(body?.topic ?? ""));
+        if (!account || !topic) throw new AccountError(404, "Der Link ist nicht (mehr) gültig. Abbestellen geht auch nach dem Anmelden unter Mein Konto → E-Mails.");
+        if (body.action === "off" || body.action === "on") {
+            await MailPreferences.set(this.accounts, account.id, { [topic.id]: body.action === "on" });
+        }
+        const current = await this.accounts.get(account.id);
+        return { email: MailPreferences.mask(current.email), topic: { id: topic.id, label: topic.label, text: topic.text }, enabled: MailPreferences.wants(current, topic.id) };
+    }
+
+    /**
+     * RFC 8058 (Kopfzeile List-Unsubscribe-Post): das Mailprogramm schickt POST - sofort abbestellen.
+     * GET (Klick im Browser, Vorabruf durch Virenscanner) ändert nichts und führt zur Seite mit dem Knopf.
+     */
+    async oneClickUnsubscribe(req, res, method) {
+        const url = new URL(req.url, "http://localhost");
+        const key = url.searchParams.get("k") ?? "";
+        const topic = url.searchParams.get("t") ?? "";
+        if (method === "GET") {
+            const target = /^[A-Za-z0-9._-]{1,120}$/.test(key) && MailPreferences.topic(topic) ? `/#/abbestellen/${topic}/${key}` : "/#/konto";
+            res.writeHead(303, { Location: target, "Cache-Control": "no-store" });
+            res.end();
+            return true;
+        }
+        if (method !== "POST") {
+            this.send(res, 405, { error: "Nicht erlaubt." });
+            return true;
+        }
+        for await (const chunk of req) { if (chunk.length > 4096) break; } // Inhalt (List-Unsubscribe=One-Click) wird nicht gebraucht
+        const account = await MailPreferences.resolve(this.accounts, key).catch(() => null);
+        if (!account || !MailPreferences.topic(topic)) {
+            this.send(res, 404, { error: "Link ungültig." });
+            return true;
+        }
+        await MailPreferences.set(this.accounts, account.id, { [topic]: false });
+        this.send(res, 200, { ok: true });
+        return true;
     }
 
     // ---------- Freigabe für den Admin (Support) ----------

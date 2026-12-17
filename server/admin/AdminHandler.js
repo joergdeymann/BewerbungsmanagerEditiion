@@ -21,6 +21,7 @@ export class AdminHandler {
         this.onChange = options.onChange;
         // Server neu starten (Plesk/Passenger: tmp/restart.txt, dann Prozess beenden) - server.js
         this.restart = options.restart ?? null;
+        this.restartPlanner = options.restartPlanner ?? null;
         // Adminbereich → KI (Kosten je Anfrage, Aufladungen bei Mistral, Abfrage bei Mistral) - server/ai/AiAdmin.js
         this.ai = options.ai ?? null;
         this.getMailer = options.getMailer;
@@ -87,6 +88,9 @@ export class AdminHandler {
             if (route === "POST /cron-run" && this.cronRun) return send(200, await this.cronRun());
             if (route === "GET /einvoice-check") return send(200, this.getPayment().eInvoiceCheck());
             if (this.ai && (route === "GET /ai" || route === "GET /ai/mistral")) return send(200, await this.ai.handle(route));
+            if (route === "GET /restart-plan") {
+                return send(200, this.restartPlanner ? await this.restartPlanner.status() : { plan: null, news: [], accounts: 0 });
+            }
             if (req.method !== "POST") return send(404, { error: "Unbekannte Anfrage." });
             if (!AccessControl.isSameOrigin(req)) return send(403, { error: "Anfrage nicht erlaubt." });
             const body = await AdminHandler.readJson(req);
@@ -102,8 +106,24 @@ export class AdminHandler {
                 return send(200, { ok: true, checklist: this.settings.checklist });
             }
             if (route === "POST /restart") {
+                // Geplant: Zeitpunkt, Hinweis in der App, Mail an alle Kunden (server/RestartPlanner.js); sonst sofort
+                // (mit Hinweis nach dem Vorlauf, ohne Hinweis sofort)
+                if (body?.mode === "plan") {
+                    if (!this.restartPlanner) return send(400, { error: "Planen ist hier nicht möglich." });
+                    const plan = await this.restartPlanner.schedule(body, AccessControl.appOrigin(req).origin);
+                    return send(200, { ok: true, plan, ...(await this.restartPlanner.status()) });
+                }
+                // Sofort mit Hinweis: erst nach dem Vorlauf neu starten, damit alle ihre Eingaben abschließen können
+                if (body?.warn && this.restartPlanner) {
+                    const plan = await this.restartPlanner.soon(body);
+                    return send(200, { ok: true, plan, ...(await this.restartPlanner.status()) });
+                }
                 if (!this.restart) return send(400, { error: "Neustart ist hier nicht möglich." });
                 return send(200, await this.restart());
+            }
+            if (route === "POST /restart-cancel") {
+                if (this.restartPlanner) await this.restartPlanner.cancel();
+                return send(200, { ok: true, ...(this.restartPlanner ? await this.restartPlanner.status() : {}) });
             }
             if (route === "POST /test-mail") return send(200, await this.testMail(body.to));
             if (route === "POST /mail-dns") return send(200, await this.mailDns());

@@ -558,3 +558,33 @@
 .account-credit__minus {
    color: #334155;
 }
+
+/* Reiter "E-Mails": abbestellbare Arten mit Erklärung (Mein Konto → E-Mails) */
+.account-mail-topics .account-check {
+   align-items: flex-start;
+}
+
+.account-mail-topics .account-check span {
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+}
+
+.account-mail-topics .account-check small {
+   color: var(--text-muted, #64748b);
+   font-size: 13px;
+}
+
+/* Seite #/abbestellen (Link aus der E-Mail) */
+.unsubscribe-box {
+   max-width: 560px;
+   display: flex;
+   flex-direction: column;
+   gap: 12px;
+}
+
+.unsubscribe-box .account-actions {
+   display: flex;
+   gap: 8px;
+   flex-wrap: wrap;
+}
