@@ -53,6 +53,9 @@ export const SETTINGS = [
     { key: "AI_MODEL", group: "ai", label: "Modell", type: "text", placeholder: "mistral-small-latest", help: "Leer = mistral-small-latest (günstig, gutes Deutsch). Besser, aber teurer: mistral-medium-latest." },
     { key: "AI_PRICE_CENTS", group: "ai", label: "Preis je Anschreiben (Cent, brutto)", type: "number", placeholder: "5", help: "Wird vom KI-Guthaben des Kunden abgebucht (Aufladen mit 5, 10 oder 20 €). Mistral kostet je Anschreiben grob 0,1 bis 0,3 Cent, dazu kommen Umsatzsteuer und die Gebühren beim Aufladen - der Rechner darunter zeigt, was bleibt." },
 
+    { key: "AI_COST_INPUT", group: "ai", label: "Mistral-Preis Eingabe (€ je 1 Mio. Tokens, optional)", type: "text", placeholder: "automatisch", help: "Leer lassen = automatisch: der Server holt die Preise des Modells monatlich (Preisliste von LiteLLM, umgerechnet mit dem EZB-Kurs) - Stand im Adminbereich → KI. Nur eintragen, wenn du einen festen Preis vorgeben willst." },
+    { key: "AI_COST_OUTPUT", group: "ai", label: "Mistral-Preis Ausgabe (€ je 1 Mio. Tokens, optional)", type: "text", placeholder: "automatisch", help: "Leer lassen = automatisch (monatlich)." },
+
     { key: "LANGUAGETOOL_URL", group: "ai", label: "Eigener LanguageTool-Server (optional)", type: "url", placeholder: "http://127.0.0.1:8081", help: "Für die Rechtschreibprüfung im Anschreiben. Leer = kostenlose öffentliche Prüfung von LanguageTool (nur auf Knopfdruck, max. 20 je Minute). Mit eigenem Server (z.B. Docker auf einem VPS, nicht auf Webhosting) prüft die App auch automatisch." },
 
     { key: "BANK_HOLDER", group: "bank", label: "Kontoinhaber", type: "text", required: true },

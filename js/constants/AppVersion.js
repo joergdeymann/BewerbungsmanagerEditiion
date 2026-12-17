@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0080";
+    static VERSION = "1.00.0082";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,18 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0082", date: "2026-12-17", changes: [
+                "Adminbereich → KI: Preise von Mistral werden monatlich automatisch abgefragt (Preisliste von LiteLLM, in Euro umgerechnet mit dem EZB-Kurs) - mit Herkunft, Stand und Knopf \"Preise jetzt aktualisieren\"; eigene Werte unter Einrichtung haben Vorrang"
+            ]
+        },
+        {
+            version: "1.00.0081", date: "2026-12-16", changes: [
+                "Adminbereich: neuer Reiter KI - Kosten je Monat und je Anfrage (bezahlt von Benutzern neben echten Kosten bei Mistral), Budget/Guthaben direkt bei Mistral abfragen, Aufladungen bei Mistral mit Datum und Betrag, geschätztes Restguthaben, Käufe von KI-Guthaben der Benutzer",
+                "Einrichtung → KI für Anschreiben: Mistral-Preise je 1 Mio. Tokens (Eingabe/Ausgabe) für die Kostenrechnung",
+                "Datenschutzerklärung: Abrechnungsdaten der KI (ohne Inhalte) ergänzt"
+            ]
+        },
         {
             version: "1.00.0080", date: "2026-12-16", changes: [
                 "Wortsuche: \"… und x weitere Treffer\" ist anklickbar und zeigt alle Treffer des Textes; \"… weniger anzeigen\" kehrt zur kurzen Darstellung zurück"

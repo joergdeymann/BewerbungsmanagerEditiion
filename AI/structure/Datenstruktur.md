@@ -250,3 +250,8 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   aus Stellenbezeichnung und Kenntnissen erkannt; "" = unbekannt). ProfessionConstants: je Berufsfeld titles
   (Wortstämme) und skills (Kenntnisse, Gruppen in ParserConstants.TAGS). Server-Version: server/ServerVersion.js,
   im Adminbereich über /api/admin/system (version).
+- Ab App 1.00.0081 / Server 1.00.0003: data/ai-usage.json { entries: [{ at, account (8 Zeichen), model, inputTokens,
+  outputTokens, costCents, chargedCents }], topups: [{ id, date, amountCents, note, createdAt }] } (server/ai/AiUsageLog.js,
+  nur Anfragen mit AI_API_KEY, höchstens 20000 Einträge). Einstellungen AI_COST_INPUT / AI_COST_OUTPUT (€ je 1 Mio. Tokens).
+- Ab App 1.00.0082 / Server 1.00.0004: data/ai-prices.json { model, usd {key,input,output}, rate {usdPerEur,date},
+  eur {input,output}, converted, source, updatedAt, checkedAt, error, history[] } (server/ai/AiPrices.js, monatlich).

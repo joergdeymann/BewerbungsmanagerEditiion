@@ -13,14 +13,28 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0002";
-    static DATE = "2026-12-15";
+    static VERSION = "1.00.0004";
+    static DATE = "2026-12-17";
 
     /**
      * Verlauf, neueste zuerst.
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0004", date: "2026-12-17", changes: [
+                "Preise von Mistral automatisch: monatlich (beim stündlichen Aufräumen, wenn fällig) aus der öffentlichen Preisliste von LiteLLM, umgerechnet mit dem EZB-Kurs, gespeichert in data/ai-prices.json; bei Fehler gelten die letzten Preise, neuer Versuch am nächsten Tag",
+                "Eigene Preise in den Einstellungen (AI_COST_INPUT/AI_COST_OUTPUT) haben Vorrang; Route POST /api/admin/ai/prices-update zum sofortigen Aktualisieren",
+                "Konten: Anlegedatum nutzt dieselbe Uhr wie der übrige Server (behebt einen vom Datum abhängigen Testfehler beim Aufräumen, keine Änderung im Betrieb)"
+            ]
+        },
+        {
+            version: "1.00.0003", date: "2026-12-16", changes: [
+                "KI-Kosten je Anfrage: bei der KI des Bewerbungsmanagers werden Tokens, echte Kosten (Preis je 1 Mio. Tokens, AI_COST_INPUT/AI_COST_OUTPUT) und die Abbuchung beim Kunden in data/ai-usage.json mitgeschrieben - ohne Inhalte",
+                "Adminbereich → KI: Routen /api/admin/ai (Überblick je Monat und je Anfrage, Aufladungen bei Mistral eintragen/löschen, Käufe von KI-Guthaben) und /api/admin/ai/mistral (Budget/Guthaben bei Mistral abfragen, keine Tokens)",
+                "Einstellungen: Mistral-Preise für Eingabe und Ausgabe"
+            ]
+        },
         {
             version: "1.00.0002", date: "2026-12-15", changes: [
                 "Eigene Server-Version mit Verlauf; der Adminbereich zeigt laufende und hochgeladene Version und meldet, wenn der Server neu gestartet werden muss",

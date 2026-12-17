@@ -4,6 +4,7 @@ import { RateLimiter } from "../RateLimiter.js";
 import { AccountHandler } from "../account/AccountHandler.js";
 import { Logger } from "../Logger.js";
 import { AiCredit } from "./AiCredit.js";
+import { AiUsageLog } from "./AiUsageLog.js";
 
 /**
  * KI für das Anschreiben (Routen /api/ai/...). Schnittstelle wie OpenAI (chat/completions).
@@ -35,8 +36,12 @@ export class AiHandler {
      * @param {Function} [options.fetch] fetch (Tests).
      * @param {Function} [options.now] Uhr (Tests).
      */
-    constructor({ accounts, env = process.env, fetch: fetchImpl = globalThis.fetch, now = Date.now, limiter } = {}) {
+    constructor({ accounts, env = process.env, fetch: fetchImpl = globalThis.fetch, now = Date.now, limiter, usageLog = null, prices = null } = {}) {
+        // Preise je 1 Mio. Tokens (monatlich aktualisiert, server/ai/AiPrices.js); ohne: Einstellungen/Standard
+        this.prices = prices;
         this.accounts = accounts;
+        // Kosten je Anfrage mit dem Schlüssel des Betreibers (Adminbereich → KI); ohne: nichts mitschreiben
+        this.usageLog = usageLog;
         this.env = env;
         this.fetch = fetchImpl;
         this.now = now;
@@ -152,7 +157,18 @@ export class AiHandler {
             balance = AiCredit.book(current, -price, "use", "Anschreiben", this.now());
         });
         try {
-            const text = await this.complete(this.serviceKey, system, prompt);
+            const { text, usage } = await this.completeWithUsage(this.serviceKey, system, prompt);
+            if (this.usageLog) {
+                // Nur Zahlen (Tokens, Kosten, Abbuchung) - kein Inhalt; Konto gekürzt
+                await this.usageLog.record({
+                    account: String(account.id ?? "").slice(0, 8),
+                    model: this.model,
+                    inputTokens: usage?.prompt_tokens,
+                    outputTokens: usage?.completion_tokens,
+                    chargedCents: price
+                }, this.prices ? await this.prices.rates().catch(() => AiUsageLog.rates(this.env)) : AiUsageLog.rates(this.env))
+                    .catch(error => Logger.logError("AiHandler.usageLog", error));
+            }
             return { text, balanceCents: balance, priceCents: price };
         } catch (error) {
             await this.accounts.update(account.id, current => {
@@ -170,7 +186,15 @@ export class AiHandler {
      * Anfrage an den Anbieter.
      * @returns {Promise<string>} Antwort (Text).
      */
-    async complete(key, system, prompt, { baseUrl = this.baseUrl, model = this.model, openRouter = false } = {}) {
+    async complete(key, system, prompt, options = {}) {
+        return (await this.completeWithUsage(key, system, prompt, options)).text;
+    }
+
+    /**
+     * Anfrage an den Anbieter mit Verbrauch.
+     * @returns {Promise<{text: string, usage: {prompt_tokens?: number, completion_tokens?: number}|null}>}
+     */
+    async completeWithUsage(key, system, prompt, { baseUrl = this.baseUrl, model = this.model, openRouter = false } = {}) {
         let response;
         const headers = { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${key}` };
         if (openRouter) {
@@ -214,7 +238,7 @@ export class AiHandler {
         const text = data?.choices?.[0]?.message?.content;
         const value = Array.isArray(text) ? text.map(part => part?.text ?? "").join("") : String(text ?? "");
         if (!value.trim()) throw new AiError(502, "Die KI hat keinen Text geliefert. Bitte noch einmal versuchen.");
-        return value;
+        return { text: value, usage: data?.usage && typeof data.usage === "object" ? data.usage : null };
     }
 
     send(res, status, body) {
