@@ -19,6 +19,8 @@ export class AdminHandler {
     constructor(options) {
         this.settings = options.settings;
         this.onChange = options.onChange;
+        // Server neu starten (Plesk/Passenger: tmp/restart.txt, dann Prozess beenden) - server.js
+        this.restart = options.restart ?? null;
         // Adminbereich → KI (Kosten je Anfrage, Aufladungen bei Mistral, Abfrage bei Mistral) - server/ai/AiAdmin.js
         this.ai = options.ai ?? null;
         this.getMailer = options.getMailer;
@@ -98,6 +100,10 @@ export class AdminHandler {
             if (route === "POST /checklist") {
                 await this.settings.setChecklist(body.step, Boolean(body.done));
                 return send(200, { ok: true, checklist: this.settings.checklist });
+            }
+            if (route === "POST /restart") {
+                if (!this.restart) return send(400, { error: "Neustart ist hier nicht möglich." });
+                return send(200, await this.restart());
             }
             if (route === "POST /test-mail") return send(200, await this.testMail(body.to));
             if (route === "POST /mail-dns") return send(200, await this.mailDns());

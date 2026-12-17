@@ -3,6 +3,7 @@ import { AppVersion } from "./js/constants/AppVersion.js";
 import { ServerVersion } from "./server/ServerVersion.js";
 import http from "node:http";
 import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // Klassen-Imports
@@ -80,6 +81,7 @@ const adminHandler = new AdminHandler({
     cronUrl: async req => `${AccessControl.appOrigin(req).origin}${CronHandler.PATH}?key=${await cron.key()}`,
     cronState: () => cron.state(),
     cronRun: () => cron.run("admin", true),
+    restart: () => restartServer(),
     // Für die Erklärung im Adminbereich: Fristen des Aufräumens (immer aus den echten Einstellungen)
     documentsCrypto: () => ({ algorithm: "AES-256-GCM, eigener Schlüssel je Benutzer", keySource: userStore.crypto.source }),
     cronRules: () => ({
@@ -92,6 +94,27 @@ const adminHandler = new AdminHandler({
         finalReminderDaysBefore: AccountConstants.FINAL_REMINDER_DAYS_BEFORE
     })
 });
+
+/**
+ * Neustart aus dem Adminbereich. Plesk (Phusion Passenger): tmp/restart.txt im Anwendungsordner berühren - so startet
+ * auch Plesk selbst neu - und diesen Prozess geordnet beenden; Passenger startet beim nächsten Aufruf die neuen
+ * Dateien. Ohne Passenger (lokal, "node server.js") gibt es niemanden, der neu startet: dann nur ein Hinweis.
+ */
+async function restartServer() {
+    if (!HOSTED) {
+        return { ok: false, hosted: false, message: "Lokal gestartet (node server.js): bitte im Terminal mit Strg+C beenden und neu starten." };
+    }
+    const tmpDir = path.join(__dirname, "tmp");
+    await fs.promises.mkdir(tmpDir, { recursive: true });
+    await fs.promises.writeFile(path.join(tmpDir, "restart.txt"), new Date().toISOString(), "utf8");
+    console.log("[Server] Neustart aus dem Adminbereich angefordert.");
+    setTimeout(() => {
+        // Laufende Anfragen noch beenden lassen, spätestens nach 5 Sekunden Schluss
+        server.close(() => process.exit(0));
+        setTimeout(() => process.exit(0), 5000).unref();
+    }, 300).unref();
+    return { ok: true, hosted: true, message: "Der Server startet neu - in wenigen Sekunden wieder erreichbar." };
+}
 
 function rebuildFromSettings() {
     accountHandler.mailer = new Mailer();

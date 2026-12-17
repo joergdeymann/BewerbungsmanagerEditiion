@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0082";
+    static VERSION = "1.00.0083";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,11 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0083", date: "2026-12-17", changes: [
+                "Adminbereich → Version: Knopf \"Server neu starten\" (hervorgehoben, wenn neue Server-Dateien hochgeladen sind); die Seite wartet, bis der Server wieder läuft, und zeigt dann die neue Version"
+            ]
+        },
         {
             version: "1.00.0082", date: "2026-12-17", changes: [
                 "Adminbereich → KI: Preise von Mistral werden monatlich automatisch abgefragt (Preisliste von LiteLLM, in Euro umgerechnet mit dem EZB-Kurs) - mit Herkunft, Stand und Knopf \"Preise jetzt aktualisieren\"; eigene Werte unter Einrichtung haben Vorrang"

@@ -49,8 +49,10 @@ const handler = new AdminHandler({
     getMailer: () => ({ send: async mail => { mails.push(mail); return { sent: true }; } }),
     getPayment: () => ({ config: () => ({ methods: {} }), invoicePreview: format => Buffer.from(format === "xml" ? "<?xml version=\"1.0\"?><Invoice/>" : "%PDF-1.4 Muster"), eInvoiceCheck: () => ({ errors: [], xrechnung: ["Telefon des Verkäufers (LEGAL_PHONE)"] }) }),
     onChange: async () => { changes++; },
-    fetch: fakeFetch
+    fetch: fakeFetch,
+    restart: async () => { restarts++; return { ok: true, hosted: true, message: "Der Server startet neu" }; }
 });
+let restarts = 0;
 const server = http.createServer(async (req, res) => {
     if (!(await handler.handle(req, res, new URL(req.url, "http://x").pathname))) { res.writeHead(404); res.end(); }
 });
@@ -67,6 +69,9 @@ const notAdminPost = await call("/settings", { values: { LEGAL_NAME: "Hacker" } 
 const crossSite = await call("/settings", { values: { LEGAL_NAME: "Hacker" } }, { "sec-fetch-site": "cross-site" });
 const overview = await call("/settings");
 const systemInfo = await call("/system");
+const restartOk = await call("/restart", {});
+const restartForeign = await call("/restart", {}, { "x-forwarded-for": "1.2.3.4" });
+const restartCross = await call("/restart", {}, { "sec-fetch-site": "cross-site" });
 const systemNotAdmin = await call("/system", null, { "x-forwarded-for": "1.2.3.4" });
 const { ServerVersion } = await import("../server/ServerVersion.js");
 const versionAfterUpload = await (async () => {
@@ -109,6 +114,7 @@ const stepGroups = new Set(SETUP_STEPS.map(step => step.group).filter(Boolean));
 const settingGroups = new Set(SETTINGS.map(setting => setting.group));
 
 const checks = [
+    ["Neustart: nur Admin, gleiche Herkunft, ruft den Neustart auf", restartOk.status === 200 && restartOk.body.ok === true && restartForeign.status !== 200 && restartCross.status === 403 && restarts === 1],
     ["Server-Version im Überblick (nur Admin): laufend = Dateien, Verlauf vorhanden", systemInfo.status === 200 && systemInfo.body.version?.running === ServerVersion.VERSION && systemInfo.body.version?.files === ServerVersion.VERSION && systemInfo.body.version?.restartNeeded === false && systemInfo.body.version?.history?.[0]?.version === ServerVersion.VERSION && systemNotAdmin.status !== 200 && !JSON.stringify(systemNotAdmin.body).includes("history")],
     ["Server-Version: neuere Dateien hochgeladen -> Neustart nötig", versionAfterUpload.restartNeeded === true && versionAfterUpload.files === ServerVersion.VERSION],
     ["Server-Version: Format und Datum", /^\d+\.\d{2}\.\d{4}$/.test(ServerVersion.VERSION) && ServerVersion.HISTORY[0].version === ServerVersion.VERSION && ServerVersion.formatDate() !== ""],
