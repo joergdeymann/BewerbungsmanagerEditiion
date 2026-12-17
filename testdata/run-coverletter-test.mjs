@@ -349,12 +349,14 @@ check("Dienst nicht eingerichtet -> 503", noKey.status === 503);
     check("Kosten: Preise aus den Einstellungen, sonst Standard", AiUsageLog.rates({}).input === AiUsageLog.DEFAULT_INPUT_PER_MILLION && AiUsageLog.rates({ AI_COST_OUTPUT: "1,5" }).output === 1.5 && AiUsageLog.rates({ AI_COST_INPUT: "abc" }).input === AiUsageLog.DEFAULT_INPUT_PER_MILLION);
 
     const admin = new AiAdmin({ usageLog, accounts: usageStore, env: usageEnv, fetch: usageFetch });
-    await admin.handle("POST /ai/topup", { date: "2026-12-10", amount: "10,00", note: "Rechnung 1" });
+    await admin.handle("POST /ai/topup", { date: "2026-12-10", amount: "10,00", note: "Rechnung 1", link: "https://admin.mistral.ai/organization/billing/invoices/1" });
+    let badLink = "";
+    try { await admin.handle("POST /ai/topup", { date: "2026-12-11", amount: "5", link: "javascript:alert(1)" }); } catch (error) { badLink = error.message; }
     let bad = "";
     try { await admin.handle("POST /ai/topup", { date: "kein Datum", amount: "5" }); } catch (error) { bad = error.message; }
     const overview = await admin.handle("GET /ai");
     check("Admin KI: Monat mit Benutzerkosten und echten Kosten", overview.months[0]?.month === "2026-12" && overview.months[0].chargedCents === 5 && Math.abs(overview.months[0].costCents - 0.048) < 1e-9);
-    check("Admin KI: Aufladung, Summe, geschätztes Guthaben", overview.topups.length === 1 && overview.topupCents === 1000 && Math.abs(overview.estimatedBalanceCents - (1000 - 0.048)) < 1e-9 && bad.includes("Datum"));
+    check("Admin KI: Aufladung, Summe, geschätztes Guthaben", overview.topups.length === 1 && overview.topupCents === 1000 && overview.topups[0].link === "https://admin.mistral.ai/organization/billing/invoices/1" && badLink.includes("https") && Math.abs(overview.estimatedBalanceCents - (1000 - 0.048)) < 1e-9 && bad.includes("Datum"));
     check("Admin KI: Käufe von KI-Guthaben der Benutzer", overview.purchases.length === 1 && overview.purchases[0].cents === 500 && overview.purchases[0].email === "kunde@example.de");
     const removed = await admin.handle("POST /ai/topup-delete", { id: overview.topups[0].id });
     check("Admin KI: Aufladung gelöscht", removed.topups.length === 0 && removed.estimatedBalanceCents === null);

@@ -13,14 +13,35 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0005";
-    static DATE = "2026-12-17";
+    static VERSION = "1.00.0008";
+    static DATE = "2026-12-18";
 
     /**
      * Verlauf, neueste zuerst.
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0008", date: "2026-12-18", changes: [
+                "Abbestellbare E-Mails (server/account/MailPreferences.js): am Konto mailOptOut und mailKey; POST /api/account/mail-settings (angemeldet), POST /api/account/mail/unsubscribe (Schlüssel aus dem Link), /api/mail/unsubscribe (One-Click nach RFC 8058, GET leitet nur zur Seite)",
+                "Mailer: Kopfzeilen List-Unsubscribe und List-Unsubscribe-Post für abbestellbare Mails",
+                "Wartungs-Mail nur an Konten, die sie nicht abbestellt haben, mit eigenem Abbestell-Link",
+                "Sofort neu starten mit Hinweis: Neustart erst nach dem Vorlauf (RestartPlanner.soon); Vorlauf bis 30 Tage"
+            ]
+        },
+        {
+            version: "1.00.0007", date: "2026-12-18", changes: [
+                "Geplanter Neustart (server/RestartPlanner.js, data/restart-plan.json): Zeitpunkt bis 30 Tage voraus, übersteht einen Neustart dazwischen; der Server startet zum Zeitpunkt selbst neu",
+                "Hinweis für alle, die die App offen haben: GET /api/notice (öffentlich, nur Zeitpunkt und Text) ab dem eingestellten Vorlauf",
+                "E-Mail an alle bestätigten Konten beim Planen: Zeitpunkt (deutsche Zeit), Bitte um Speichern, Neuerungen; die zuletzt angekündigte Version wird gemerkt",
+                "Adminbereich: GET /api/admin/restart-plan, POST /api/admin/restart { mode: now | plan }, POST /api/admin/restart-cancel"
+            ]
+        },
+        {
+            version: "1.00.0006", date: "2026-12-17", changes: [
+                "Aufladungen bei Mistral: optionaler Link je Aufladung (z.B. zur Rechnung bei Mistral, nur https)"
+            ]
+        },
         {
             version: "1.00.0005", date: "2026-12-17", changes: [
                 "Neustart aus dem Adminbereich (POST /api/admin/restart, nur Admin): auf Plesk wird tmp/restart.txt berührt und der Prozess nach laufenden Anfragen beendet - Passenger startet beim nächsten Aufruf mit den neuen Dateien; lokal nur ein Hinweis"

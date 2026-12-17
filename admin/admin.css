@@ -1055,3 +1055,21 @@ body.admin-page {
 .admin-ai-topup label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: #475569; }
 .admin-ai-topup input { font: inherit; font-size: 0.95rem; color: #0f172a; padding: 6px 8px; }
 #aiAdmin h4 { margin: 10px 0 6px; }
+
+/* Version: Server neu starten (sofort/geplant) */
+.admin-restart { margin-top: 14px; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; }
+.admin-restart h3 { margin: 0 0 10px; font-size: 1rem; }
+.admin-restart-modes { display: flex; gap: 18px; margin-bottom: 10px; }
+.admin-restart-modes label, .admin-restart-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.admin-restart-plan { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.admin-restart-plan[hidden], .admin-restart-sub[hidden] { display: none; }
+.admin-restart-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; color: #334155; }
+.admin-restart-field input, .admin-restart-field textarea { font: inherit; font-size: 0.95rem; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; }
+.admin-restart-field input[type="datetime-local"], .admin-restart-field input[type="number"] { max-width: 260px; }
+.admin-restart-sub { margin-left: 26px; display: flex; flex-direction: column; gap: 10px; }
+.admin-confirm p { margin: 0 0 10px; line-height: 1.5; }
+.admin-restart-field[hidden], .admin-restart-mail[hidden] { display: none; }
+.admin-restart-mail { display: flex; flex-direction: column; gap: 10px; }
+.admin-restart-lead { display: flex; gap: 8px; align-items: center; }
+.admin-restart-lead input { width: 110px; }
+.admin-restart-lead select { font: inherit; font-size: 0.95rem; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; }

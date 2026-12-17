@@ -45,6 +45,8 @@ export class AccountApi {
     static requestAccessRecovery(pending) { return AccountApi.request("/api/account/access-recovery", { pending }); }
     static grantAdminAccess(fields, until) { return AccountApi.request("/api/account/admin-access", { fields, until }); }
     static revokeAdminAccess() { return AccountApi.request("/api/account/admin-access/revoke", {}); }
+    static mailSettings(topics) { return AccountApi.request("/api/account/mail-settings", { topics }); }
+    static unsubscribe(key, topic, action) { return AccountApi.request("/api/account/mail/unsubscribe", { key, topic, action }); }
     static newRecoveryCodes() { return AccountApi.request("/api/account/recovery/new", {}); }
     static removePasskey(id) { return AccountApi.request("/api/account/passkey/remove", { id }); }
     static removeTotp() { return AccountApi.request("/api/account/totp/remove", {}); }

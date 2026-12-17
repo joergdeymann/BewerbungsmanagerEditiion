@@ -59,6 +59,10 @@ await failing.send({ to: "kunde@web.de", subject: "Dritte", text: "c" }).catch((
 const mailLog = await MailLog.read();
 await fs.rm(logDir, { recursive: true, force: true });
 
+// Abbestellbare Mails: Kopfzeilen List-Unsubscribe (nur https) und One-Click (RFC 8058)
+const withUnsubscribe = plainFrom.build({ to: "kunde@web.de", subject: "Wartung", text: "x", unsubscribe: "https://bewerbungsmanager.dd-office.de/api/mail/unsubscribe?t=service&k=ab.cd" });
+const unsubscribeNoHttps = plainFrom.build({ to: "kunde@web.de", subject: "Wartung", text: "x", unsubscribe: "http://localhost/x" });
+
 const checks = [
     ["Mail-Protokoll: jede Mail mit Empfänger, Betreff, Anhängen (KB) und Ergebnis, neueste zuerst, auch Fehler", mailLog.length === 3 && mailLog[0].subject === "Dritte" && mailLog[0].result === "error" && Boolean(mailLog[0].reply) && mailLog.some(entry => entry.subject === "Erste" && entry.result === "outbox" && entry.attachments[0] === "RK-1.pdf (2 KB)") && mailLog.every(entry => entry.to === "kunde@web.de" && !("text" in entry))],
     ["Spam-Schutz-Prüfung: SPF, DKIM (key1) und DMARC erkannt", dnsOk.ok && dnsOk.dkim.join() === "key1" && /✓ SPF/.test(dnsOk.message) && /✓ DKIM/.test(dnsOk.message) && /✓ DMARC/.test(dnsOk.message)],
@@ -71,6 +75,7 @@ const checks = [
     ["Mail: multipart/alternative mit Text und HTML, Content-Language, Reply-To an die Kontaktadresse", /Content-Type: multipart\/alternative/.test(simple) && decode(simple, "text/plain") === customer.text && decode(simple, "text/html") === customer.html && /\r\nContent-Language: de\r\n/.test(simple) && /\r\nReply-To: kontakt@dd-office.de\r\n/.test(simple)],
     ["Absender ohne Namen bekommt 'Bewerbungsmanager', mit Namen bleibt er (UTF-8 kodiert)", /^From: Bewerbungsmanager <info@dd-office.de>\r$/m.test(simple) && /From: =\?UTF-8\?B\?/.test(withFiles) && Buffer.from(/From: =\?UTF-8\?B\?([^?]+)\?=/.exec(withFiles)[1], "base64").toString() === "Bewerbungsmanager - Jörg Deymann"],
     ["Mit Anhang: multipart/mixed um die Alternative, Anhang dabei", /Content-Type: multipart\/mixed/.test(withFiles) && /Content-Type: multipart\/alternative/.test(withFiles) && /filename="RE-1.pdf"/.test(withFiles) && decode(withFiles, "text/html") === customer.html],
+    ["Abbestellbar: List-Unsubscribe mit https-Link und One-Click, ohne https keine Kopfzeile", /\r\nList-Unsubscribe: <https:\/\/bewerbungsmanager\.dd-office\.de\/api\/mail\/unsubscribe\?t=service&k=ab\.cd>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n/.test(withUnsubscribe) && !/List-Unsubscribe/.test(unsubscribeNoHttps)],
     ["Nur Text weiterhin möglich; Reply-To fehlt, wenn gleich dem Absender", !/multipart/.test(textOnly) && decode(textOnly, "text/plain") === "Hallo" && !/Reply-To/.test(sameReply)]
 ];
 let failed = 0;

@@ -11,6 +11,7 @@ import { Mailer } from "../server/account/Mailer.js";
 import { SyncStore } from "../server/account/SyncStore.js";
 import { AccountStore } from "../server/account/AccountStore.js";
 import { AccountHandler } from "../server/account/AccountHandler.js";
+import { MailPreferences } from "../server/account/MailPreferences.js";
 import { UserStore } from "../server/UserStore.js";
 import { UserSession } from "../server/UserSession.js";
 import { DocumentHandler } from "../server/DocumentHandler.js";
@@ -248,6 +249,22 @@ const quickOptions = await phone.call("/api/account/passkey/login-options", {});
 const quick = await phone.call("/api/account/passkey/login", { challengeId: quickOptions.body.challengeId, credential: device.get(quickOptions.body.options, origin) });
 const phoneSync = await phone.call("/api/sync", { records: [], deleted: {} });
 const challengeReuse = await phone.call("/api/account/passkey/login", { challengeId: quickOptions.body.challengeId, credential: device.get(quickOptions.body.options, origin) });
+
+// Abbestellbare E-Mails: Mein Konto → E-Mails, Abbestell-Seite (Schlüssel aus dem Link), One-Click (RFC 8058)
+const mailMe = await phone.call("/api/account/me", null, "GET");
+const mailOff = await phone.call("/api/account/mail-settings", { topics: { service: false, unbekannt: false } });
+const mailAccount = await handler.accounts.findByEmail("joerg@example.de");
+const mailKey = await MailPreferences.key(handler.accounts, mailAccount);
+const mailKeyAgain = await MailPreferences.key(handler.accounts, await handler.accounts.get(mailAccount.id));
+const stranger = new Browser();
+const unsubInfo = await stranger.call("/api/account/mail/unsubscribe", { key: mailKey, topic: "service", action: "info" });
+const unsubOn = await stranger.call("/api/account/mail/unsubscribe", { key: mailKey, topic: "service", action: "on" });
+const unsubWrong = await stranger.call("/api/account/mail/unsubscribe", { key: `${mailAccount.id}.${"x".repeat(32)}`, topic: "service", action: "off" });
+const oneClickGet = await fetch(`${base}/api/mail/unsubscribe?t=service&k=${encodeURIComponent(mailKey)}`, { redirect: "manual" });
+const stillOn = MailPreferences.wants(await handler.accounts.get(mailAccount.id), "service");
+const oneClickPost = await fetch(`${base}/api/mail/unsubscribe?t=service&k=${encodeURIComponent(mailKey)}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "cross-site" }, body: "List-Unsubscribe=One-Click" });
+const oneClickWrong = await fetch(`${base}/api/mail/unsubscribe?t=service&k=${encodeURIComponent(mailAccount.id + ".falsch-falsch-falsch-falsch")}`, { method: "POST", body: "List-Unsubscribe=One-Click" });
+const mailMeAfter = await phone.call("/api/account/me", null, "GET");
 
 // Anmelden per Link + Code-App (zweiter Faktor)
 await pc.call("/api/account/start", { email: "joerg@example.de" });
@@ -511,6 +528,9 @@ const checks = [
     ["Zahlung abgelaufen: letzte Erinnerung 2 Tage vor der Löschung (Tag 58)", d57 === d40 && d58 === d40 + 1 && d59 === d58 && reminderSubjects[2]?.includes("2 Tagen")],
     ["Zahlung abgelaufen: an Tag 60 gelöscht (mit Dateien), Mail dazu", beforeDelete && removed60 === null && removedAt60.includes("ruhend@example.de") && idleFileGone && reminderSubjects.length === 4 && reminderSubjects[3].includes("gelöscht")],
     ["Zahlung verlängert: keine Löschung, Daten bleiben", !removedAt60.includes("verlaengert@example.de") && Boolean(renewedKept) && renewedKept.deleteRunning === false],
+    ["E-Mails: Wartung und Neuerungen standardmäßig an, unter Mein Konto abwählbar (unbekannte Arten ignoriert)", mailMe.body.mailTopics?.[0]?.id === "service" && mailMe.body.mailTopics[0].enabled === true && mailOff.status === 200 && mailOff.body.mailTopics.length === 1 && mailOff.body.mailTopics[0].enabled === false],
+    ["E-Mails: Abbestell-Schlüssel bleibt gleich, Seite ohne Anmeldung zeigt gekürzte Adresse und schaltet um, falscher Schlüssel abgelehnt", mailKey === mailKeyAgain && unsubInfo.status === 200 && unsubInfo.body.email === "j•••@example.de" && unsubInfo.body.enabled === false && unsubOn.body.enabled === true && unsubWrong.status === 404],
+    ["E-Mails: One-Click - GET ändert nichts (leitet zur Seite), POST vom Mailprogramm bestellt ab, falscher Schlüssel 404", oneClickGet.status === 303 && oneClickGet.headers.get("location") === `/#/abbestellen/service/${mailKey}` && stillOn && oneClickPost.status === 200 && oneClickWrong.status === 404 && mailMeAfter.body.mailTopics[0].enabled === false],
     ["Konto löschen: nur mit richtiger E-Mail, danach alles weg (Sitzungen, Dateien, Passkey)", deleteWrong.status === 400 && deleteOk.status === 200 && afterDelete.body.loggedIn === false && docsGone && loginAfterDelete.status === 200]
 ];
 

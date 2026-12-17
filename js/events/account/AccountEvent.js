@@ -105,6 +105,13 @@ export class AccountEvent {
             await this.controller.revokeAdminAccess();
             await view.showLoggedIn({ message: "Freigabe zurückgezogen.", messageType: "ok" });
         });
+        root.querySelectorAll('input[name="mailTopic"]').forEach(input => {
+            input.onchange = () => this.run(async () => {
+                await this.controller.mailSettings({ [input.value]: input.checked });
+                const label = input.closest("label")?.querySelector("strong")?.textContent ?? "";
+                await view.showLoggedIn({ message: input.checked ? `"${label}" kommt wieder per E-Mail.` : `"${label}" abbestellt.`, messageType: "ok" });
+            });
+        });
         this.click("#accountNewCodes", async () => {
             const result = await this.controller.newRecoveryCodes();
             view.setState({ name: "codes", codes: result.recoveryCodes, email: view.me?.email });

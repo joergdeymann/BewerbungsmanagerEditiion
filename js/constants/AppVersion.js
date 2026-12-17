@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0083";
+    static VERSION = "1.00.0087";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,31 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0087", date: "2026-12-18", changes: [
+                "E-Mails abbestellen: der Link in der Mail bestellt sofort ab und zeigt \"Abbestellt\" - ohne weiteren Klick; \"Doch wieder bekommen\" macht es rückgängig"
+            ]
+        },
+        {
+            version: "1.00.0086", date: "2026-12-18", changes: [
+                "Wartungshinweis: die Meldung kommt nur einmal; danach steht bis zum Neustart eine Zeile im Kopf der App (\"Neustart in 12 Minuten\", in Stunden oder Tagen) - nach dem Neustart verschwindet sie",
+                "Mein Konto → E-Mails: E-Mails, die nicht nötig sind (Wartung und Neuerungen), an- und abwählen; dazu die Liste der Mails, die immer kommen",
+                "E-Mails abbestellen ohne Anmeldung über den Link am Ende der Mail (oder direkt im Mailprogramm)",
+                "Adminbereich: \"Sofort\" neu starten mit Hinweis startet erst nach der eingestellten Zeit; Vorlauf in Minuten, Stunden oder Tagen"
+            ]
+        },
+        {
+            version: "1.00.0085", date: "2026-12-18", changes: [
+                "Wartungshinweis: vor einem geplanten Neustart erscheint in der App eine Meldung mit Datum und Uhrzeit in deiner Ortszeit - sie bleibt, bis du sie wegklickst",
+                "Adminbereich → Version: Server sofort oder zu einem Zeitpunkt neu starten, optional mit Hinweis in der App (Vorlauf einstellbar, Text anpassbar) und E-Mail an alle Kunden mit Zeitpunkt und Neuerungen",
+                "Adminbereich: Rückfragen im Stil der Seite statt Browser-Meldung (Neustart, Aufladung löschen)"
+            ]
+        },
+        {
+            version: "1.00.0084", date: "2026-12-17", changes: [
+                "Adminbereich → KI → Aufladungen bei Mistral: Link \"Mistral → Billing öffnen\" und je Aufladung ein anklickbarer Link (eigener Link zur Rechnung oder die Billing-Seite von Mistral)"
+            ]
+        },
         {
             version: "1.00.0083", date: "2026-12-17", changes: [
                 "Adminbereich → Version: Knopf \"Server neu starten\" (hervorgehoben, wenn neue Server-Dateien hochgeladen sind); die Seite wartet, bis der Server wieder läuft, und zeigt dann die neue Version"

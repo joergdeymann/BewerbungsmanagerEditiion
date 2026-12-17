@@ -1,0 +1,68 @@
+/* Hinweis des Betreibers (z.B. geplanter Neustart) - bleibt bis "Verstanden" (js/ui/ServiceNotice.js) */
+.service-notice {
+   position: fixed;
+   left: 50%;
+   top: 16px;
+   transform: translateX(-50%);
+   z-index: 2000;
+   width: min(680px, calc(100vw - 24px));
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   padding: 14px 16px;
+   border: 1px solid var(--warning);
+   border-left-width: 5px;
+   border-radius: 12px;
+   background: var(--warning-light);
+   color: var(--text-main, #0f172a);
+   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+
+.service-notice p {
+   margin: 0;
+   flex: 1;
+   line-height: 1.45;
+}
+
+.service-notice__icon {
+   font-size: 22px;
+}
+
+.service-notice button {
+   flex: none;
+}
+
+@media (max-width: 560px) {
+   .service-notice {
+      flex-wrap: wrap;
+   }
+
+   .service-notice button {
+      width: 100%;
+   }
+}
+
+/* Zeile im Kopf der App bis zum Neustart ("Neustart in 12 Minuten") - Klick zeigt den Hinweis noch einmal */
+.service-countdown {
+   flex-basis: 100%;
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   margin: -6px 0 0;
+   padding: 7px 12px;
+   border: 1px solid var(--warning);
+   border-radius: var(--radius-sm, 8px);
+   background: var(--warning-light);
+   color: var(--text-main, #0f172a);
+   font-size: 14px;
+   line-height: 1.35;
+   cursor: pointer;
+}
+
+.service-countdown--due {
+   border-style: dashed;
+}
+
+.service-countdown__icon {
+   flex: none;
+}
