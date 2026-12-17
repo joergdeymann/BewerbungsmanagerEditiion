@@ -121,6 +121,12 @@ export class AdminHandler {
                 if (!this.restart) return send(400, { error: "Neustart ist hier nicht möglich." });
                 return send(200, await this.restart());
             }
+            if (route === "POST /restart-deploy") {
+                // Was nach einem Push (Git-Bereitstellung) passiert: now | warn (mit Vorlauf) | off
+                if (!this.restartPlanner) return send(400, { error: "Hier nicht möglich." });
+                await this.restartPlanner.setDeploy(body);
+                return send(200, { ok: true, ...(await this.restartPlanner.status()) });
+            }
             if (route === "POST /restart-cancel") {
                 if (this.restartPlanner) await this.restartPlanner.cancel();
                 return send(200, { ok: true, ...(this.restartPlanner ? await this.restartPlanner.status() : {}) });

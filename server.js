@@ -78,9 +78,15 @@ const restartPlanner = new RestartPlanner({
     accounts: accountHandler.accounts,
     getMailer: () => accountHandler.mailer,
     restart: () => restartServer(),
-    history: AppVersion.HISTORY
+    history: AppVersion.HISTORY,
+    // Git-Bereitstellung in Plesk: "touch tmp/deployed.txt" - Neustart je nach Einstellung (Adminbereich → Version)
+    deployFile: path.join(__dirname, "tmp", "deployed.txt")
 });
 restartPlanner.start().catch(error => console.error("[Server] Geplanter Neustart nicht geladen:", error.message));
+if (HOSTED) {
+    restartPlanner.checkDeploy().catch(() => {});
+    restartPlanner.watchDeploy();
+}
 
 const adminHandler = new AdminHandler({
     settings,

@@ -28,5 +28,8 @@ Beispiel: Subdomain `bewerbungsmanager.dd-office.de`.
 9. Prüfen: `https://bewerbungsmanager.dd-office.de/data/settings.json` muss 404 zeigen.
 10. **Datensicherung**: Plesk → Sichern und Wiederherstellen (enthält `data/`, `documents/`, `invoices/`).
 
-Updates: Git → Pull/Bereitstellen, dann Node.js → "App neu starten".
+Updates: Git → Pull/Bereitstellen. Bereitstellungsaktion in Plesk (Git → Zusätzliche Bereitstellungsaktionen):
+`touch tmp/deployed.txt` - was danach passiert (sofort neu starten, mit Hinweis nach X Minuten, gar nicht), steht im
+Adminbereich unter Version → "Nach einem Push". Ohne diese Aktion: im Adminbereich unter Version neu starten oder
+Node.js → "App neu starten".
 Nicht verfügbar: Chrome auf dem Server (LinkedIn) – Bookmarklet nutzen.
