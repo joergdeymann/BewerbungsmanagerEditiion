@@ -68,7 +68,7 @@ export class RestartPanel {
                 <div class="admin-restart">
                     <h3>Geplanter Neustart</h3>
                     <table class="admin-table">
-                        <tr><th>Zeitpunkt</th><td><strong>${esc(RestartPanel.when(plan.at))}</strong></td></tr>
+                        <tr><th>Zeitpunkt</th><td><strong>${esc(RestartPanel.when(plan.at))}</strong>${plan.source === "deploy" ? " (nach einem Push)" : ""}</td></tr>
                         <tr><th>Hinweis in der App</th><td>${plan.warn ? `ab ${esc(RestartPanel.when(warnFrom))} (${esc(RestartPanel.leadText(plan.leadMinutes))} vorher): einmal als Meldung, danach bis zum Neustart als Zeile im Kopf der App` : "nein"}</td></tr>
                         <tr><th>E-Mail an Kunden</th><td>${plan.mail?.requested ? (plan.mail.done ? `gesendet an ${esc(plan.mail.sent)}${plan.mail.failed ? `, ${esc(plan.mail.failed)} fehlgeschlagen` : ""}${status.optedOut ? ` (${esc(status.optedOut)} haben abbestellt)` : ""}` : "wird gesendet ...") : "nein"}</td></tr>
                     </table>
@@ -79,7 +79,8 @@ export class RestartPanel {
                     </div>
                     ${plan.mail?.requested && plan.mail.done ? `<p class="muted">Hinweis: Die E-Mail ist schon verschickt - beim Aufheben bekommen die Kunden keine Nachricht darüber.</p>` : ""}
                     <p class="muted" data-restart-info>${esc(this.message)}</p>
-                </div>`;
+                </div>
+                ${this.deployHtml()}`;
         } else {
             this.container.innerHTML = `
                 <div class="admin-restart">
@@ -121,9 +122,35 @@ export class RestartPanel {
                         <button type="button" class="${this.version.restartNeeded ? "primary" : "secondary"}" data-restart-go>${this.goLabel()}</button>
                     </div>
                     <p class="muted" data-restart-info>${esc(this.message)}</p>
-                </div>`;
+                </div>
+                ${this.deployHtml()}`;
         }
         this.bind();
+    }
+
+    /** Einstellung: was nach einem Push (Git-Bereitstellung in Plesk) passiert. */
+    deployHtml() {
+        const esc = RestartPanel.esc;
+        const deploy = this.status.deploy ?? { mode: "now", leadMinutes: 10 };
+        const option = (value, text) => `<label class="admin-restart-check"><input type="radio" name="deployMode" value="${value}" ${deploy.mode === value ? "checked" : ""}> ${text}</label>`;
+        return `
+            <div class="admin-restart">
+                <h3>Nach einem Push (Git-Bereitstellung)</h3>
+                <div class="admin-restart-plan">
+                    ${option("now", "Sofort neu starten (wie bisher, ohne Hinweis)")}
+                    ${option("warn", "Mit Hinweis neu starten nach")}
+                    <div class="admin-restart-sub">
+                        <span class="admin-restart-lead"><input type="number" name="deployLead" min="1" max="1440" value="${esc(deploy.leadMinutes)}"> Minuten</span>
+                    </div>
+                    ${option("off", "Nicht neu starten - ich starte selbst (oben; bis dahin \"Neustart nötig\")")}
+                </div>
+                <div class="admin-row"><button type="button" class="secondary" data-deploy-save>Speichern</button></div>
+                <p class="muted">In Plesk unter <strong>Git → Zusätzliche Bereitstellungsaktionen</strong> muss dafür <code>touch tmp/deployed.txt</code> stehen
+                    (statt <code>touch tmp/restart.txt</code>). Der Server bemerkt den Push nach höchstens 15 Sekunden.
+                    ${this.status.lastDeployAt ? `Letzter Push: ${esc(RestartPanel.when(this.status.lastDeployAt))}.` : "Noch kein Push bemerkt."}</p>
+                <p class="muted">Zwischen Push und Neustart ist die Oberfläche schon neu, der Server-Teil noch alt - den Vorlauf daher kurz halten.</p>
+                <p class="muted" data-deploy-info></p>
+            </div>`;
     }
 
     /** "15 Minuten", "2 Stunden", "3 Tage" */
@@ -187,6 +214,20 @@ export class RestartPanel {
         };
         const now = this.container.querySelector("[data-restart-now]");
         if (now) now.onclick = () => this.restartNow();
+        const deploySave = this.container.querySelector("[data-deploy-save]");
+        if (deploySave) deploySave.onclick = async () => {
+            const mode = this.container.querySelector("[name=deployMode]:checked")?.value ?? "now";
+            const info = this.container.querySelector("[data-deploy-info]");
+            try {
+                this.remember();
+                this.status = await this.request("/restart-deploy", { mode, leadMinutes: Number(this.value("deployLead").value) });
+                this.draw();
+                const text = { now: "Gespeichert: nach einem Push sofort neu starten.", warn: `Gespeichert: nach einem Push mit Hinweis in ${this.status.deploy.leadMinutes} Minuten neu starten.`, off: "Gespeichert: nach einem Push nicht neu starten." }[mode];
+                this.container.querySelector("[data-deploy-info]").textContent = text;
+            } catch (error) {
+                if (info) info.textContent = `Fehler: ${error.message}`;
+            }
+        };
         const cancel = this.container.querySelector("[data-restart-cancel]");
         if (cancel) cancel.onclick = async () => {
             this.status = await this.request("/restart-cancel", {});

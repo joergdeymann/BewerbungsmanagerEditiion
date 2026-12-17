@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0008";
+    static VERSION = "1.00.0009";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,12 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0009", date: "2026-12-18", changes: [
+                "Nach einem Push: Plesk-Bereitstellungsaktion \"touch tmp/deployed.txt\"; der Server prüft alle 15 Sekunden und startet je nach Einstellung sofort, mit Hinweis nach dem Vorlauf oder gar nicht neu (RestartPlanner.checkDeploy/watchDeploy)",
+                "Adminbereich: POST /api/admin/restart-deploy { mode: now | warn | off, leadMinutes }; restart-plan.json mit deploy und lastDeployAt"
+            ]
+        },
         {
             version: "1.00.0008", date: "2026-12-18", changes: [
                 "Abbestellbare E-Mails (server/account/MailPreferences.js): am Konto mailOptOut und mailKey; POST /api/account/mail-settings (angemeldet), POST /api/account/mail/unsubscribe (Schlüssel aus dem Link), /api/mail/unsubscribe (One-Click nach RFC 8058, GET leitet nur zur Seite)",

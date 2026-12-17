@@ -173,6 +173,30 @@ const soonPlan = await planner.soon({ leadMinutes: 10, message: "gleich", mail: 
 const soonNotice = await planner.notice();
 const longLead = await planner.soon({ leadMinutes: 999999 });
 await planner.cancel();
+// Nach einem Push (Plesk: touch tmp/deployed.txt): je nach Einstellung sofort, mit Hinweis oder gar nicht
+const deployDir = await fs.mkdtemp(path.join(os.tmpdir(), "bm-deploy-"));
+const deployFile = path.join(deployDir, "deployed.txt");
+let deployClock = Date.now();
+let deployRestarts = 0;
+const deployPlanner = new RestartPlanner({ dataDir: deployDir, accounts: { listIds: async () => [] }, getMailer: () => null, restart: async () => { deployRestarts++; }, now: () => deployClock, setTimer: () => ({}), clearTimer: () => {}, deployFile });
+const touchAt = async seconds => { await fs.writeFile(deployFile, ""); await fs.utimes(deployFile, seconds, seconds); };
+const deployNone = await deployPlanner.checkDeploy();
+await touchAt(deployClock / 1000 - 60);
+const deployRunning = await deployPlanner.checkDeploy();
+await touchAt(deployClock / 1000 + 10);
+const deployNow = await deployPlanner.checkDeploy();
+const deployAgain = await deployPlanner.checkDeploy();
+await deployPlanner.setDeploy({ mode: "warn", leadMinutes: 10 });
+await touchAt(deployClock / 1000 + 20);
+const deployWarn = await deployPlanner.checkDeploy();
+const deployWarnStatus = await deployPlanner.status();
+const deployWarnNotice = await deployPlanner.notice();
+await deployPlanner.cancel();
+await deployPlanner.setDeploy({ mode: "off", leadMinutes: 5 });
+await touchAt(deployClock / 1000 + 30);
+const deployOff = await deployPlanner.checkDeploy();
+const deployOffStatus = await deployPlanner.status();
+await fs.rm(deployDir, { recursive: true, force: true });
 await fs.rm(planDir, { recursive: true, force: true });
 
 const checks = [
@@ -181,6 +205,8 @@ const checks = [
     ["Neustart planen: Mail nur an bestätigte Konten, mit Zeitpunkt (deutsche Zeit) und Neuerungen", planMails.length === 2 && planMails[0].subject.includes("Wartung") && mailText.includes("13:00 Uhr (deutsche Zeit)") && mailText.includes("• Kalender zeigt Feiertage") && mailText.includes("ungespeicherten Daten") && afterMail.plan.mail.sent === 2 && afterMail.plan.mail.done],
     ["Neustart planen: Mail mit Abbestell-Link (Seite und List-Unsubscribe), nicht an abbestellte Konten", unsubscribeOk],
     ["Sofort mit Hinweis: Neustart nach dem Vorlauf, Hinweis gleich sichtbar, keine Mail, Vorlauf höchstens 30 Tage", Date.parse(soonPlan.at) === planClock + 10 * 60 * 1000 && soonPlan.warn && soonNotice?.id === soonPlan.id && planMails.length === mailsBeforeSoon && longLead.leadMinutes === 30 * 24 * 60],
+    ["Nach Push: älterer Push als der laufende Prozess ändert nichts, Standard sofort neu starten (nur einmal)", deployNone === null && deployRunning === "running" && deployNow === "now" && deployAgain === null && deployRestarts === 1],
+    ["Nach Push: mit Hinweis -> Neustart nach dem Vorlauf, Hinweis gleich sichtbar; aus -> nichts", deployWarn === "warn" && Date.parse(deployWarnStatus.plan.at) === deployClock + 10 * 60 * 1000 && deployWarnStatus.plan.source === "deploy" && deployWarnNotice?.id === deployWarnStatus.plan.id && deployOff === "off" && deployOffStatus.plan === null && deployOffStatus.deploy.mode === "off" && deployRestarts === 1 && Boolean(deployOffStatus.lastDeployAt)],
     ["Neustart planen: Hinweis in der App erst im Vorlauf", noticeEarly === null && noticeLate?.id === plan.id && noticeLate.message === "Neustart um {zeit}"],
     ["Neustart planen: übersteht Serverneustart, startet zum Zeitpunkt neu, Planung danach weg", resumed?.id === plan.id && planRestarts >= 1 && afterRestart.plan === null],
     ["Neustart planen: danach nur noch neuere Neuerungen vorgeschlagen", afterRestart.lastAnnouncedVersion === "1.00.0090" && suggestedAfter.length === 0],

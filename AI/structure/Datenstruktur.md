@@ -262,3 +262,6 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Ab App 1.00.0086 / Server 1.00.0008: Konto (data/accounts/<id>) bekommt `mailOptOut: string[]` (abbestellte
   E-Mail-Arten, AccountConstants.MAIL_TOPICS, z.B. "service"; fehlt = alles an) und `mailKey` (Zufallswert für den
   Abbestell-Link "<id>.<mailKey>", beim ersten Versand angelegt). restart-plan.json: leadMinutes bis 43200 (30 Tage).
+- Ab App 1.00.0088 / Server 1.00.0009: restart-plan.json zusätzlich `deploy: { mode: "now"|"warn"|"off", leadMinutes }`
+  (fehlt = sofort, 10 Min.), `lastDeployAt` (Änderungszeit von tmp/deployed.txt, zuletzt verarbeitet), plan.source
+  ("admin" | "deploy"). tmp/deployed.txt wird von der Plesk-Bereitstellungsaktion berührt.

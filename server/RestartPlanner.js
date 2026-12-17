@@ -14,6 +14,10 @@ import { Logger } from "./Logger.js";
  *   offen hat, einmal eine Meldung zum Wegklicken und danach bis zum Neustart eine Zeile im Kopf ("Neustart in 12 Minuten")
  *   - GET /api/notice, öffentlich, ohne Daten.
  * - "Sofort" mit Hinweis: Neustart nach dem Vorlauf (soon); ohne Hinweis startet server.js sofort neu.
+ * - Nach einem Push (Git-Bereitstellung in Plesk, Aktion "touch tmp/deployed.txt"): der laufende Server bemerkt die
+ *   Datei (alle 15 Sekunden) und startet je nach Einstellung (data/restart-plan.json → deploy) sofort neu, mit Hinweis
+ *   nach dem Vorlauf oder gar nicht (dann "Neustart nötig" im Adminbereich). Ist die Datei älter als der laufende
+ *   Prozess, läuft der neue Stand schon - dann passiert nichts.
  * - E-Mail (optional): sofort beim Planen an alle bestätigten Konten, die "Wartung und Neuerungen" nicht abbestellt
  *   haben (MailPreferences) - Zeitpunkt, Bitte um Speichern, Neuerungen und Link zum Abbestellen.
  *   Die zuletzt angekündigte App-Version wird gemerkt, damit die nächste Mail nur Neues vorschlägt.
@@ -25,6 +29,9 @@ export class RestartPlanner {
     static DEFAULT_LEAD_MINUTES = 15;
     static MAX_LEAD_MINUTES = 30 * 24 * 60;
     static MAIL_TOPIC = "service";
+    static DEPLOY_MODES = ["now", "warn", "off"];
+    static DEPLOY_DEFAULT = { mode: "now", leadMinutes: 10 };
+    static DEPLOY_CHECK_MS = 15 * 1000;
     static DEFAULT_MESSAGE = "Kurze Wartung: Der Bewerbungsmanager wird am {datum} um {zeit} Uhr (deine Uhrzeit) neu gestartet und ist danach nach etwa einer Minute wieder da. Bitte schließe bis dahin angefangene Eingaben ab - was gespeichert ist, bleibt erhalten.";
     // Neuerungen, die Kunden nicht betreffen (Adminbereich, Server-Technik, Tests)
     static INTERNAL = /admin|server|plesk|passenger|route|\/api\/|data\/|test|konstante|css|datei .*\.js|\.js\b|log\.md|datenstruktur|ezb|litellm|mistral-preis|aufladung(en)? bei mistral/i;
@@ -32,8 +39,11 @@ export class RestartPlanner {
     /**
      * @param {{dataDir: string, accounts: object, getMailer: Function, restart: Function, history?: object[], now?: Function}} options
      */
-    constructor({ dataDir, accounts, getMailer, restart, history = [], now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    constructor({ dataDir, accounts, getMailer, restart, history = [], now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, deployFile = null }) {
         this.file = path.join(path.resolve(dataDir), "restart-plan.json");
+        // Merker der Git-Bereitstellung (Plesk: "touch tmp/deployed.txt") und Startzeit dieses Prozesses
+        this.deployFile = deployFile;
+        this.startedAt = now();
         this.accounts = accounts;
         this.getMailer = getMailer;
         this.restart = restart;
@@ -109,7 +119,9 @@ export class RestartPlanner {
             news: await this.suggestedNews(),
             defaultMessage: RestartPlanner.DEFAULT_MESSAGE,
             defaultLeadMinutes: RestartPlanner.DEFAULT_LEAD_MINUTES,
-            ...(await this.recipients())
+            ...(await this.recipients()),
+            deploy: RestartPlanner.deploySettings(data),
+            lastDeployAt: data.lastDeployAt ?? null
         };
     }
 
@@ -124,6 +136,62 @@ export class RestartPlanner {
             else optedOut++;
         }
         return { accounts, optedOut };
+    }
+
+    // ---------- Nach einem Push (Git-Bereitstellung) ----------
+
+    static deploySettings(data) {
+        const deploy = data?.deploy ?? {};
+        return {
+            mode: RestartPlanner.DEPLOY_MODES.includes(deploy.mode) ? deploy.mode : RestartPlanner.DEPLOY_DEFAULT.mode,
+            leadMinutes: RestartPlanner.lead(deploy.leadMinutes ?? RestartPlanner.DEPLOY_DEFAULT.leadMinutes)
+        };
+    }
+
+    /** Adminbereich: was nach einem Push passieren soll. */
+    async setDeploy(input) {
+        const data = await this.read();
+        const deploy = RestartPlanner.deploySettings({ deploy: { mode: input?.mode, leadMinutes: input?.leadMinutes } });
+        await this.write({ ...data, deploy });
+        return deploy;
+    }
+
+    /** Regelmäßig prüfen, ob ein Push bereitgestellt wurde (nur mit deployFile). */
+    watchDeploy(intervalMs = RestartPlanner.DEPLOY_CHECK_MS) {
+        if (!this.deployFile) return;
+        const timer = setInterval(() => this.checkDeploy().catch(error => Logger.logError("RestartPlanner.checkDeploy", error)), intervalMs);
+        timer.unref?.();
+    }
+
+    /**
+     * Neuer Push? Dann je nach Einstellung handeln. Rückgabe, was passiert ist (für Tests):
+     * null (nichts Neues), "running" (Stand läuft schon), "now", "warn", "kept" (frühere Planung bleibt), "off".
+     */
+    async checkDeploy() {
+        let stat;
+        try {
+            stat = await fs.stat(this.deployFile);
+        } catch {
+            return null;
+        }
+        const at = new Date(stat.mtimeMs).toISOString();
+        const data = await this.read();
+        if (data.lastDeployAt === at) return null;
+        await this.write({ ...data, lastDeployAt: at });
+        // Bereitgestellt, bevor dieser Prozess startete: der neue Stand läuft schon
+        if (stat.mtimeMs <= this.startedAt) return "running";
+        const deploy = RestartPlanner.deploySettings(data);
+        console.log(`[Neustart] Push bereitgestellt (${at}) - Einstellung: ${deploy.mode}`);
+        if (deploy.mode === "off") return "off";
+        if (deploy.mode === "now") {
+            await this.restart();
+            return "now";
+        }
+        // Eine schon geplante, frühere Zeit bleibt (der Admin hat sie bewusst gesetzt)
+        const planned = data.plan ? Date.parse(data.plan.at) : Infinity;
+        if (planned <= this.now() + deploy.leadMinutes * 60 * 1000) return "kept";
+        await this.soon({ leadMinutes: deploy.leadMinutes, message: data.plan?.message, source: "deploy" });
+        return "warn";
     }
 
     /** "Sofort" mit Hinweis: Neustart nach dem Vorlauf (ohne Mail). */
@@ -159,6 +227,7 @@ export class RestartPlanner {
             message,
             mail: { requested: Boolean(input?.mail), sent: 0, failed: 0, done: !input?.mail },
             news,
+            source: input?.source === "deploy" ? "deploy" : "admin",
             createdAt: new Date(now).toISOString()
         };
         const data = await this.read();
