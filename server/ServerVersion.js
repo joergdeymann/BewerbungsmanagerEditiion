@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0004";
+    static VERSION = "1.00.0005";
     static DATE = "2026-12-17";
 
     /**
@@ -21,6 +21,11 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0005", date: "2026-12-17", changes: [
+                "Neustart aus dem Adminbereich (POST /api/admin/restart, nur Admin): auf Plesk wird tmp/restart.txt berührt und der Prozess nach laufenden Anfragen beendet - Passenger startet beim nächsten Aufruf mit den neuen Dateien; lokal nur ein Hinweis"
+            ]
+        },
         {
             version: "1.00.0004", date: "2026-12-17", changes: [
                 "Preise von Mistral automatisch: monatlich (beim stündlichen Aufräumen, wenn fällig) aus der öffentlichen Preisliste von LiteLLM, umgerechnet mit dem EZB-Kurs, gespeichert in data/ai-prices.json; bei Fehler gelten die letzten Preise, neuer Versuch am nächsten Tag",

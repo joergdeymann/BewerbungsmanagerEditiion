@@ -152,6 +152,47 @@
             if (name === "version") showVersion();
         }
 
+        // Server neu starten: anfordern, dann warten, bis er mit neuer Startzeit antwortet
+        async function restartServer(startedAt) {
+            if (!confirm("Server jetzt neu starten? Laufende Anfragen werden noch beendet, danach ist die App wenige Sekunden nicht erreichbar.")) return;
+            const button = document.getElementById("restartButton");
+            const info = document.getElementById("restartStatus");
+            button.disabled = true;
+            info.textContent = "Neustart wird angefordert ...";
+            let result;
+            try {
+                const response = await fetch("/api/admin/restart", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+                result = await response.json();
+                if (!response.ok) throw new Error(result.error || `Fehler ${response.status}`);
+            } catch (error) {
+                info.textContent = `Fehler: ${error.message}`;
+                button.disabled = false;
+                return;
+            }
+            info.textContent = result.message;
+            if (!result.ok) {
+                button.disabled = false;
+                return;
+            }
+            const until = Date.now() + 90 * 1000;
+            while (Date.now() < until) {
+                await new Promise(resolve => setTimeout(resolve, 2500));
+                try {
+                    const response = await fetch("/api/admin/system", { cache: "no-store" });
+                    const system = response.ok ? await response.json() : null;
+                    if (system?.version?.startedAt && system.version.startedAt !== startedAt) {
+                        showVersion();
+                        return;
+                    }
+                } catch {
+                    // Server startet noch
+                }
+                info.textContent = "Server startet neu ...";
+            }
+            info.textContent = "Der Server antwortet noch nicht mit neuer Startzeit - bitte die Seite in einer Minute neu laden oder in Plesk prüfen.";
+            button.disabled = false;
+        }
+
         // Version und Verlauf je Version (App: js/constants/AppVersion.js, Server: server/ServerVersion.js über /api/admin/system)
         function showVersion() {
             const esc = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -176,11 +217,16 @@
                         <tr><th>Server-Dateien</th><td>${esc(version.files)}</td></tr>
                         <tr><th>App beim Serverstart / Dateien</th><td>${esc(version.appRunning)} / ${esc(version.appFiles)}${version.appFiles !== appBrowser ? ` · <strong>dieser Browser hat ${esc(appBrowser)} - Seite neu laden (Strg+F5)</strong>` : ""}</td></tr>
                     </table>
-                    ${version.restartNeeded ? `<p class="admin-warning"><strong>Neue Server-Dateien (${esc(version.files)}) sind hochgeladen, der Server läuft aber noch mit ${esc(version.running)}.</strong> Bitte in Plesk unter Node.js „App neu starten“ wählen.</p>` : ""}
+                    ${version.restartNeeded ? `<p class="admin-warning"><strong>Neue Server-Dateien (${esc(version.files)}) sind hochgeladen, der Server läuft aber noch mit ${esc(version.running)}.</strong> Bitte neu starten (Knopf darunter oder in Plesk unter Node.js „App neu starten“).</p>` : ""}
+                    <div class="admin-row">
+                        <button type="button" class="${version.restartNeeded ? "primary" : "secondary"}" id="restartButton">Server neu starten</button>
+                        <span class="muted" id="restartStatus"></span>
+                    </div>
                     <details class="admin-version-details">
                         <summary>Verlauf des Servers</summary>
                         ${historyHtml(version.history, version.running)}
                     </details>`;
+                document.getElementById("restartButton").onclick = () => restartServer(version.startedAt);
             }).catch(() => {
                 document.getElementById("serverVersion").innerHTML = "<p>Server-Version nicht abrufbar.</p>";
             });
