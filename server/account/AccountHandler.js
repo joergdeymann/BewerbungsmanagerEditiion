@@ -35,7 +35,7 @@ export class AccountHandler {
      * @param {{dataDir: string, userStore: object, mailer?: Mailer, now?: Function, log?: Function}} options
      */
     constructor({ dataDir, userStore, mailer = new Mailer(), now = Date.now, log = console.log }) {
-        this.accounts = new AccountStore(dataDir);
+        this.accounts = new AccountStore(dataDir, { now });
         this.sessions = new SessionStore(dataDir, now);
         this.sync = new SyncStore(this.accounts, now);
         this.links = new JsonFileStore(path.join(path.resolve(dataDir), "links.json"), () => ({}));

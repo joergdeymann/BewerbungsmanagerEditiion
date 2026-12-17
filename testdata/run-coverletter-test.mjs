@@ -9,6 +9,12 @@ import { LetterPdf } from "../js/ui/coverletter/LetterPdf.js";
 import { ProfileModel } from "../js/models/ProfileModel.js";
 import { ApplicationModel } from "../js/models/ApplicationModel.js";
 import { AiHandler } from "../server/ai/AiHandler.js";
+import { AiUsageLog } from "../server/ai/AiUsageLog.js";
+import { AiAdmin } from "../server/ai/AiAdmin.js";
+import { AiPrices } from "../server/ai/AiPrices.js";
+import os from "node:os";
+import fsPromises from "node:fs/promises";
+import pathModule from "node:path";
 import { SpellCheck } from "../js/ui/coverletter/SpellCheck.js";
 import { CoverLetterSources } from "../js/ui/coverletter/CoverLetterSources.js";
 import { PersonalDataFilter } from "../js/ui/coverletter/PersonalDataFilter.js";
@@ -312,6 +318,100 @@ for (let i = 0; i < 11; i++) lastStatus = (await call(makeReq({ mode: "own", sys
 check("Begrenzung je IP: 11. Anfrage -> 429", lastStatus === 429);
 const noKey = await call(makeReq({ mode: "service", system: "S", prompt: "P" }, { account: accounts.get("rich") }), undefined, undefined, new AiHandler({ accounts: store, env: {}, fetch: fakeFetch, now }));
 check("Dienst nicht eingerichtet -> 503", noKey.status === 503);
+
+// ---------- Kosten je Anfrage (Adminbereich → KI) ----------
+{
+    const dir = await fsPromises.mkdtemp(pathModule.join(os.tmpdir(), "bm-ai-"));
+    const usageLog = new AiUsageLog(dir, { now: () => Date.parse("2026-12-16T10:00:00Z") });
+    const usageAccounts = new Map([["abcdef1234567890abcdef1234567890", { id: "abcdef1234567890abcdef1234567890", email: "kunde@example.de", aiCredit: { balanceCents: 100, history: [{ at: "2026-12-01T09:00:00Z", type: "topup", cents: 500, ref: "BM-123" }] } }]]);
+    const usageStore = {
+        async update(id, change) { const copy = structuredClone(usageAccounts.get(id)); const result = await change(copy); usageAccounts.set(id, copy); return result; },
+        async listIds() { return [...usageAccounts.keys()]; },
+        async get(id) { return usageAccounts.get(id); }
+    };
+    let usageReply = { choices: [{ message: { content: "Betreff: X\n\nText" } }], usage: { prompt_tokens: 3000, completion_tokens: 600, total_tokens: 3600 } };
+    const usageFetch = async (url, options) => {
+        if (String(url).endsWith("/billing/budget")) return { status: 200, ok: true, json: async () => ({ api: { budget: 50, spent: 1.25 }, secret: "x" }) };
+        if (String(url).endsWith("/billing/subscription")) return { status: 404, ok: false, json: async () => ({}) };
+        return { status: 200, ok: true, json: async () => usageReply };
+    };
+    const usageEnv = { AI_API_KEY: "service-key-123456789", AI_PRICE_CENTS: "5", AI_COST_INPUT: "0,10", AI_COST_OUTPUT: "0,30" };
+    const usageHandler = new AiHandler({ accounts: usageStore, env: usageEnv, fetch: usageFetch, now, limiter: { allow: () => true }, usageLog });
+    const account = usageAccounts.get("abcdef1234567890abcdef1234567890");
+    const result = await call(makeReq({ mode: "service", system: "Geheimes System", prompt: "Geheimer Auftrag" }, { account }), undefined, undefined, usageHandler);
+    await call(makeReq({ mode: "own", system: "S", prompt: "P" }, { key: "own-key-1234567890abcdef" }), undefined, undefined, usageHandler);
+    const stored = await usageLog.read();
+    const entry = stored.entries[0];
+    check("Kosten: nur Anfrage mit Betreiber-Schlüssel mitgeschrieben", result.status === 200 && stored.entries.length === 1);
+    check("Kosten: Tokens, echte Kosten und Abbuchung", entry.inputTokens === 3000 && entry.outputTokens === 600 && Math.abs(entry.costCents - 0.048) < 1e-9 && entry.chargedCents === 5 && entry.account === "abcdef12");
+    const raw = await fsPromises.readFile(pathModule.join(dir, "ai-usage.json"), "utf8");
+    check("Kosten: keine Inhalte und kein Schlüssel in der Datei", !raw.includes("Geheim") && !raw.includes("service-key") && !raw.includes("kunde@"));
+    check("Kosten: Preise aus den Einstellungen, sonst Standard", AiUsageLog.rates({}).input === AiUsageLog.DEFAULT_INPUT_PER_MILLION && AiUsageLog.rates({ AI_COST_OUTPUT: "1,5" }).output === 1.5 && AiUsageLog.rates({ AI_COST_INPUT: "abc" }).input === AiUsageLog.DEFAULT_INPUT_PER_MILLION);
+
+    const admin = new AiAdmin({ usageLog, accounts: usageStore, env: usageEnv, fetch: usageFetch });
+    await admin.handle("POST /ai/topup", { date: "2026-12-10", amount: "10,00", note: "Rechnung 1" });
+    let bad = "";
+    try { await admin.handle("POST /ai/topup", { date: "kein Datum", amount: "5" }); } catch (error) { bad = error.message; }
+    const overview = await admin.handle("GET /ai");
+    check("Admin KI: Monat mit Benutzerkosten und echten Kosten", overview.months[0]?.month === "2026-12" && overview.months[0].chargedCents === 5 && Math.abs(overview.months[0].costCents - 0.048) < 1e-9);
+    check("Admin KI: Aufladung, Summe, geschätztes Guthaben", overview.topups.length === 1 && overview.topupCents === 1000 && Math.abs(overview.estimatedBalanceCents - (1000 - 0.048)) < 1e-9 && bad.includes("Datum"));
+    check("Admin KI: Käufe von KI-Guthaben der Benutzer", overview.purchases.length === 1 && overview.purchases[0].cents === 500 && overview.purchases[0].email === "kunde@example.de");
+    const removed = await admin.handle("POST /ai/topup-delete", { id: overview.topups[0].id });
+    check("Admin KI: Aufladung gelöscht", removed.topups.length === 0 && removed.estimatedBalanceCents === null);
+    const live = await admin.handle("GET /ai/mistral");
+    check("Admin KI: Abfrage bei Mistral (Budget), ohne geheime Felder, fehlende Abfrage gemeldet", live.results[0].ok && live.results[0].data.api.budget === 50 && !("secret" in live.results[0].data) && live.results[1].status === 404);
+    const noService = await new AiAdmin({ usageLog, accounts: usageStore, env: {}, fetch: usageFetch }).handle("GET /ai/mistral");
+    check("Admin KI: ohne Schlüssel keine Abfrage", noService.configured === false && noService.results.length === 0);
+    await fsPromises.rm(dir, { recursive: true, force: true });
+}
+
+// ---------- Preise von Mistral: monatlich automatisch ----------
+{
+    const dir = await fsPromises.mkdtemp(pathModule.join(os.tmpdir(), "bm-prices-"));
+    let time = Date.parse("2026-12-17T10:00:00Z");
+    let priceList = { "mistral/mistral-small-latest": { input_cost_per_token: 1.5e-7, output_cost_per_token: 6e-7 }, "mistral/mistral-medium-latest": { input_cost_per_token: 1.5e-6, output_cost_per_token: 7.5e-6 } };
+    let online = true;
+    let fetched = 0;
+    const priceFetch = async url => {
+        if (!online) throw new Error("offline");
+        fetched++;
+        if (url === AiPrices.PRICE_URL) return { ok: true, status: 200, json: async () => priceList };
+        if (url === AiPrices.RATE_URL) return { ok: true, status: 200, text: async () => "<Cube time='2026-12-16'><Cube currency='USD' rate='1.0500'/><Cube currency='JPY' rate='160.1'/></Cube>" };
+        return { ok: false, status: 404 };
+    };
+    const env = { AI_API_KEY: "k", AI_MODEL: "" };
+    const prices = new AiPrices(dir, { fetch: priceFetch, now: () => time, env });
+    const before = await prices.rates();
+    check("Preise: vor der ersten Abfrage Standardwerte", before.source === "default" && before.input === AiUsageLog.DEFAULT_INPUT_PER_MILLION);
+    const first = await prices.updateIfDue();
+    const auto = await prices.rates();
+    check("Preise: aus der Preisliste, in Euro umgerechnet (EZB)", first.updated && auto.source === "auto" && auto.input === AiPrices.round(0.15 / 1.05) && auto.output === AiPrices.round(0.6 / 1.05) && auto.info.usd.input === 0.15 && auto.info.rate.date === "2026-12-16");
+    fetched = 0;
+    time += 10 * 24 * 60 * 60 * 1000;
+    const notDue = await prices.updateIfDue();
+    check("Preise: vor Ablauf eines Monats keine neue Abfrage", !notDue.updated && fetched === 0);
+    time += 21 * 24 * 60 * 60 * 1000;
+    priceList["mistral/mistral-small-latest"] = { input_cost_per_token: 2e-7, output_cost_per_token: 8e-7 };
+    const monthly = await prices.updateIfDue();
+    check("Preise: nach einem Monat neu abgefragt", monthly.updated && (await prices.rates()).input === AiPrices.round(0.2 / 1.05) && monthly.info.history.length === 2);
+    online = false;
+    time += 31 * 24 * 60 * 60 * 1000;
+    const failed = await prices.updateIfDue();
+    const kept = await prices.rates();
+    check("Preise: bei Fehler bleiben die letzten Preise, Fehler wird gezeigt", !failed.updated && kept.input === AiPrices.round(0.2 / 1.05) && kept.info.error);
+    online = true;
+    env.AI_COST_INPUT = "0,25";
+    const manual = await prices.rates();
+    check("Preise: eigener Wert in den Einstellungen hat Vorrang", manual.source === "manual" && manual.input === 0.25 && manual.output === AiPrices.round(0.8 / 1.05));
+    delete env.AI_COST_INPUT;
+    env.AI_MODEL = "mistral-medium-latest";
+    const otherModel = await prices.updateIfDue();
+    check("Preise: anderes Modell -> sofort neu abgefragt", otherModel.updated && (await prices.rates()).info.usd.input === 1.5);
+    env.AI_MODEL = "unbekannt-modell";
+    const unknown = await prices.update();
+    check("Preise: unbekanntes Modell -> Fehlermeldung", !unknown.updated && /unbekannt-modell/.test(unknown.info.error));
+    await fsPromises.rm(dir, { recursive: true, force: true });
+}
 
 // ---------- Vorlagen ----------
 const fresh = new ProfileModel();

@@ -1,0 +1,280 @@
+// admin/AiAdmin.js
+/**
+ * Adminbereich → KI: echte Kosten (Mistral) neben dem, was die Benutzer bezahlt haben - je Monat und je Anfrage,
+ * Abfrage von Budget/Guthaben bei Mistral, Aufladungen bei Mistral (Datum, Betrag) und Käufe von KI-Guthaben.
+ * Daten: /api/admin/ai (server/ai/AiAdmin.js).
+ */
+export class AiAdmin {
+    constructor(container) {
+        this.container = container;
+        this.data = null;
+        this.mistral = null;
+        this.showAllRequests = false;
+    }
+
+    static esc(value) {
+        return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    /** Cent -> "1,23 €"; kleine Beträge (echte Kosten) mit bis zu 4 Nachkommastellen beim Cent. */
+    static money(cents, precise = false) {
+        const value = (Number(cents) || 0) / 100;
+        return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: precise ? 5 : 2 }).format(value);
+    }
+
+    /** Preis je 1 Mio. Tokens: "0,10 €". */
+    static rate(value) {
+        return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(Number(value) || 0);
+    }
+
+    static number(value) {
+        return new Intl.NumberFormat("de-DE").format(Number(value) || 0);
+    }
+
+    static date(value) {
+        const time = Date.parse(value ?? "");
+        return Number.isNaN(time) ? "" : new Date(time).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+    }
+
+    static day(value) {
+        const [year, month, day] = String(value ?? "").split("-");
+        return year && month && day ? `${day}.${month}.${year}` : String(value ?? "");
+    }
+
+    async request(path, body) {
+        const response = await fetch(`/api/admin${path}`, body
+            ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+            : { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `Fehler ${response.status}`);
+        return data;
+    }
+
+    async render() {
+        this.container.innerHTML = "<p>Wird geladen ...</p>";
+        try {
+            this.data = await this.request("/ai");
+        } catch (error) {
+            this.container.innerHTML = `<p class="admin-warning">${AiAdmin.esc(error.message)}</p>`;
+            return;
+        }
+        this.draw();
+        this.loadMistral();
+    }
+
+    async loadMistral() {
+        this.mistral = { loading: true };
+        this.drawMistral();
+        try {
+            this.mistral = await this.request("/ai/mistral");
+        } catch (error) {
+            this.mistral = { error: error.message };
+        }
+        this.drawMistral();
+    }
+
+    draw() {
+        const data = this.data;
+        const esc = AiAdmin.esc;
+        const money = AiAdmin.money;
+        const current = data.months[0]?.month === new Date().toISOString().slice(0, 7) ? data.months[0] : null;
+        const profit = month => month.chargedCents - month.costCents;
+        const requests = this.showAllRequests ? data.recent : data.recent.slice(0, 20);
+        this.container.innerHTML = `
+            ${data.configured ? "" : `<p class="admin-warning">Die KI des Bewerbungsmanagers ist nicht eingerichtet (Einrichtung → KI für Anschreiben → Mistral: API-Schlüssel). Es fallen keine Kosten an.</p>`}
+            <div class="admin-card">
+                <h3>Mistral: Budget und Guthaben</h3>
+                <div id="aiMistral"></div>
+            </div>
+
+            <div class="admin-card">
+                <h3>Diesen Monat</h3>
+                <div class="admin-ai-tiles">
+                    <div><span>Anschreiben</span><strong>${AiAdmin.number(current?.requests ?? 0)}</strong></div>
+                    <div><span>Bezahlt von Benutzern</span><strong>${money(current?.chargedCents ?? 0)}</strong></div>
+                    <div><span>Echte Kosten (Mistral)</span><strong>${money(current?.costCents ?? 0, true)}</strong></div>
+                    <div><span>Differenz</span><strong>${money(current ? profit(current) : 0)}</strong></div>
+                    <div><span>Guthaben bei Mistral (geschätzt)</span><strong>${data.estimatedBalanceCents === null ? "–" : money(data.estimatedBalanceCents)}</strong></div>
+                </div>
+                <p class="muted">Echte Kosten aus den Tokens jeder Antwort × Preis je 1 Mio. Tokens zum Zeitpunkt der Anfrage (siehe „Preise von Mistral“). „Bezahlt von Benutzern“ ist der abgebuchte Preis je Anschreiben (brutto, ${money(data.priceCents)}) - davon gehen noch Umsatzsteuer und Gebühren der Zahlung ab. Geschätztes Guthaben = Aufladungen − echte Kosten seit der ersten eingetragenen Aufladung.</p>
+            </div>
+
+            <div class="admin-card">
+                <h3>Preise von Mistral (€ je 1 Mio. Tokens)</h3>
+                ${this.pricesHtml()}
+            </div>
+
+            <div class="admin-card">
+                <h3>Je Monat</h3>
+                ${data.months.length ? `<table class="admin-table">
+                    <thead><tr><th>Monat</th><th>Anschreiben</th><th>Tokens (Ein/Aus)</th><th>Bezahlt von Benutzern</th><th>Echte Kosten</th><th>Differenz</th></tr></thead>
+                    <tbody>${data.months.map(month => `<tr>
+                        <td>${esc(month.month.slice(5))}.${esc(month.month.slice(0, 4))}</td>
+                        <td>${AiAdmin.number(month.requests)}</td>
+                        <td>${AiAdmin.number(month.inputTokens)} / ${AiAdmin.number(month.outputTokens)}</td>
+                        <td>${money(month.chargedCents)}</td>
+                        <td>${money(month.costCents, true)}</td>
+                        <td>${money(profit(month))}</td></tr>`).join("")}</tbody>
+                </table>` : `<p class="muted">Noch keine Anfragen über die KI des Bewerbungsmanagers.</p>`}
+            </div>
+
+            <div class="admin-card">
+                <h3>Je Anfrage</h3>
+                ${data.recent.length ? `<table class="admin-table">
+                    <thead><tr><th>Zeit</th><th>Konto</th><th>Modell</th><th>Tokens (Ein/Aus)</th><th>Bezahlt vom Benutzer</th><th>Echte Kosten</th></tr></thead>
+                    <tbody>${requests.map(entry => `<tr>
+                        <td>${esc(AiAdmin.date(entry.at))}</td>
+                        <td><code>${esc(entry.account)}</code></td>
+                        <td>${esc(entry.model)}</td>
+                        <td>${AiAdmin.number(entry.inputTokens)} / ${AiAdmin.number(entry.outputTokens)}</td>
+                        <td>${money(entry.chargedCents)}</td>
+                        <td>${money(entry.costCents, true)}</td></tr>`).join("")}</tbody>
+                </table>
+                ${data.recent.length > 20 ? `<button type="button" class="secondary" data-ai-all>${this.showAllRequests ? "Weniger anzeigen" : `Alle ${data.recent.length} anzeigen`}</button>` : ""}
+                <p class="muted">Ohne Inhalte - nur Tokens und Beträge. Konto = Anfang der Konto-Kennung. Anfragen mit eigenem Schlüssel der Benutzer kosten dich nichts und stehen hier nicht.</p>` : `<p class="muted">Noch keine Anfragen.</p>`}
+            </div>
+
+            <div class="admin-card">
+                <h3>Aufladungen bei Mistral</h3>
+                <form class="admin-row admin-ai-topup" data-ai-topup>
+                    <label>Datum <input type="date" name="date" required value="${new Date().toISOString().slice(0, 10)}"></label>
+                    <label>Betrag (€) <input type="text" name="amount" inputmode="decimal" placeholder="10,00" required></label>
+                    <label>Notiz <input type="text" name="note" maxlength="120" placeholder="z.B. Rechnungsnummer"></label>
+                    <button type="submit" class="primary">Eintragen</button>
+                </form>
+                ${data.topups.length ? `<table class="admin-table">
+                    <thead><tr><th>Datum</th><th>Betrag</th><th>Notiz</th><th></th></tr></thead>
+                    <tbody>${data.topups.map(topup => `<tr>
+                        <td>${esc(AiAdmin.day(topup.date))}</td>
+                        <td>${money(topup.amountCents)}</td>
+                        <td>${esc(topup.note)}</td>
+                        <td><button type="button" class="secondary" data-ai-topup-delete="${esc(topup.id)}">Löschen</button></td></tr>`).join("")}</tbody>
+                    <tfoot><tr><th>Summe</th><th>${money(data.topupCents)}</th><th colspan="2">davon verbraucht (geschätzt): ${money(data.spentSinceTopupCents, true)}</th></tr></tfoot>
+                </table>` : `<p class="muted">Noch keine Aufladung eingetragen. Mistral bietet dafür keine Schnittstelle - Aufladungen stehen bei Mistral unter Admin → Billing → Credits.</p>`}
+            </div>
+
+            <div class="admin-card">
+                <h3>Käufe von KI-Guthaben (Benutzer)</h3>
+                ${data.purchases.length ? `<table class="admin-table">
+                    <thead><tr><th>Zeit</th><th>Konto</th><th>Betrag</th><th>Zahlung</th></tr></thead>
+                    <tbody>${data.purchases.map(purchase => `<tr>
+                        <td>${esc(AiAdmin.date(purchase.at))}</td>
+                        <td>${esc(purchase.email)}</td>
+                        <td>${money(purchase.cents)}</td>
+                        <td><code>${esc(purchase.ref)}</code></td></tr>`).join("")}</tbody>
+                </table>` : `<p class="muted">Noch keine Käufe.</p>`}
+            </div>`;
+        this.drawMistral();
+        this.bind();
+    }
+
+    /** Aktuelle Preise mit Herkunft, Stand der automatischen Aktualisierung und Knopf zum Aktualisieren. */
+    pricesHtml() {
+        const esc = AiAdmin.esc;
+        const rates = this.data.rates;
+        const info = rates.info ?? {};
+        const source = {
+            manual: "fest eingetragen unter Einrichtung → KI für Anschreiben (die automatische Abfrage wird dafür nicht verwendet)",
+            auto: `automatisch: ${esc(info.source ?? "")}${info.converted ? `, umgerechnet mit dem EZB-Kurs ${esc(String(info.rate?.usdPerEur ?? "").replace(".", ","))} $ je € vom ${esc(AiAdmin.day(info.rate?.date))}` : " (in US-Dollar, Kurs der EZB nicht abrufbar)"}`,
+            default: "Standardwerte - die automatische Abfrage hat noch keine Preise geliefert"
+        }[rates.source] ?? "";
+        const usd = info.usd ? `${esc(AiAdmin.number(info.usd.input))} $ / ${esc(AiAdmin.number(info.usd.output))} $` : "–";
+        return `
+            <table class="admin-table">
+                <tr><th>Modell</th><td>${esc(this.data.model)}</td></tr>
+                <tr><th>Eingabe / Ausgabe</th><td><strong>${esc(AiAdmin.rate(rates.input))} / ${esc(AiAdmin.rate(rates.output))}</strong></td></tr>
+                <tr><th>Herkunft</th><td>${source}</td></tr>
+                <tr><th>Preisliste (US-Dollar)</th><td>${usd}</td></tr>
+                <tr><th>Zuletzt aktualisiert</th><td>${esc(AiAdmin.date(info.updatedAt)) || "noch nie"}${info.checkedAt ? ` · zuletzt geprüft ${esc(AiAdmin.date(info.checkedAt))}` : ""} · danach monatlich automatisch</td></tr>
+            </table>
+            ${info.error ? `<p class="admin-warning">Letzte Abfrage fehlgeschlagen: ${esc(info.error)} - es gelten die zuletzt gefundenen Preise; neuer Versuch am nächsten Tag.</p>` : ""}
+            ${this.priceMessage ? `<p class="muted">${esc(this.priceMessage)}</p>` : ""}
+            <button type="button" class="secondary" data-ai-prices>Preise jetzt aktualisieren</button>
+            <p class="muted">Mistral bietet keine Schnittstelle für Preise. Quelle ist die öffentliche Preisliste von LiteLLM (GitHub), die die Mistral-Preise in US-Dollar führt. Bereits mitgeschriebene Anfragen behalten den Preis, der zu ihrem Zeitpunkt galt.</p>`;
+    }
+
+    /** Werte der Mistral-Abfrage als Tabelle (Aufbau der Antwort ist bei Mistral noch Beta). */
+    static table(data, prefix = "") {
+        if (data === null || typeof data !== "object") return "";
+        const rows = [];
+        const walk = (value, path) => {
+            if (value !== null && typeof value === "object") {
+                Object.entries(value).forEach(([key, item]) => walk(item, path ? `${path} → ${key}` : key));
+            } else {
+                rows.push(`<tr><th>${AiAdmin.esc(path)}</th><td>${AiAdmin.esc(value === null ? "–" : value)}</td></tr>`);
+            }
+        };
+        walk(data, prefix);
+        return rows.length ? `<table class="admin-table">${rows.join("")}</table>` : "";
+    }
+
+    drawMistral() {
+        const box = this.container.querySelector("#aiMistral");
+        if (!box) return;
+        const state = this.mistral;
+        const reload = `<button type="button" class="secondary" data-ai-mistral>Neu abfragen</button>`;
+        if (!state || state.loading) {
+            box.innerHTML = "<p>Wird bei Mistral abgefragt ...</p>";
+            return;
+        }
+        if (state.error) {
+            box.innerHTML = `<p class="admin-warning">${AiAdmin.esc(state.error)}</p>${reload}`;
+            return;
+        }
+        if (!state.configured) {
+            box.innerHTML = `<p class="muted">Kein Mistral-Schlüssel eingetragen.</p>`;
+            return;
+        }
+        const parts = state.results.map(result => {
+            if (result.ok) return `<h4>${AiAdmin.esc(result.label)}</h4>${AiAdmin.table(result.data) || "<p class='muted'>Keine Angaben.</p>"}`;
+            const reason = result.status === 401 || result.status === 403
+                ? "Der Schlüssel darf das nicht abfragen (bei Mistral fehlt die Berechtigung „see_org_inference_usage“)."
+                : result.status === 404 ? "Diese Abfrage bietet Mistral (noch) nicht an." : result.status ? `Mistral meldet ${result.status}.` : "Mistral ist nicht erreichbar.";
+            return `<h4>${AiAdmin.esc(result.label)}</h4><p class="muted">${AiAdmin.esc(reason)}</p>`;
+        }).join("");
+        box.innerHTML = `${parts}
+            <p class="muted">Abgefragt ${AiAdmin.esc(AiAdmin.date(state.checkedAt))} mit dem Betreiber-Schlüssel - kostet keine Tokens. Guthaben und Verlauf der Credits zeigt Mistral sicher unter
+               <a href="https://admin.mistral.ai/organization/billing" target="_blank" rel="noopener">Admin → Billing</a>, den Verbrauch unter
+               <a href="https://admin.mistral.ai/organization/usage" target="_blank" rel="noopener">Admin → Usage</a>.</p>
+            ${reload}`;
+        box.querySelector("[data-ai-mistral]").onclick = () => this.loadMistral();
+    }
+
+    bind() {
+        const form = this.container.querySelector("[data-ai-topup]");
+        if (form) form.onsubmit = async event => {
+            event.preventDefault();
+            const values = Object.fromEntries(new FormData(form));
+            try {
+                this.data = await this.request("/ai/topup", values);
+                this.draw();
+            } catch (error) {
+                alert(error.message);
+            }
+        };
+        this.container.querySelectorAll("[data-ai-topup-delete]").forEach(button => {
+            button.onclick = async () => {
+                if (!confirm("Diese Aufladung löschen?")) return;
+                this.data = await this.request("/ai/topup-delete", { id: button.dataset.aiTopupDelete });
+                this.draw();
+            };
+        });
+        const pricesButton = this.container.querySelector("[data-ai-prices]");
+        if (pricesButton) pricesButton.onclick = async () => {
+            pricesButton.disabled = true;
+            pricesButton.textContent = "Wird abgefragt ...";
+            try {
+                this.data = await this.request("/ai/prices-update", {});
+                this.priceMessage = this.data.priceUpdate?.updated ? "Preise aktualisiert." : `Nicht aktualisiert: ${this.data.priceUpdate?.error ?? "unbekannter Fehler"}`;
+            } catch (error) {
+                this.priceMessage = error.message;
+            }
+            this.draw();
+        };
+        const all = this.container.querySelector("[data-ai-all]");
+        if (all) all.onclick = () => {
+            this.showAllRequests = !this.showAllRequests;
+            this.draw();
+        };
+    }
+}

@@ -1045,3 +1045,13 @@ body.admin-page {
 .admin-version-title { margin: 18px 0 8px; font-size: 1.1rem; }
 .admin-version-details { margin: 10px 0 0; }
 .admin-version-details > summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
+
+/* Reiter KI: Kennzahlen und Formular für Aufladungen */
+.admin-ai-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.admin-ai-tiles > div { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.admin-ai-tiles span { font-size: 0.85rem; color: #64748b; }
+.admin-ai-tiles strong { font-size: 1.2rem; }
+.admin-ai-topup { flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 10px; }
+.admin-ai-topup label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: #475569; }
+.admin-ai-topup input { font: inherit; font-size: 0.95rem; color: #0f172a; padding: 6px 8px; }
+#aiAdmin h4 { margin: 10px 0 6px; }

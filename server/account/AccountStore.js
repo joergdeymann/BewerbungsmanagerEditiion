@@ -13,8 +13,10 @@ import { JsonFileStore } from "./JsonFileStore.js";
  *          totp: { secret, enabledAt, lastStep } | null, recoveryCodes: [sha256-Hash] }
  */
 export class AccountStore {
-    constructor(dataDir) {
+    constructor(dataDir, { now = Date.now } = {}) {
         this.dir = path.join(path.resolve(dataDir), "accounts");
+        // Uhr (in Tests vorstellbar) - für createdAt/verifiedAt neuer Konten
+        this.now = now;
         this.index = new JsonFileStore(path.join(this.dir, "index.json"), () => ({ emails: {}, credentials: {} }));
         this.accounts = new Map();
     }
@@ -83,7 +85,7 @@ export class AccountStore {
      */
     async create(email) {
         const id = crypto.randomBytes(16).toString("hex");
-        const now = new Date().toISOString();
+        const now = new Date(this.now()).toISOString();
         const account = {
             id,
             email,

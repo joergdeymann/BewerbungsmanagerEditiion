@@ -19,6 +19,8 @@ export class AdminHandler {
     constructor(options) {
         this.settings = options.settings;
         this.onChange = options.onChange;
+        // Adminbereich → KI (Kosten je Anfrage, Aufladungen bei Mistral, Abfrage bei Mistral) - server/ai/AiAdmin.js
+        this.ai = options.ai ?? null;
         this.getMailer = options.getMailer;
         this.getPayment = options.getPayment;
         this.fetch = options.fetch ?? fetch;
@@ -82,6 +84,7 @@ export class AdminHandler {
             if (route === "GET /mail-log") return send(200, { entries: await MailLog.read() });
             if (route === "POST /cron-run" && this.cronRun) return send(200, await this.cronRun());
             if (route === "GET /einvoice-check") return send(200, this.getPayment().eInvoiceCheck());
+            if (this.ai && (route === "GET /ai" || route === "GET /ai/mistral")) return send(200, await this.ai.handle(route));
             if (req.method !== "POST") return send(404, { error: "Unbekannte Anfrage." });
             if (!AccessControl.isSameOrigin(req)) return send(403, { error: "Anfrage nicht erlaubt." });
             const body = await AdminHandler.readJson(req);
@@ -99,6 +102,10 @@ export class AdminHandler {
             if (route === "POST /test-mail") return send(200, await this.testMail(body.to));
             if (route === "POST /mail-dns") return send(200, await this.mailDns());
             if (route === "POST /check") return send(200, await this.check(body.target));
+            if (this.ai && route.startsWith("POST /ai/")) {
+                const result = await this.ai.handle(route, body);
+                if (result) return send(200, result);
+            }
             return send(404, { error: "Unbekannte Anfrage." });
         } catch (error) {
             return send(error.status ?? 500, { error: error.message || "Fehler." });

@@ -28,6 +28,7 @@
         <button type="button" role="tab" data-tab="einrichtung">Einrichtung</button>
         <button type="button" role="tab" data-tab="konten">Konten</button>
         <button type="button" role="tab" data-tab="zahlungen">Zahlungen &amp; Rechnungen</button>
+        <button type="button" role="tab" data-tab="ki">KI</button>
         <button type="button" role="tab" data-tab="werkzeuge">Werkzeuge</button>
         <button type="button" role="tab" data-tab="version">Version</button>
     </nav>
@@ -55,6 +56,12 @@
                "Eingang bestätigen" - die Laufzeit wird freigeschaltet, die Rechnung erstellt und dem Kunden geschickt.
                Alle Rechnungen liegen zusätzlich im Ordner <code>invoices/</code> auf dem Server.</p>
             <div id="paymentAdmin" class="admin-card"></div>
+        </section>
+
+        <section class="admin-panel" data-panel="ki" role="tabpanel">
+            <h2>KI für Anschreiben</h2>
+            <p class="muted">Was die KI des Bewerbungsmanagers (dein Mistral-Schlüssel) wirklich kostet und was die Benutzer dafür bezahlt haben.</p>
+            <div id="aiAdmin"></div>
         </section>
 
         <section class="admin-panel" data-panel="werkzeuge" role="tabpanel">
@@ -119,6 +126,7 @@
         import { AppVersion } from "/js/constants/AppVersion.js";
         import { PaymentAdmin } from "/payment/client/PaymentAdmin.js";
         import { SetupGuide } from "/admin/SetupGuide.js";
+        import { AiAdmin } from "/admin/AiAdmin.js";
         import { QrCode } from "/js/utils/QrCode.js";
 
         const guide = new SetupGuide(document.getElementById("setupGuide"));
@@ -140,6 +148,7 @@
             if (name === "einrichtung") guide.render();
             if (name === "konten") showAccounts().catch(error => { document.getElementById("accountsTable").textContent = error.message; });
             if (name === "zahlungen") payments.render();
+            if (name === "ki") new AiAdmin(document.getElementById("aiAdmin")).render();
             if (name === "version") showVersion();
         }
 

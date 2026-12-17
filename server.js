@@ -25,6 +25,9 @@ import { AdminHandler } from "./server/admin/AdminHandler.js";
 import { Mailer } from "./server/account/Mailer.js";
 import { AdminAuth } from "./server/admin/AdminAuth.js";
 import { CronHandler } from "./server/CronHandler.js";
+import { AiUsageLog } from "./server/ai/AiUsageLog.js";
+import { AiAdmin } from "./server/ai/AiAdmin.js";
+import { AiPrices } from "./server/ai/AiPrices.js";
 import { AiHandler } from "./server/ai/AiHandler.js";
 import { SpellCheckHandler } from "./server/ai/SpellCheckHandler.js";
 
@@ -56,7 +59,9 @@ const accountHandler = new AccountHandler({ dataDir: path.join(__dirname, "data"
 const legalHandler = new LegalHandler(__dirname);
 accountHandler.legal = legalHandler; // AGB und Widerrufsbelehrung als Anhang der Bestellbestätigung
 // KI für das Anschreiben (Mistral); Schlüssel des Betreibers AI_API_KEY im Adminbereich
-const aiHandler = new AiHandler({ accounts: accountHandler.accounts });
+const aiUsageLog = new AiUsageLog(path.join(__dirname, "data"));
+const aiPrices = new AiPrices(path.join(__dirname, "data"));
+const aiHandler = new AiHandler({ accounts: accountHandler.accounts, usageLog: aiUsageLog, prices: aiPrices });
 // Rechtschreibprüfung (LanguageTool; eigener Server über LANGUAGETOOL_URL)
 const spellCheckHandler = new SpellCheckHandler();
 
@@ -69,6 +74,7 @@ const adminHandler = new AdminHandler({
     settings,
     getMailer: () => accountHandler.mailer,
     getPayment: () => paymentModule,
+    ai: new AiAdmin({ usageLog: aiUsageLog, accounts: accountHandler.accounts, prices: aiPrices }),
     onChange: async () => rebuildFromSettings(),
     hosted: HOSTED,
     cronUrl: async req => `${AccessControl.appOrigin(req).origin}${CronHandler.PATH}?key=${await cron.key()}`,
@@ -247,7 +253,20 @@ const cleanupUsers = async () => {
     } catch (error) {
         console.error("[Zahlung] Nachfragen fehlgeschlagen:", error.message);
     }
+    // Preise von Mistral: monatlich aktualisieren (nur wenn die KI des Bewerbungsmanagers eingerichtet ist)
+    let aiPricesUpdated = false;
+    if (String(process.env.AI_API_KEY ?? "").trim()) {
+        try {
+            const result = await aiPrices.updateIfDue();
+            aiPricesUpdated = result.updated;
+            if (result.updated) console.log(`[KI] Preise aktualisiert: ${result.info.eur.input} / ${result.info.eur.output} € je 1 Mio. Tokens (${result.info.model}).`);
+            else if (result.info?.error) console.error("[KI] Preise nicht aktualisiert:", result.info.error);
+        } catch (error) {
+            console.error("[KI] Preise nicht aktualisiert:", error.message);
+        }
+    }
     return {
+        aiPricesUpdated,
         paymentsPaid: payments.paid,
         paymentsCancelled: payments.cancelled,
         users: removed.length,
