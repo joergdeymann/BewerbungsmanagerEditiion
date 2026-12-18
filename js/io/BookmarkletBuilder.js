@@ -39,16 +39,26 @@ async function bookmarkletMain(cfg, snapshot) {
         const done = html => { clearTimeout(timer); frame.remove(); resolve(html); };
         const timer = setTimeout(() => done(null), cfg.frameTimeout);
 
-        frame.onload = () => setTimeout(() => {
-            try {
-                const doc = frame.contentDocument;
-                clickLabels(doc, cfg.accept);
-                clickLabels(doc, cfg.expand);
+        // Nicht fest warten: sobald die Seite ihre Angaben zeigt (Website, Branche ...), aufklappen und lesen.
+        // Spätestens nach frameWait wird gelesen, was da ist.
+        frame.onload = () => {
+            const started = Date.now();
+            const check = () => {
+                let doc = null;
+                try { doc = frame.contentDocument; } catch (e) { done(null); return; }
+                const text = ((doc && doc.body && (doc.body.innerText || doc.body.textContent)) || "").toLowerCase();
+                const ready = cfg.aboutMarkers.some(marker => text.includes(marker));
+                if (!ready && Date.now() - started < cfg.frameWait) { setTimeout(check, cfg.frameStep); return; }
+                try {
+                    clickLabels(doc, cfg.accept);
+                    clickLabels(doc, cfg.expand);
+                } catch (e) { /* Seite nicht bedienbar */ }
                 setTimeout(() => {
                     try { done(snapshot(doc, { structure: true }).html); } catch (e) { done(null); }
-                }, cfg.wait);
-            } catch (e) { done(null); }
-        }, cfg.frameWait);
+                }, cfg.frameSettle);
+            };
+            check();
+        };
 
         frame.src = frameUrl;
         document.body.appendChild(frame);
@@ -135,10 +145,15 @@ async function bookmarkletMain(cfg, snapshot) {
         target.document.body.innerHTML = '<p style="font:16px Arial,sans-serif;margin:40px;color:#1e293b">Die Stellenanzeige wird an den Bewerbungsmanager übergeben ...</p>';
     } catch (e) { /* Fenster nicht beschreibbar */ }
 
+    // Info-Seite gleichzeitig laden, während die Anzeige aufgeklappt wird
+    const aboutPromise = wantAbout ? readFrame() : Promise.resolve(null);
     clickLabels(document, cfg.expand);
     await new Promise(resolve => setTimeout(resolve, cfg.wait));
     const mainHtml = snapshot(document, { structure: false }).html;
-    const aboutHtml = wantAbout ? await readFrame() : null;
+    if (wantAbout) {
+        try { target.document.body.innerHTML = '<p style="font:16px Arial,sans-serif;margin:40px;color:#1e293b">Die Stellenanzeige wird an den Bewerbungsmanager übergeben ...<br><small style="color:#64748b">Firmenangaben (Info-Seite) werden noch gelesen.</small></p>'; } catch (e) { /* Fenster nicht beschreibbar */ }
+    }
+    const aboutHtml = await aboutPromise;
 
     const form = document.createElement("form");
     form.method = "POST";
@@ -193,6 +208,9 @@ export class BookmarkletBuilder {
             companyBase: ImportConstants.COMPANY_URL_BASE,
             aboutSuffix: ImportConstants.COMPANY_ABOUT_SUFFIX,
             frameWait: ImportConstants.FRAME_WAIT_MS,
+            frameStep: ImportConstants.FRAME_STEP_MS,
+            frameSettle: ImportConstants.FRAME_SETTLE_MS,
+            aboutMarkers: ImportConstants.ABOUT_READY_MARKERS,
             frameTimeout: ImportConstants.FRAME_TIMEOUT_MS,
             inboxPath: ImportConstants.INBOX_PATH,
             submitCheck: ImportConstants.SUBMIT_CHECK_MS

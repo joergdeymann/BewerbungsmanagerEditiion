@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0108";
+    static VERSION = "1.00.0109";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,17 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0109", date: "2026-12-18", changes: [
+                "Erkennung an echten LinkedIn-Anzeigen (Testdaten ISO-Gruppe, VRG, OLB) verbessert: Sätze, die mit \"Anforderungen ...\" beginnen, sind keine Überschrift mehr (Aufgaben landeten bei den Anforderungen); \"Über dieses Unternehmen\" ging nach einer Prozentzahl verloren (Firmentext landete bei den Anforderungen)",
+                "LinkedIn-Hinweise \"erfüllen manche / erforderliche Qualifikationen\", \"Personen, die Sie kontaktieren können\", \"Jobinserent:in\" u.a. werden entfernt; \"Details zum Jobangebot\" ist keine Firmenüberschrift mehr",
+                "\"Was dich erwartet\" nach Aufgaben/Profil gilt als Angebot (Benefits) - VRG hat wieder Benefits; \"Dann freuen wir uns ...\" entfällt",
+                "Branche aus dem LinkedIn-Kasten (Zeile nach \"Folgen\"), Firmenname nicht mehr am Anfang der Beschreibung, Firmentext (\"betreuen wir\", \"Marken\", \"Kolleg:innen\") zur Firma statt zur Jobvorstellung",
+                "Standortliste in deutscher Schreibweise (\"Straße Nr, PLZ Ort\"), ohne doppelten Ort und Bundesland-Kürzel, doppelte Einträge entfernt; Arbeitsort ohne PLZ bekommt sie aus der Standortliste",
+                "Lesezeichen \"Stelle importieren\" (Version 5): Info-Seite der Firma wird gleichzeitig gelesen, sobald sie aufgebaut ist (statt fester Wartezeit) - der Bewerbungsmanager-Tab erscheint deutlich schneller; der Abgleich mit dem Server läuft dabei im Hintergrund",
+                "Firmenbeschreibung im Bearbeiten-Formular doppelt so hoch"
+            ]
+        },
         {
             version: "1.00.0108", date: "2026-12-18", changes: [
                 "LinkedIn: Firmentext vor dem Firmenkasten (mit Impressum-/Datenschutz-Link und \"--\") gehört zur Firmenbeschreibung statt zu den Benefits; die Links selbst entfallen",

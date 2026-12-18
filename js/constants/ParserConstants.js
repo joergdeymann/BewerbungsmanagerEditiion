@@ -116,6 +116,20 @@ export class ParserConstants {
         line: [
             // Reste der LinkedIn-Zeile "Ihr Profil und Lebenslauf erfüllen die erforderlichen Qualifikationen."
             "erfüllen",
+            // LinkedIn-Eignung und Personalteam: "erfüllen manche" / "erforderliche Qualifikationen",
+            // "Personen, die Sie kontaktieren können", "Lernen Sie das Personalteam kennen", "Jobinserent:in"
+            "erfüllen manche",
+            "fehlen bestimmte",
+            "in ihrem profil und lebenslauf",
+            "erfüllen alle",
+            "erfüllen die meisten",
+            "erforderliche qualifikationen",
+            "personen, die sie kontaktieren können",
+            "lernen sie das personalteam kennen",
+            "jobinserent:in",
+            "noch keine insights zu antworten verfügbar",
+            "einfach bewerben",
+            "details zum jobangebot",
             "die erforderlichen qualifikationen",
             "die erforderlichen qualifikationen.",
             "bewerben",
@@ -144,10 +158,13 @@ export class ParserConstants {
         "^(?:neugierig|interessiert|interesse geweckt|haben wir (?:dein|ihr) interesse geweckt|lust bekommen|klingt (?:gut|spannend)|bist du dabei|überzeugt|bereit)\\s*[?!.]*$",
         // "Neugierig? Besuche uns auf ->" / "kununu" / "und schaue dir an, was unsere Mitarbeitenden über uns sagen!"
         "^neugierig\\?",
-        "\\b(?:bist du|sind sie) dabei\\?\\s*$",
+        "^.{0,60}\\b(?:bist du|sind sie) dabei\\?\\s*$",
         "^(?:besuche|besuchen sie) uns auf\\b",
         "^(?:kununu|xing|linkedin|instagram|facebook|youtube)\\s*[.!]?$",
         "was unsere mitarbeitenden über uns sagen",
+        // "... Dann freuen wir uns darauf, dich kennenzulernen!" / "Wir freuen uns auf deine Bewerbung!"
+        "\\b(?:dann )?freuen wir uns (?:darauf|auf (?:deine|ihre|dich|sie))",
+        "^wir freuen uns auf (?:deine|ihre) bewerbung",
         "^(?:jetzt\\s+)?bewirb(?:\\s+dich)?(?:\\s+jetzt)?\\s*[!.]*$",
         "^(?:jetzt\\s+)?bewerben\\s*[!.]*$",
         "^(?:dich|sie)\\s+und\\s+lern(?:e|en sie)\\s+uns\\s+kennen",
@@ -156,6 +173,10 @@ export class ParserConstants {
         "^(?:->|→|»)\\s*$",
         "\\s(?:->|→)\\s*$"
     ].join("|"), "iu");
+
+    // "Was dich erwartet" heißt mal Aufgaben, mal Angebot: steht die Überschrift nach Aufgaben oder Anforderungen,
+    // ist es das Angebot (Benefits). VRG: "Deine Aufgaben" / "Dein Profil" / "Was dich erwartet: Moderner Tech-Stack ..."
+    static OFFER_OR_TASK_TITLES = ["was dich erwartet", "was sie erwartet", "was erwartet dich", "was erwartet sie", "das erwartet dich", "das erwartet sie", "dich erwartet", "sie erwartet"];
 
     // Rechtliche Links im Firmentext (LinkedIn-Info): "Impressum: https://...", "Unsere Datenschutzerklärung finden Sie hier: ..."
     static LEGAL_LINK_REGEX = /^(?:impressum|datenschutz|unsere datenschutzerklärung|datenschutzerklärung|datenschutzhinweise)\b.*(?:https?:\/\/|www\.)/iu;
@@ -296,7 +317,6 @@ export class ParserConstants {
                 "was wir machen",
                 "unternehmen",
                 "social impact",
-                "details zum jobangebot",
                 "wofür wir stehen",
                 "über das unternehmen",
                 "wer wir sind",

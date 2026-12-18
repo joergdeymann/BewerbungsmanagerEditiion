@@ -1,12 +1,15 @@
 import { LineParser } from "./LineParser.js";
 import { SectionPart } from "./SectionPart.js";
 import { CompanyConstants } from "../../constants/CompanyConstants.js";
+import { ParserConstants } from "../../constants/ParserConstants.js";
 
 export class SectionParser {
 
     // Überschriften mit mehr Wörtern als das werden nicht mehr als
     // allOf-Kandidat behandelt.
     static MAX_HEADING_WORDS = 6;
+    // Längste Überschrift überhaupt ("Was du für diese spannende Aufgabe bei uns mitbringen solltest")
+    static MAX_TITLE_WORDS = 10;
 
     constructor(sectionHeaders) {
         this.linecount = 0;
@@ -30,7 +33,12 @@ export class SectionParser {
     addLine(line) {
         this.linecount++;
 
-        const sectionName = this.findSection(line);
+        let sectionName = this.findSection(line);
+        // "Was dich erwartet" nach Aufgaben/Anforderungen = Angebot (ParserConstants.OFFER_OR_TASK_TITLES)
+        if (sectionName === "tasks" && (this.sections.tasks?.lines?.length || this.sections.qualifications)
+            && ParserConstants.OFFER_OR_TASK_TITLES.some(title => line.trim().toLowerCase().replace(/[:?!.]+$/, "").startsWith(title))) {
+            sectionName = "benefits";
+        }
 
         if (sectionName) {
             this.startSection(sectionName, line);
@@ -69,6 +77,15 @@ export class SectionParser {
         // auch wenn es mit einem Titel beginnt ("unternehmen").
         if (CompanyConstants.isInfoLabelLine(line)) return null;
 
+        // Ein Satz ist keine Überschrift: "Anforderungen analysieren, technische Konzepte erarbeiten sowie ..."
+        // (beginnt nur zufällig mit einem Titel). Überschriften sind kurz; mit Komma/Punkt höchstens wenige Wörter.
+        // Ausnahme: Titel als Beschriftung mit Inhalt dahinter ("Ansprechpartner (#gerneperdu) Jochen Vos, ...",
+        // "Ansprechpartner: ...").
+        const words = lowerLine.trim().split(/\s+/).length;
+        if (words > SectionParser.MAX_TITLE_WORDS || (words > SectionParser.MAX_HEADING_WORDS && /[,;]|\.\s|\.$/.test(lowerLine))) {
+            return this.labelSection(lowerLine);
+        }
+
         for (const sectionDefinition of this.sectionDefinitions) {
             if (
                 this.matchesTitles(
@@ -85,6 +102,15 @@ export class SectionParser {
             }
         }
 
+        return null;
+    }
+
+    /** Langer Satz, der mit "Titel:" oder "Titel (" beginnt -> Abschnitt des Titels, sonst null. */
+    labelSection(lowerLine) {
+        const text = lowerLine.trim();
+        for (const definition of this.sectionDefinitions) {
+            if (definition.titles.some(title => text.startsWith(title) && /^\s*[:(]/.test(text.slice(title.length)))) return definition.name;
+        }
         return null;
     }
 

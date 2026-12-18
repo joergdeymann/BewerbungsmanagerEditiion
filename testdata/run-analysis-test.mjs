@@ -633,7 +633,7 @@ for (const [label, ok] of benefitChecks) {
         ["Kandidaten mit Gründen (Punkte nachvollziehbar)", new CompanyScorer(pages).nameScores()[0].reasons.includes("Impressum")],
         ["LinkedIn-Adresse \"15/17Stau, Oldenburg, Lower Saxony 26122, DE\": Stau 15/17, 26122 Oldenburg, nicht die Straße eines anderen Standorts",
             linkedin.company.street?.name === "Stau" && linkedin.company.street?.houseNumber === "15/17" && linkedin.company.location?.zip === "26122" && linkedin.company.location?.city === "Oldenburg"],
-        ["Standortliste übersetzt: Hausnummer hinten, Bundesland deutsch", linkedin.company.branches.locations[0] === "Stau 15/17, Oldenburg, Niedersachsen 26122, DE" && linkedin.company.branches.locations[1] === "Marienstraße 1, Hannover, Niedersachsen 30171, DE"],
+        ["Standortliste in deutscher Schreibweise: Hausnummer hinten, PLZ vor dem Ort, ohne Bundesland", linkedin.company.branches.locations[0] === "Stau 15/17, 26122 Oldenburg" && linkedin.company.branches.locations[1] === "Marienstraße 1, 30171 Hannover"],
         ["Firmenvorstellung unter vielen Überschriften (Übersicht, Über OLB, Unternehmensprofil, About us), nicht \"Über dich\"/\"Über die Stelle\"",
             ["Übersicht", "Über OLB", "Über die Oldenburgische Landesbank AG", "Unternehmensprofil", "Wir über uns", "About us", "Das sind wir"].every(line => headings.findSection(line) === "companyInformation")
             && ["Über dich", "Über Sie", "Über die Stelle", "Über 500 Mitarbeitende"].every(line => headings.findSection(line) !== "companyInformation")],
@@ -738,6 +738,32 @@ for (const [label, ok] of benefitChecks) {
                 const olb2 = silent(() => new Analyzer().analyze("Softwareentwickler (m/w/d)\nOldenburgische Landesbank AG\nÜber OLB\nDie OLB ist eine der großen privaten Regionalbanken in Deutschland und begleitet ihre Kundinnen und Kunden seit 1869.\nTeam OLB – bist du dabei?\nNeugierig? Besuche uns auf ->\nkununu\nund schaue dir an, was unsere Mitarbeitenden über uns sagen!\nDein Profil\nErfahrung mit Java\nBankbetriebswirtschaftliche Kenntnisse, insbesondere im Wertpapiergeschäft, sind ein Plus"));
                 return olb2.company.description === "Die OLB ist eine der großen privaten Regionalbanken in Deutschland und begleitet ihre Kundinnen und Kunden seit 1869."
                     && olb2.qualifications.preferred.content.some(line => line.includes("sind ein Plus")) && !olb2.qualifications.required.content.some(line => line.includes("ein Plus"));
+            })()],
+        ["LinkedIn-Aufbau (Testdaten ISO/VRG/OLB): Eignungshinweis keine Anforderung, Satz mit \"Anforderungen ...\" keine Überschrift, Überschrift nach Prozentzahl bleibt, \"Was dich erwartet\" nach dem Profil = Benefits, Branche aus dem Kasten",
+            (() => {
+                const text = ["PHP Entwickler (m/w/d)", "Muster Software GmbH", "erfüllen manche", "erforderliche Qualifikationen.", "Personen, die Sie kontaktieren können",
+                    "Deine Aufgaben", "Anspruchsvolle Software-Lösungen für Kunden aus dem öffentlichen Sektor über den gesamten Entwicklungsprozess hinweg betreuen",
+                    "Anforderungen analysieren, technische Konzepte erarbeiten sowie moderne Web-Anwendungen mit PHP und JavaScript entwickeln",
+                    "Dein Profil", "Sehr gute Kenntnisse in PHP", "Was dich erwartet:", "Moderner Tech-Stack: Cloud-Technologien und KI-Anwendungen.",
+                    "Karrierestufe von Bewerber:innen", "45%", "Bewerber:innen mit Karrierestufe Berufseinsteiger",
+                    "Über dieses Unternehmen", "Muster Software GmbH", "Folgen", "Bankwesen", "1001-5000 Mitarbeiter:innen", "Wir entwickeln seit 1990 Software für Banken."].join("\n");
+                const r = silent(() => new Analyzer().analyze(text));
+                return r.job.tasks.length === 2 && r.job.tasks[1].startsWith("Anforderungen analysieren")
+                    && JSON.stringify(r.qualifications.required.content) === '["Sehr gute Kenntnisse in PHP"]'
+                    && r.benefits.content[0]?.startsWith("Moderner Tech-Stack") && r.company.industry === "Bankwesen"
+                    && r.company.description.startsWith("Wir entwickeln seit 1990");
+            })()],
+        ["Standortliste (ISO): deutsche Schreibweise, Ort nicht doppelt, ohne Bundesland-Kürzel; Arbeitsort Nürnberg bekommt die PLZ",
+            await (async () => {
+                const { BranchExtractor } = await import("../js/analysis/extractors/BranchExtractor.js");
+                const { WorkLocationResolver } = await import("../js/analysis/extractors/WorkLocationResolver.js");
+                const raw = ["Eichendorffstraße 33, Nürnberg, 90491", "Berlin – Stralauer Allee 2a, Berlin, BE 10245", "Nürnberg – Am Goldhammer 4, Nürnberg, 90491",
+                    "Karlsruhe – Östliche Rheinbrückenstraße 50, Gebäude 5422, Karlsruhe, 76187", "Eichendorffstraße 33, Nürnberg, 90491", "Kohake Center – Hauptstr. 5, Osnabrück, 49076, DE"];
+                const list = [...new Set(raw.map(BranchExtractor.formatGerman))];
+                const work = new WorkLocationResolver([]).resolve({ city: "Nürnberg", country: "Deutschland" }, list);
+                return JSON.stringify(list) === JSON.stringify(["Eichendorffstraße 33, 90491 Nürnberg", "Stralauer Allee 2a, 10245 Berlin", "Am Goldhammer 4, 90491 Nürnberg",
+                    "Östliche Rheinbrückenstraße 50, Gebäude 5422, 76187 Karlsruhe", "Kohake Center – Hauptstr. 5, 49076 Osnabrück"])
+                    && work.zip === "90491" && !work.street;
             })()],
         ["Hauptsitz ohne Land (\"Oldenburg, Oldenburg, Lower Saxony\") -> Ort Oldenburg, Deutschland",
             vrg.company.location?.city === "Oldenburg" && vrg.company.location?.country === "Deutschland"],

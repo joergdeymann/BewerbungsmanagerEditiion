@@ -24,7 +24,7 @@ export class CompanyExtractor {
     extractCompany() {
         const name = new CompanyNameExtractor(this.lines).extractCompanyName();
         const branches = new BranchExtractor(this.lines).extract();
-        const industry = this.extractInfoValue("industry") || new IndustryExtractor(this.lines).extractIndustry();
+        const industry = this.extractInfoValue("industry") || this.extractBoxIndustry() || new IndustryExtractor(this.lines).extractIndustry();
         const size = CompanyConstants.normalizeSize(this.extractInfoValue("size")) || this.extractSizeFromText();
 
         return {
@@ -44,8 +44,23 @@ export class CompanyExtractor {
             verifiedAt: FormatUtils.parseGermanDate(this.extractInfoValue("verifiedAt")),
             specialties: this.extractSpecialties(),
             branches: { locations: branches.locations, count: branches.count },
-            description: this.extractDescription(industry, branches.blockLines)
+            description: this.extractDescription(industry, branches.blockLines, name)
         }
+    }
+
+    /**
+     * LinkedIn-Kasten "Über dieses Unternehmen": Name / "Folgen" / Branche / Größe - die Zeile nach "Folgen" ist
+     * die Branche ("Bankwesen", "Softwareentwicklung"), wenn danach die Größe folgt.
+     * @returns {string} Branche oder "".
+     */
+    extractBoxIndustry() {
+        const lines = (this.companyInfoLines ?? []).map(line => String(line).trim());
+        const follow = lines.findIndex(line => line.toLowerCase() === "folgen");
+        if (follow < 0) return "";
+        const candidate = lines[follow + 1] ?? "";
+        const next = lines[follow + 2] ?? "";
+        if (!candidate || candidate.split(/\s+/).length > 6 || /\d/.test(candidate) || CompanyConstants.isInfoLabelLine(candidate)) return "";
+        return CompanyConstants.SIZE_LINE_REGEX.test(next) ? candidate : "";
     }
 
     /**
@@ -208,7 +223,7 @@ export class CompanyExtractor {
      * @param {string[]} [consumed] Zeilen, die schon als Standortliste verwendet wurden.
      * @returns {string} Bereinigter Beschreibungstext.
      */
-    extractDescription(industry = "", consumed = []) {
+    extractDescription(industry = "", consumed = [], name = "") {
         const result = [];
         const seen = new Set();
         let skipValue = false;
@@ -223,6 +238,8 @@ export class CompanyExtractor {
             if (/linkedin/i.test(line) || this.isUrlLine(line)) continue;
             if (this.isJobTitleLine(line)) continue;
             if (this.isHeaderNoise(line, industry) || consumed.includes(rawLine)) continue;
+            // Firmenname allein in einer Zeile (Kopf des LinkedIn-Kastens) ist keine Beschreibung
+            if (name && line.toLowerCase() === String(name).trim().toLowerCase()) continue;
 
             if (seen.has(line)) continue;
 

@@ -19,7 +19,7 @@ export class ImportConstants {
      * bleibt beim Aktualisieren der App unverändert) öffnen bei jedem Klick einen neuen Tab;
      * die App weist dann darauf hin, den Link neu zu ziehen.
      */
-    static BOOKMARKLET_VERSION = 4;
+    static BOOKMARKLET_VERSION = 5;
 
     /** Übergabe vom Lesezeichen an ein neues App-Fenster über den Server (server/ImportInboxHandler.js). */
     static INBOX_PATH = "/api/import-inbox";
@@ -49,8 +49,15 @@ export class ImportConstants {
     /** Seiten der Firmen-Website (Kontakt, Impressum, ...) sind oft kurz; darunter gilt die Seite als leer. */
     static MIN_COMPANY_PAGE_CHARS = 80;
 
-    /** Info-Seite der Firma im Browser laden (unsichtbarer Rahmen, mit der Anmeldung des Benutzers): Wartezeit bis die Seite aufgebaut ist. */
-    static FRAME_WAIT_MS = 3000;
+    /**
+     * Info-Seite der Firma im Browser laden (unsichtbarer Rahmen, mit der Anmeldung des Benutzers): gelesen wird,
+     * sobald eine der ABOUT_READY_MARKERS im Text steht (Prüfung alle FRAME_STEP_MS), spätestens nach FRAME_WAIT_MS;
+     * nach dem Aufklappen noch FRAME_SETTLE_MS.
+     */
+    static FRAME_WAIT_MS = 6000;
+    static FRAME_STEP_MS = 250;
+    static FRAME_SETTLE_MS = 500;
+    static ABOUT_READY_MARKERS = ["branche", "industry", "unternehmensgröße", "company size", "gegründet", "founded", "hauptsitz", "headquarters"];
 
     /** Längste Wartezeit auf den Rahmen, danach ruft die App die Seite über den Server ab. */
     static FRAME_TIMEOUT_MS = 15000;

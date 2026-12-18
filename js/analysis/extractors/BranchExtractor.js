@@ -23,7 +23,10 @@ export class BranchExtractor {
      */
     extract() {
         const block = this.readBlock();
-        const locations = block.entries.length ? block.entries : this.readPinLine();
+        // Adressen in deutscher Schreibweise ("Straße Nr, PLZ Ort"), ohne doppelte Einträge
+        const locations = block.entries.length
+            ? [...new Set(block.entries.map(entry => BranchExtractor.formatGerman(entry)))]
+            : this.readPinLine();
         const stated = this.readStatedCount();
 
         return {
@@ -112,6 +115,44 @@ export class BranchExtractor {
     }
 
     /**
+     * Eintrag der Standortliste in deutscher Schreibweise: "Berlin – Stralauer Allee 2a, Berlin, BE 10245"
+     * -> "Stralauer Allee 2a, 10245 Berlin"; "Karlsruhe – Östliche Rheinbrückenstraße 50, Gebäude 5422, Karlsruhe,
+     * 76187" -> "Östliche Rheinbrückenstraße 50, Gebäude 5422, 76187 Karlsruhe". Ein Name vor " – ", der nur den Ort
+     * wiederholt, entfällt; ein anderer Name ("Kohake Center") bleibt davor. Unbekannter Aufbau bleibt unverändert.
+     * @param {string} entry Eintrag ("Name – Adresse" oder "Adresse").
+     * @returns {string}
+     */
+    static formatGerman(entry) {
+        const text = String(entry ?? "").trim();
+        const [name, address] = text.includes(" – ") ? [text.slice(0, text.indexOf(" – ")).trim(), text.slice(text.indexOf(" – ") + 3).trim()] : ["", text];
+        const parts = address.split(",").map(part => part.trim()).filter(Boolean);
+        let country = "";
+        // "..., 49076, DE": Länderkürzel hinter der PLZ
+        if (parts.length > 2 && /^\p{Lu}{2,3}$/u.test(parts.at(-1)) && /^(?:\p{L}[\p{L} -]*\s+)?\d{4,5}$/u.test(parts.at(-2))) country = parts.pop();
+        const tail = (parts.at(-1) ?? "").match(/^(?:(\p{L}[\p{L} ]*?)\s+)?(\d{4,5})$/u);
+        if (!tail || parts.length < 3) return text;
+        parts.pop();
+        const prefix = tail[1] ?? "";
+        const rawCity = parts.pop();
+        const city = LocationConstants.germanName(rawCity.replace(/\s*\([^)]*\)/g, "").trim());
+        // Zusatz "(near Osnabrück)" bleibt als "(bei Osnabrück)" - der Arbeitsort wird daran erkannt (WorkLocationResolver)
+        const near = rawCity.match(/\(\s*(?:near|bei|nahe)\s+([^)]+)\)/i);
+        const cityText = near ? `${city} (bei ${LocationConstants.germanName(near[1].trim())})` : city;
+        // Bundesland-Kürzel oder Region vor der PLZ ("BE 10245", "Niedersachsen 26122") entfällt; ein Land bleibt
+        const countryName = BranchConstants.COUNTRY_NAMES[prefix.toLowerCase()] ?? (country ? LocationConstants.countryOf(country) : "");
+        // "Gewerbepark, 9-11" -> "Gewerbepark 9-11" (Hausnummer als eigener Teil)
+        const street = parts.reduce((list, part) => {
+            if (list.length && /^\d+\s?[a-zA-Z]?(?:\s?[-–/]\s?\d+\s?[a-zA-Z]?)?$/.test(part)) list[list.length - 1] += ` ${part}`;
+            else list.push(part);
+            return list;
+        }, []).join(", ");
+        const place = `${tail[2]} ${cityText}`;
+        const foreign = countryName && countryName !== LocationConstants.DEFAULT_COUNTRY ? `, ${countryName}` : "";
+        const label = name && name.toLowerCase() !== city.toLowerCase() ? `${name} – ` : "";
+        return `${label}${street ? `${street}, ` : ""}${place}${foreign}`;
+    }
+
+    /**
      * Zerlegt eine Adresszeile: "Berenbosteler Str. 76 B, Garbsen (near Hannover), Deutschland 30823".
      * @param {string} line Adresszeile mit Postleitzahl am Ende.
      * @returns {{street: string, houseNumber: string, zip: string, city: string, country: string}|null}
@@ -122,6 +163,24 @@ export class BranchExtractor {
         let countryCode = "";
         if (parts.length > 2 && /^\p{L}{2,3}$/u.test(parts[parts.length - 1]) && /^\d{4,5}$/.test(parts[parts.length - 2])) {
             countryCode = parts.pop();
+        }
+        // Deutsche Schreibweise am Ende: "..., 90491 Nürnberg" (formatGerman), evtl. mit Land dahinter
+        const last = parts.at(-1) ?? "";
+        const foreignCountry = parts.length > 2 && LocationConstants.countryOf(last) && /^\d{4,5}\s+\p{L}/u.test(parts.at(-2)) ? parts.pop() : "";
+        const german = (parts.at(-1) ?? "").match(/^(\d{4,5})\s+(\p{L}.*)$/u);
+        if (german && parts.length >= 2) {
+            parts.pop();
+            // Straße mit Nummer im ersten Teil; weitere Teile sind Zusätze ("Gebäude 5422")
+            const numbered = /^(.*?)[\s,]+(\d+(?:\s?[A-Za-z])?(?:\s?[-–/]\s?\d+)?)$/;
+            const streetText = numbered.test(parts[0]) ? parts[0] : parts.join(" ");
+            const split = streetText.match(numbered);
+            return {
+                street: split ? split[1].trim() : streetText,
+                houseNumber: split ? split[2].trim() : "",
+                zip: german[1],
+                city: LocationConstants.germanName(german[2].replace(/\s*\([^)]*\)/g, "").trim()),
+                country: foreignCountry ? LocationConstants.countryOf(foreignCountry) : ""
+            };
         }
         const tail = (parts.pop() ?? "").match(/^(?:(.+?)\s+)?(\d{4,5})$/);
         if (!tail) return null;
