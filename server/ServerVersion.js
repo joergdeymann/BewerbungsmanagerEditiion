@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0020";
+    static VERSION = "1.00.0021";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,11 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0021", date: "2026-12-18", changes: [
+                "/api/notice liefert zusätzlich app (Version der App-Dateien auf dem Server), damit offene Tabs nach einem Push \"Jetzt neu laden\" anbieten"
+            ]
+        },
         {
             version: "1.00.0020", date: "2026-12-18", changes: [
                 "Testmodus für Bewerbungs-Mails: POST /api/account/mail-test/start (Test-Adresse eintragen; eigene Konto-Adresse sofort, sonst 6-stelliger Code per Mail, 30 Minuten, höchstens 5 Versuche, Mail-Grenzen wie beim Anmeldelink), /mail-test/verify, /mail-test (an/aus/entfernen); /api/account/me liefert mailTest"

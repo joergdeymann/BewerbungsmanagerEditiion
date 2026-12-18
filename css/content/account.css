@@ -591,10 +591,11 @@
 
 /* Testmodus für Bewerbungs-Mails */
 .account-mail-test-form {
-   max-width: 520px;
+   max-width: 720px;
+   flex-wrap: wrap;
 }
 
 .account-mail-test-form input {
-   flex: 1;
+   flex: 1 1 220px;
    min-width: 0;
 }

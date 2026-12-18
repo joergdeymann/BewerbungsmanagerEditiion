@@ -730,6 +730,8 @@ for (const [label, ok] of benefitChecks) {
             !vrg.benefits.content.some(line => boxWords.includes(line)) && vrg.benefits.content.length === 3
             && vrg.company.website === "http://www.vrg.de" && vrg.company.phone === "+4944139070" && vrg.company.industry === "IT-Dienstleistungen und IT-Beratung"
             && vrg.company.size === "201-500" && vrg.company.founded === "1965"],
+        ["Hauptsitz ohne Land (\"Oldenburg, Oldenburg, Lower Saxony\") -> Ort Oldenburg, Deutschland",
+            vrg.company.location?.city === "Oldenburg" && vrg.company.location?.country === "Deutschland"],
         ["Spezialgebiete als Spezialisierungen der Firma, letztes \"und\" getrennt",
             vrg.company.specialties.length === 10 && vrg.company.specialties.includes("EDI") && vrg.company.specialties.at(-1) === "EU-Entsenderichtlinie"],
         ["LinkedIn-Einblicke (Einstellungsanalysen, Karrierestufe) nicht bei den Aufgaben",
