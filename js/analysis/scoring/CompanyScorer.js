@@ -82,6 +82,15 @@ export class CompanyScorer {
         for (const page of this.pages) {
             const seen = new Set();
             page.lines.forEach((line, index) => {
+                const text = String(line).trim();
+                // LinkedIn-Kasten: "Über dieses Unternehmen" / <Name> / "2.957 Follower:innen" / "Folgen"
+                if (ScoringConstants.BOX_HEADING_REGEX.test(text)) {
+                    const name = String(page.lines[index + 1] ?? "").trim();
+                    const follows = page.lines.slice(index + 2, index + 5).some(next => ScoringConstants.BOX_FOLLOW_REGEX.test(String(next).trim()));
+                    if (name && follows) add(name, ScoringConstants.POINTS.box, "LinkedIn-Firmenkasten");
+                }
+                const insights = text.match(ScoringConstants.INSIGHTS_NAME_REGEX);
+                if (insights) add(insights[1], ScoringConstants.POINTS.insights, "LinkedIn-Einblicke");
                 for (const candidate of CompanyScorer.legalFormCandidates(line)) {
                     const key = candidate.toLowerCase();
                     const own = line.toLowerCase() === key;
@@ -127,7 +136,11 @@ export class CompanyScorer {
             .filter(entry => entry.name.toLowerCase().endsWith(` ${best.name.toLowerCase()}`) && entry.score >= best.score * ScoringConstants.LONGER_SHARE)
             .filter(entry => !entry.reasons.includes("beginnt mit allgemeinem Wort") && !entry.reasons.includes("lang"))
             .sort((a, b) => b.score - a.score)[0];
-        return (longer ?? best).name;
+        if (longer) return longer.name;
+        // Derselbe Name mit Rechtsform ("FERCHAU" aus dem LinkedIn-Kasten, "FERCHAU GmbH" im Text) hat Vorrang
+        const withForm = scores.find(entry => entry !== best && entry.name.toLowerCase().startsWith(`${best.name.toLowerCase()} `)
+            && CompanyConstants.matchLegalForm(entry.name) && entry.name.split(" ").length <= best.name.split(" ").length + 3);
+        return (withForm ?? best).name;
     }
 
     // ---------- Adresse ----------

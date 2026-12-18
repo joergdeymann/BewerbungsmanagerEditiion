@@ -213,6 +213,56 @@ check("Testdaten-Repository prüfen: Schreibrecht, privat, Branch, Schlüssel - 
     && !noBranch.ok && noBranch.message.includes("TESTDATA_GITHUB_BRANCH") && !badKey.ok && badKey.message.includes("Schlüssel ab")
     && !missing.ok && missing.message.includes("TESTDATA_GITHUB_TOKEN") && ![okCheck, readOnly, badKey].some(result => result.message.includes("geheim")));
 
+// ---------- Postleitzahl nachschlagen (server/ZipLookupHandler.js, OpenPLZ API) ----------
+{
+    const { ZipLookupHandler } = await import("../server/ZipLookupHandler.js");
+    const urls = [];
+    const fakeOpenPlz = async url => {
+        urls.push(url);
+        if (url.includes("Localities?name=Bad%20Laer")) return { ok: true, status: 200, text: async () => JSON.stringify([{ postalCode: "49196", name: "Bad Laer" }]) };
+        if (url.includes("Localities?name=N%C3%BCrnberg")) return { ok: true, status: 200, text: async () => JSON.stringify([{ postalCode: "90402", name: "Nürnberg" }, { postalCode: "90491", name: "Nürnberg" }]) };
+        if (url.includes("Streets?name=Eichendorffstra%C3%9Fe&locality=N%C3%BCrnberg")) return { ok: true, status: 200, text: async () => JSON.stringify([{ name: "Eichendorffstraße", postalCode: "90491", locality: "Nürnberg" }]) };
+        return { ok: true, status: 200, text: async () => "[]" };
+    };
+    const zipHandler = new ZipLookupHandler({ fetch: fakeOpenPlz });
+    const small = await zipHandler.lookup("Bad Laer");
+    const big = await zipHandler.lookup("Nürnberg");
+    const withStreet = await zipHandler.lookup("Nürnberg", "Eichendorffstraße 33");
+    const cached = urls.length;
+    await zipHandler.lookup("Bad Laer");
+    check("PLZ nachschlagen: kleiner Ort eindeutig, große Stadt nur mit Straße, nur openplzapi.org, gemerkt",
+        small.zip === "49196" && big.zip === "" && big.count === 2 && withStreet.zip === "90491" && urls.length === cached
+        && urls.every(url => url.startsWith("https://openplzapi.org/de/")));
+    // Ort zur PLZ und Prüfung von Ort/Straße
+    const checkFetch = async url => {
+        if (url.includes("Localities?postalCode=90491")) return { ok: true, status: 200, text: async () => JSON.stringify([{ postalCode: "90491", name: "Nürnberg" }]) };
+        if (url.includes("Streets?name=Eichendorffstra%C3%9Fe&postalCode=90491")) return { ok: true, status: 200, text: async () => JSON.stringify([{ name: "Eichendorffstraße", postalCode: "90491", locality: "Nürnberg" }]) };
+        if (url.includes("Streets?name=Am%20Plärrer&locality=N%C3%BCrnberg") || url.includes("Streets?name=Am%20Pl%C3%A4rrer&locality=N%C3%BCrnberg")) return { ok: true, status: 200, text: async () => JSON.stringify([{ name: "Am Plärrer", postalCode: "90429", locality: "Nürnberg" }]) };
+        return { ok: true, status: 200, text: async () => "[]" };
+    };
+    const geo = new ZipLookupHandler({ fetch: checkFetch });
+    const answer = async path => {
+        let status = 0;
+        let body = null;
+        const res = { writeHead: code => { status = code; }, end: text => { body = JSON.parse(text); } };
+        await geo.handle({ headers: { "sec-fetch-site": "same-origin", host: "localhost" }, socket: { remoteAddress: "127.0.0.1" } }, res, new URL(`http://localhost${path}`));
+        return { status, body };
+    };
+    const cityAnswer = await answer("/api/geo/city?zip=90491");
+    const okAnswer = await answer("/api/geo/check?zip=90491&city=N%C3%BCrnberg&street=Eichendorffstra%C3%9Fe%2033");
+    const wrongCity = await answer("/api/geo/check?zip=90491&city=F%C3%BCrth");
+    const wrongStreet = await answer("/api/geo/check?zip=90491&city=N%C3%BCrnberg&street=Am%20Pl%C3%A4rrer%201");
+    const badZip = await answer("/api/geo/city?zip=abc");
+    check("PLZ-Hilfe: Ort zur PLZ, Ort/Straße passend, falscher Ort und Straße mit anderer PLZ erkannt, ungültige PLZ abgelehnt",
+        JSON.stringify(cityAnswer.body?.cities) === '["Nürnberg"]' && okAnswer.body?.cityOk === true && okAnswer.body?.streetOk === true
+        && wrongCity.body?.cityOk === false && wrongStreet.body?.streetOk === false && JSON.stringify(wrongStreet.body?.streetZips) === '["90429"]'
+        && badZip.status === 400);
+    const { CompanySubpages } = await import("../js/io/CompanySubpages.js");
+    check("Karriereportal: Bewerbermanagement-System (softgarden) vor der Karriereseite, sonst Karriereseite",
+        CompanySubpages.careerPortal([{ href: "https://www.firma.de/karriere/", label: "Karriere" }, { href: "https://firma.softgarden.io/de/vacancies", label: "Jobs" }], "https://www.firma.de/") === "https://firma.softgarden.io/de/vacancies"
+        && CompanySubpages.careerPortal([{ href: "https://www.firma.de/karriere/", label: "Karriere" }, { href: "https://www.firma.de/impressum", label: "Impressum" }], "https://www.firma.de/") === "https://www.firma.de/karriere/");
+}
+
 // ---------- Übergabe vom Lesezeichen an ein neues App-Fenster (server/ImportInboxHandler.js) ----------
 const inboxDir = fs.mkdtempSync(path.join(os.tmpdir(), "bm-inbox-"));
 let inboxClock = Date.parse("2026-12-18T10:00:00Z");

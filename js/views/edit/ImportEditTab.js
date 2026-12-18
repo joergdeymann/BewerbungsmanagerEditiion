@@ -235,6 +235,7 @@ export class ImportEditTab extends BaseEditTab {
             return "Die Seite wird bereits geladen";
         }
         this.loading.add(url);
+        this.notifyBusy();
 
         const button = this.root.querySelector("#fetchUrl");
         button.disabled = true;
@@ -256,6 +257,8 @@ export class ImportEditTab extends BaseEditTab {
             this.addHistoryEntry(result.text, url, kind === "company", result.facts ?? null);
             // Admin: Anzeige einer Jobbörse als Beispielseite sammeln (Adminbereich → Verbesserungen), im Hintergrund
             if (kind === "main") SampleCollector.collect(url, result);
+            // Anzeige verlinkt ein Bewerbermanagement-System ("Bewerben" auf der Firmenseite): Karriereportal
+            if (kind === "main") this.noteCareerPortal((result.links ?? []).filter(link => JobBoardConstants.find(link.href)?.kind === "ats"), url);
             Toast.show(detail ? `Firmenseite (${detail}) übernommen (weiterer Eintrag unter "Übernommene Texte").` : ImportConstants.PAGE[kind].done, "success");
 
             // Reihenfolge: Hauptseite, Nebenseite(n) auf LinkedIn, zuletzt die Firmenseite (nacheinander).
@@ -263,6 +266,7 @@ export class ImportEditTab extends BaseEditTab {
                 await this.loadCompanyPage(result.companyAboutUrl, result.companyUrl);
                 await this.loadWebsite();
             }
+            if (kind === "main") await this.fillMissingZip();
             return "";
         } catch (error) {
             console.error(error);
@@ -273,8 +277,22 @@ export class ImportEditTab extends BaseEditTab {
             return error.message;
         } finally {
             this.loading.delete(url);
+            this.notifyBusy();
             button.disabled = false;
             button.textContent = "Webadresse der Stellenanzeige";
+        }
+    }
+
+    /**
+     * Während eine Seite geladen wird, sind Speichern, Abbrechen und "Text löschen" gesperrt (EditView hört auf
+     * das Ereignis "bm-import-busy").
+     */
+    notifyBusy() {
+        const busy = this.loading.size > 0;
+        const clear = this.root?.querySelector?.("#clearOriginalText");
+        if (clear) clear.disabled = busy;
+        if (typeof document !== "undefined" && typeof document.dispatchEvent === "function" && typeof CustomEvent === "function") {
+            document.dispatchEvent(new CustomEvent("bm-import-busy", { detail: { busy } }));
         }
     }
 
@@ -394,13 +412,20 @@ export class ImportEditTab extends BaseEditTab {
      */
     async loadSubpages(page, fallbackUrl, images = []) {
         const failed = [];
+        this.noteCareerPortal(page?.links, page?.url || fallbackUrl);
 
         for (const sub of CompanySubpages.find(page?.links ?? [], page?.url || fallbackUrl)) {
             if (this.hasEntry(sub.url) || this.loading.has(sub.url)) continue;
 
+            // E-Mail, die erst das Impressum liefert, ist nur ein letzter Ausweg (Hinweis: besser über das Portal)
+            const emailBefore = String(this.application.company?.email ?? "");
             let loaded = null;
             const reason = await this.importPage(sub.url, async () => (loaded = await this.urlImporter.fetch(sub.url)), true, false, "website", "company", sub.label);
             if (!reason) images.push(...(loaded?.images ?? []));
+            if (!reason && sub.key === "imprint" && !emailBefore && this.application.company?.email) {
+                this.application.company.emailFromImprint = true;
+            }
+            if (!reason && sub.key === "career") this.noteCareerPortal(loaded?.links, sub.url);
             if (reason) {
                 console.warn(`Firmenseite (${sub.label}) nicht übernommen (${sub.url}): ${reason}`);
                 failed.push(`${sub.label} (${reason})`);
@@ -410,6 +435,55 @@ export class ImportEditTab extends BaseEditTab {
         if (failed.length) {
             Toast.show(`Nicht übernommen: ${failed.join(", ")}.`, "info", BrowserConstants.HINT_DURATION_MS);
         }
+    }
+
+    /**
+     * Firma oder Arbeitsort mit Ort, aber ohne Postleitzahl (Deutschland): PLZ über die Schnittstelle OpenPLZ
+     * (/api/geo/zip) nachschlagen - übernommen nur, wenn sie eindeutig ist (mit Straße genauer).
+     */
+    async fillMissingZip() {
+        const targets = [[this.application.company?.address, "Firma"], [this.application.job?.workLocation, "Arbeitsort"]];
+        const filled = [];
+        for (const [address, label] of targets) {
+            const data = address?.data;
+            if (!data?.city || data.zip) continue;
+            if (data.country && !/^(?:deutschland|germany|d|de)$/i.test(String(data.country).trim())) continue;
+            const ask = async street => {
+                const params = new URLSearchParams({ city: data.city });
+                if (street) params.set("street", street);
+                const response = await fetch(`/api/geo/zip?${params}`, { cache: "no-store" });
+                return response.ok ? (await response.json()).zip ?? "" : "";
+            };
+            try {
+                const zip = (data.street ? await ask(`${data.street} ${data.houseNumber ?? ""}`.trim()) : "") || await ask("");
+                if (!zip) continue;
+                address.data = { ...data, zip };
+                filled.push(`${label}: ${zip} ${data.city}`);
+            } catch {
+                // ohne Verbindung bleibt die PLZ leer
+            }
+        }
+        if (!filled.length) return;
+        this.applyAnalysisToAllTabs?.(null, "refresh");
+        Toast.show(`Postleitzahl ergänzt (OpenPLZ): ${filled.join(", ")}`, "info");
+    }
+
+    /**
+     * Karriereportal der Firma merken (CompanySubpages.careerPortal): Link zu einem Bewerbermanagement-System oder die
+     * Karriereseite. Ein schon eingetragenes Portal bleibt.
+     * @param {object[]} [links] Links der Seite.
+     * @param {string} pageUrl Adresse der Seite.
+     */
+    noteCareerPortal(links, pageUrl) {
+        const company = this.application.company;
+        if (!company || company.careerUrl) return;
+        const portal = CompanySubpages.careerPortal(links ?? [], pageUrl);
+        if (!portal) return;
+        company.careerUrl = portal;
+        console.info(`[Import] Karriereportal gefunden: ${portal}`);
+        // Feld im Reiter Firma gleich mitsetzen (Speichern liest die Felder), ohne alle Reiter neu zu laden
+        const field = this.root?.querySelector?.("#careerUrl");
+        if (field && !field.value) field.value = portal;
     }
 
     /**

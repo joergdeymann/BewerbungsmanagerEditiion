@@ -1,4 +1,5 @@
 import { ImportConstants } from "../constants/ImportConstants.js";
+import { JobBoardConstants } from "../../shared/JobBoardConstants.js";
 
 /**
  * Sucht auf der Firmenseite (Website der Firma) die Links zu Kontakt, Karriere und Impressum.
@@ -26,6 +27,21 @@ export class CompanySubpages {
         }
 
         return found;
+    }
+
+    /**
+     * Karriereportal: Link zu einem Bewerbermanagement-System (Personio, softgarden ... - JobBoardConstants, Art "ats")
+     * irgendwo auf der Seite, sonst die Karriereseite der Website (SUBPAGES "career").
+     * @param {{href: string, label: string}[]} links Links der Seite.
+     * @param {string} pageUrl Adresse der Seite.
+     * @returns {string} Adresse oder "".
+     */
+    static careerPortal(links, pageUrl) {
+        for (const link of links ?? []) {
+            const url = CompanySubpages.parse(link.href);
+            if (url && JobBoardConstants.find(url.href)?.kind === "ats") return CompanySubpages.clean(url);
+        }
+        return CompanySubpages.find(links, pageUrl).find(page => page.key === "career")?.url ?? "";
     }
 
     static best(links, base, page, used) {

@@ -34,9 +34,9 @@ constructor(text) {
                 );
             });
 
-        this.lines = this.removePercentBlocks(this.lines
+        this.lines = TextCleaner.joinSplitSentences(this.removePercentBlocks(this.lines
             .map(line => this.stripBulletPrefix(line))
-            .filter(Boolean)); // Jetzt sind wirklich alle Sonderzeichen weg
+            .filter(Boolean))); // Jetzt sind wirklich alle Sonderzeichen weg
     }
 
     /**
@@ -61,6 +61,37 @@ constructor(text) {
                 && next.split(/\s+/).length <= ParserConstants.PERCENT_LABEL_WORDS
                 && !/[.:!?]$/.test(next);
             if (isLabel) index++;
+        }
+        return result;
+    }
+
+    // Wörter, mit denen ein Satz nicht endet: steht eines am Zeilenende, geht der Satz in der nächsten Zeile weiter
+    static OPEN_END_WORDS = new Set(["der", "die", "das", "des", "dem", "den", "ein", "eine", "einer", "eines", "einem", "einen",
+        "in", "im", "bei", "beim", "von", "vom", "zur", "zum", "mit", "für", "an", "am", "auf", "aus", "nach", "über", "unter", "und", "oder"]);
+
+    /**
+     * Von Links zerteilte Sätze wieder zusammensetzen (Jobbörsen setzen Firmennamen als Link in eine eigene Zeile):
+     * "Die" / "Zentrale Stelle Verpackungsregister (ZSVR) ist ..." und "... (ZSVR)" / "arbeiten wir für ...".
+     * Nur sichere Fälle: kurze Zeile endet mit Artikel/Präposition, oder die nächste Zeile beginnt mit
+     * klein geschriebenem Verb + "wir/sie/du/ihr".
+     * @param {string[]} lines Zeilen.
+     * @returns {string[]}
+     */
+    static joinSplitSentences(lines) {
+        const result = [];
+        for (const raw of lines) {
+            const line = String(raw);
+            const previous = result.at(-1);
+            if (previous !== undefined && !/[.!?:;]$/.test(previous.trim()) && !TextCleaner.isHeading(previous)) {
+                const words = previous.trim().split(/\s+/);
+                const openEnd = words.length <= 4 && TextCleaner.OPEN_END_WORDS.has(words.at(-1).toLowerCase()) && /^\p{Lu}/u.test(line.trim());
+                const continues = /^\p{Ll}+\s+(?:wir|sie|du|ihr)\b/u.test(line.trim()) && words.length <= 12;
+                if (openEnd || continues) {
+                    result[result.length - 1] = `${previous.trim()} ${line.trim()}`;
+                    continue;
+                }
+            }
+            result.push(line);
         }
         return result;
     }

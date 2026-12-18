@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0021";
+    static VERSION = "1.00.0023";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,16 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0023", date: "2026-12-18", changes: [
+                "GET /api/geo/city?zip= (Orte zur PLZ) und /api/geo/check?zip=&city=&street= (passen Ort und Straße?) über OpenPLZ API"
+            ]
+        },
+        {
+            version: "1.00.0022", date: "2026-12-18", changes: [
+                "GET /api/geo/zip?city=&street= (server/ZipLookupHandler.js): Postleitzahl über OpenPLZ API (openplzapi.org, feste Adresse, Open Data), nur eindeutige Treffer, gleiche Herkunft, Grenze je Nutzer, Ergebnisse im Speicher"
+            ]
+        },
         {
             version: "1.00.0021", date: "2026-12-18", changes: [
                 "/api/notice liefert zusätzlich app (Version der App-Dateien auf dem Server), damit offene Tabs nach einem Push \"Jetzt neu laden\" anbieten"

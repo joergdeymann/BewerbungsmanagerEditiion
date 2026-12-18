@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0109";
+    static VERSION = "1.00.0111";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,21 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0111", date: "2026-12-18", changes: [
+                "Postleitzahl in allen Adressformularen (Firma, Arbeitsort, Absender, Rechnungsadresse): Eingabe einer deutschen PLZ setzt den Ort; passen Ort oder Straße nicht zur PLZ, erscheint eine Warnung - Speichern bleibt möglich"
+            ]
+        },
+        {
+            version: "1.00.0110", date: "2026-12-18", changes: [
+                "Neue Bewerbung: Kopf zeigt nach dem Import Firmenname und Stelle statt \"Neue Bewerbung\"",
+                "Während eine Seite geladen wird, sind Speichern, Abbrechen und \"Text löschen\" gesperrt",
+                "Karriereportal der Firma: wird beim Import gesucht (Bewerbermanagement-System wie softgarden/Personio oder Karriereseite der Website), steht bei Firma (neues Feld) und unter Bewerbung & Ausgabe → Portal",
+                "E-Mail nur aus dem Impressum (letzter Ausweg): Hinweis bei Firma, Portal und Anschreiben, dass eine Bewerbung über das Karriereportal besser ist",
+                "Firmenname aus dem LinkedIn-Firmenkasten (\"Über dieses Unternehmen\") - bei der ZSVR stand vorher \"des\"; von Links zerteilte Sätze (\"Die\" / \"Zentrale Stelle ...\") werden wieder zusammengesetzt",
+                "Fehlende Postleitzahl von Firma oder Arbeitsort wird über die freie Schnittstelle OpenPLZ nachgeschlagen (nur wenn eindeutig)"
+            ]
+        },
         {
             version: "1.00.0109", date: "2026-12-18", changes: [
                 "Erkennung an echten LinkedIn-Anzeigen (Testdaten ISO-Gruppe, VRG, OLB) verbessert: Sätze, die mit \"Anforderungen ...\" beginnen, sind keine Überschrift mehr (Aufgaben landeten bei den Anforderungen); \"Über dieses Unternehmen\" ging nach einer Prozentzahl verloren (Firmentext landete bei den Anforderungen)",

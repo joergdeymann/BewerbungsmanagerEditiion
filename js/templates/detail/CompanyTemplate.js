@@ -62,10 +62,15 @@ export class CompanyTemplate extends DetailBaseTemplate {
                     <div class="field">
                         <label>E-Mail</label>
                         <p>${application.company?.email ? `<a href="mailto:${HtmlUtils.escape(application.company.email)}">${HtmlUtils.escape(application.company.email)}</a>` : "—"}</p>
+                        ${application.company?.email && application.company?.emailFromImprint ? `<p class="muted">aus dem Impressum - besser über das Karriereportal bewerben</p>` : ""}
                     </div>
                     <div class="field field-ultra-wide">
                         <label>Webseite</label>
                         <p>${this.link(application.company?.website)}</p>
+                    </div>
+                    <div class="field field-ultra-wide">
+                        <label>Karriereportal</label>
+                        <p>${this.link(application.company?.careerUrl)}</p>
                     </div>
                     <div class="field">
                         <label>Branche</label>

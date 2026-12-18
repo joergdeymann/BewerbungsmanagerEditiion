@@ -283,6 +283,7 @@ export class CoverLetterTemplate {
                     <span>An ${state.emailTo ? "" : "(keine E-Mail-Adresse bei Firma oder Ansprechpartner)"}</span>
                     <input type="text" value="${HtmlUtils.escape(state.emailTo)}" readonly>
                 </label>
+                ${state.emailFromImprint ? `<p class="cover-letter__hint cover-letter__hint--test">Diese Adresse stammt nur aus dem Impressum der Firma - eine Bewerbung über ${state.careerUrl ? `das <a href="${HtmlUtils.escape(state.careerUrl)}" target="_blank" rel="noopener">Karriereportal</a>` : "das Karriereportal der Firma"} ist meist der bessere Weg.</p>` : ""}
                 ${state.mailTest ? `<p class="cover-letter__hint cover-letter__hint--test">Testmodus ist an: "E-Mail öffnen" schreibt an deine Test-Adresse <strong>${HtmlUtils.escape(state.mailTest)}</strong> statt an die Firma (${MailTestMode.settingsLink()}).</p>` : ""}
                 <label class="cover-letter__field">
                     <span>Betreff</span>

@@ -32,6 +32,7 @@ import { SampleStore } from "./server/admin/SampleStore.js";
 import { Improvements } from "./server/admin/Improvements.js";
 import { ImportInboxHandler } from "./server/ImportInboxHandler.js";
 import { JobBoardHandler } from "./server/JobBoardHandler.js";
+import { ZipLookupHandler } from "./server/ZipLookupHandler.js";
 import { RestartPlanner } from "./server/RestartPlanner.js";
 import { AiHandler } from "./server/ai/AiHandler.js";
 import { SpellCheckHandler } from "./server/ai/SpellCheckHandler.js";
@@ -77,6 +78,7 @@ let paymentModule = buildPaymentModule();
 // Adminbereich: Einstellungen pflegen (sofort wirksam: Mailversand und Bezahlbaustein neu aufbauen)
 // Geplanter Neustart mit Hinweis in der App und Mail an die Kunden (Adminbereich → Version)
 const jobBoardHandler = new JobBoardHandler({ dataDir: path.join(__dirname, "data") });
+const zipLookupHandler = new ZipLookupHandler();
 // Beispielseiten der Jobbörsen, beim Import des Admins gesammelt (Adminbereich → Verbesserungen)
 const sampleStore = new SampleStore({ dataDir: path.join(__dirname, "data"), uploader: new TestdataUploader() });
 // Übergabe vom Lesezeichen an ein neues App-Fenster (POST vom Tab der Anzeige, GET von der App)
@@ -231,6 +233,12 @@ const server = http.createServer(async (req, res) => {
         // Stellenanzeige der Arbeitsagentur über die öffentliche Schnittstelle der Jobsuche (nur diese feste Adresse)
         if (pathname === JobBoardConstants.ARBEITSAGENTUR_PATH && method === "GET") {
             await jobBoardHandler.handle(req, res, url);
+            return;
+        }
+
+        // Postleitzahl zu Ort/Straße (OpenPLZ API, feste Adresse) - Arbeitsort oder Firma ohne PLZ
+        if ((pathname === "/api/geo/zip" || pathname === "/api/geo/city" || pathname === "/api/geo/check") && method === "GET") {
+            await zipLookupHandler.handle(req, res, url);
             return;
         }
 

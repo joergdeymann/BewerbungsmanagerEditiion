@@ -59,6 +59,37 @@ export class EditView {
 
         this.navigationEvent.bind(root, section => this.onSectionChange(section));
         this.bindActions(root);
+        this.root = root;
+        this.bindBusy(root);
+    }
+
+    /** Während eine Seite geladen wird: Speichern und Abbrechen gesperrt (ImportEditTab.notifyBusy). */
+    bindBusy(root) {
+        const header = root.querySelector(".app-header");
+        const onBusy = event => {
+            if (!header?.isConnected) {
+                document.removeEventListener("bm-import-busy", onBusy);
+                return;
+            }
+            header.querySelectorAll('[data-action="save"], [data-action="cancel"]').forEach(button => {
+                button.disabled = Boolean(event.detail?.busy);
+                button.title = event.detail?.busy ? "Bitte warten, bis die Seite geladen ist" : "";
+            });
+        };
+        document.addEventListener("bm-import-busy", onBusy);
+    }
+
+    /** Kopf nach dem Import: Firmenname und Stelle statt "Neue Bewerbung". */
+    updateHeader() {
+        const header = this.root?.querySelector(".app-header");
+        if (!header) return;
+        const name = this.application.company?.name || "";
+        const title = this.application.job?.title || "";
+        const isNew = !this.application.id;
+        const h1 = header.querySelector("h1");
+        const p = header.querySelector("p");
+        if (h1) h1.textContent = name || (isNew ? "Neue Bewerbung" : "Bewerbung bearbeiten");
+        if (p) p.textContent = title || (isNew ? "Alle Angaben können später ergänzt werden." : "");
     }
 
     /**
@@ -97,6 +128,7 @@ export class EditView {
             if (tab instanceof ImportEditTab) return;
             tab.init(this.application);
         });
+        this.updateHeader();
     }
 
     bindActions(root) {

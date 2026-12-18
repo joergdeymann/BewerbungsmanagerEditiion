@@ -165,3 +165,13 @@ Das ist der Url Prompt, den knann ich erst später prüfen
 .input-prompt .field:has(textarea) {
    flex: 1;
 }
+/* Hinweis zur Postleitzahl (ZipAssist): Ort/Straße passen nicht - Speichern bleibt möglich */
+.zip-warning {
+   grid-column: 1 / -1;
+   margin: 4px 0 0;
+   padding: 6px 10px;
+   border-radius: 6px;
+   background: #fef3c7;
+   color: #92400e;
+   font-size: 13px;
+}

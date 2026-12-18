@@ -287,3 +287,5 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   max. 600 Zeilen à 2000 Zeichen); GET /jobboard-samples liefert statt `text` nur `textLines` (Anzahl).
 - Ab App 1.00.0105 / Server 1.00.0020: Konto (data/accounts) zusätzlich `mailTest: { enabled, email, pending?: { email, codeHash, expires, tries } }`
   (Testmodus für Bewerbungs-Mails); /api/account/me liefert `mailTest: { enabled, email, pendingEmail }`. Im Browser: js/store/MailTestMode.js.
+- Ab App 1.00.0110: Firma (company) zusätzlich `careerUrl` (Karriereportal, beim Import gefunden) und `emailFromImprint`
+  (E-Mail nur aus dem Impressum; wird beim Ändern der E-Mail von Hand false).

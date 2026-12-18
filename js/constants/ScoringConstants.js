@@ -3,6 +3,11 @@
  * Zum Feinabstimmen an echten Seiten (Adminbereich → Verbesserungen, testdata/jobboards).
  */
 export class ScoringConstants {
+    // LinkedIn: Überschrift des Firmenkastens und Zeile mit dem Namen in den Einblicken
+    static BOX_HEADING_REGEX = /^über (?:dieses|das) unternehmen$/i;
+    static BOX_FOLLOW_REGEX = /^(?:folgen|[\d.]+\s+follower(?::innen)?)$/i;
+    static INSIGHTS_NAME_REGEX = /^einstellungsanalysen von (.+?) freischalten$/i;
+
     static POINTS = {
         structured: 12,   // Stellendaten der Seite (schema.org JobPosting, Arbeitsagentur)
         impressum: 4,     // Fund auf einer Impressum-Seite
@@ -13,6 +18,8 @@ export class ScoringConstants {
         perPage: 2,       // je Seite, auf der der Name / die Adresse vorkommt (höchstens MAX_PAGES_COUNTED)
         zipCity: 3,       // PLZ und Ort in einer Zeile
         withStreet: 2,    // ... mit Straße und Hausnummer in derselben oder der Zeile davor
+        box: 10,          // LinkedIn-Kasten "Über dieses Unternehmen": Name direkt darunter (vor "Folgen")
+        insights: 6,      // LinkedIn "Einstellungsanalysen von <Name> freischalten"
         tooLong: -4,      // Name mit mehr als NAME_LONG_WORDS Wörtern
         genericStart: -6  // Name beginnt mit einem allgemeinen Wort ("Karriere", "Einstellungsanalysen" ...)
     };

@@ -19,6 +19,7 @@ export class CompanyEditTab extends BaseEditTab {
         this.set("companySize", company?.size);
         this.set("founded", company?.founded);
         this.set("website", company?.website);
+        this.set("careerUrl", company?.careerUrl);
         this.set("companyEmail", company?.email);
         this.set("companyPhone", company?.phone);
         this.set("street", company?.address?.street?.name);
@@ -47,7 +48,11 @@ export class CompanyEditTab extends BaseEditTab {
         application.company.size = this.get("companySize");
         application.company.founded = this.get("founded");
         application.company.website = this.get("website");
-        application.company.email = this.get("companyEmail");
+        application.company.careerUrl = this.get("careerUrl");
+        // Von Hand geänderte E-Mail stammt nicht mehr aus dem Impressum
+        const email = this.get("companyEmail");
+        if (email !== application.company.email) application.company.emailFromImprint = false;
+        application.company.email = email;
         application.company.phone = this.get("companyPhone");
         application.company.verifiedAt = this.get("verifiedAt");
         application.company.description = this.get("companyDescription");
