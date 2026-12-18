@@ -1,4 +1,5 @@
 import { MailTestMode } from "./store/MailTestMode.js";
+import { ZipAssist } from "./ui/ZipAssist.js";
 import { VerifyPrompt } from "./views/windows/VerifyPrompt.js";
 import { Router } from "./core/Router.js";
 import { NavigationState } from "./core/NavigationState.js";
@@ -101,6 +102,9 @@ const router = new Router(root, {
     // Link am Ende abbestellbarer E-Mails (ohne Anmeldung)
     "/abbestellen/:topic/:key": (params) => new UnsubscribeView(params.topic, params.key)
 });
+
+// Postleitzahl: Ort automatisch, Warnung bei unpassendem Ort/Straße (alle Adressformulare)
+ZipAssist.install();
 
 // Link "Einstellungen → Konto → E-Mails" im Hinweis und beim Anschreiben
 MailTestMode.bindSettingsLink();

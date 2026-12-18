@@ -91,7 +91,7 @@ AI/
     │   ├── overview/     # ApplicationCardTemplate.js, OverviewTemplate.js
     │   ├── skills/       # SkillsTemplate.js
     │   └── windows/      # Call-, Contact-, Info-, Input-, Url-, VerifyPromptTemplate
-    ├── ui/               # Datenfluss zwischen Models und Views
+    ├── ui/               # Datenfluss zwischen Models und Views; ZipAssist.js (PLZ -> Ort, Prüfung Straße/Ort)
     │   ├── detail/       # UiCompany.js, UiContact.js, UiJob.js
     │   ├── edit/         # CompanyImageList.js, ImportStatus.js
     │   ├── overview/     # OverviewFilter.js

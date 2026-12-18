@@ -128,6 +128,10 @@ export class CoverLetterSectionEvent {
             openTexts: this.openTexts,
             emailTo: this.controller.emailRecipient(this.application),
             mailTest: MailTestMode.active ? MailTestMode.state.email : "",
+            // Empfänger = Firmen-E-Mail aus dem Impressum (kein Ansprechpartner mit eigener Adresse)?
+            emailFromImprint: Boolean(this.application.company?.emailFromImprint
+                && this.controller.emailRecipient(this.application) === String(this.application.company?.email ?? "").trim()),
+            careerUrl: /^https?:\/\//i.test(this.application.company?.careerUrl ?? "") ? this.application.company.careerUrl : "",
             check: this.check,
             promptText: task.full,
             promptLength: task.full.length,

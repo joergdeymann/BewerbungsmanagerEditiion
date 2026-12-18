@@ -63,7 +63,8 @@ export class ApplicationTemplate extends DetailBaseTemplate {
                 <div class="field-grid"> 
                     <div class="field field-ultra-wide"> 
                         <label>Portal</label> 
-                        <p>${this.link(portalEntry?.entry?.website)}</p>  
+                        <p>${this.link(portalEntry?.entry?.website || application.company?.careerUrl)}</p>  
+                        ${!portalEntry?.entry?.website && application.company?.careerUrl ? `<p class="muted">Karriereportal der Firma (beim Import gefunden)${application.company?.emailFromImprint ? " - die E-Mail-Adresse stammt nur aus dem Impressum, bewirb dich besser hier" : ""}</p>` : ""}
                     </div> 
                      
                     <div class="field">  
