@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0015";
+    static VERSION = "1.00.0017";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,17 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0017", date: "2026-12-18", changes: [
+                "Prüfung der Verbindung zum Testdaten-Repository (POST /api/admin/check, Ziel testdata): Repository privat und erreichbar, Schreibrecht, Branch vorhanden - liest nur, schreibt nichts"
+            ]
+        },
+        {
+            version: "1.00.0016", date: "2026-12-18", changes: [
+                "Beispielseiten ins private Testdaten-Repository (server/admin/TestdataUploader.js): GitHub-Schnittstelle Contents, Schlüssel nur aus TESTDATA_GITHUB_TOKEN (fine-grained, nur Testdaten-Repository), Repository TESTDATA_GITHUB_REPO (Standard joergdeymann/BewerbungsmanagerTestdata), Branch TESTDATA_GITHUB_BRANCH (main)",
+                "SampleStore: Übertragung im Hintergrund nach dem Speichern, Ergebnis in der .json, POST /api/admin/jobboard-samples/upload-pending, Schalter uploadEnabled; Dateinamen aus dem letzten Teil der Adresse"
+            ]
+        },
         {
             version: "1.00.0015", date: "2026-12-18", changes: [
                 "Beispielseiten der Jobbörsen beim Import des Admins sammeln (server/admin/SampleStore.js, data/jobboard-samples/<portal>/): GET/POST /api/admin/jobboard-samples(/state|/file|/zip|/delete), je Portal höchstens 30, ZIP ohne Fremdpaket (server/admin/ZipWriter.js)"

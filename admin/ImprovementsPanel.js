@@ -39,7 +39,7 @@ export class ImprovementsPanel {
                     ${item.fields?.length ? `<details><summary>Feldnamen der letzten Antwort (${item.fields.length})</summary><p class="admin-improvement-fields">${item.fields.map(esc).join(", ")}</p></details>` : ""}
                 </div>`;
         }).join("");
-        let samples = { samples: {}, enabled: true };
+        let samples = { samples: {}, enabled: true, upload: { configured: false } };
         try {
             const response = await fetch("/api/admin/jobboard-samples", { cache: "no-store" });
             if (response.ok) samples = await response.json();
@@ -54,7 +54,8 @@ export class ImprovementsPanel {
                 <tr>
                     <td>${esc(names[board] ?? board)}</td>
                     <td><a href="${esc(entry.url)}" target="_blank" rel="noopener">${esc(entry.recognized?.title || entry.url)}</a><br><small class="muted">${esc(new Date(entry.savedAt).toLocaleString("de-DE"))} · ${esc(entry.recognized?.company || "-")} · ${esc(entry.recognized?.city || "-")} · ${esc(entry.recognized?.lines ?? 0)} Zeilen</small></td>
-                    <td>${missing.length ? `<span class="admin-improvement-state admin-improvement-state--warn">fehlt: ${missing.map(key => label[key]).join(", ")}</span>` : '<span class="admin-improvement-state admin-improvement-state--ok">erkannt</span>'}</td>
+                    <td>${missing.length ? `<span class="admin-improvement-state admin-improvement-state--warn">fehlt: ${missing.map(key => label[key]).join(", ")}</span>` : '<span class="admin-improvement-state admin-improvement-state--ok">erkannt</span>'}
+                        ${samples.upload?.configured ? (entry.upload?.at ? '<br><small class="muted">↑ übertragen</small>' : entry.upload?.error ? `<br><small class="admin-warning-text" title="${esc(entry.upload.error)}">↑ Fehler</small>` : '<br><small class="muted">↑ wartet</small>') : ""}</td>
                     <td class="admin-improvement-actions">
                         <a class="admin-link" download href="/api/admin/jobboard-samples/file?board=${encodeURIComponent(board)}&name=${encodeURIComponent(entry.name)}">HTML ↓</a>
                         <button type="button" class="secondary" data-sample-delete="${esc(board)}|${esc(entry.name)}">Löschen</button>
@@ -62,13 +63,24 @@ export class ImprovementsPanel {
                 </tr>`;
         })).join("");
         const sampleCount = Object.values(samples.samples).reduce((sum, entries) => sum + entries.length, 0);
+        const pending = Object.values(samples.samples).flat().filter(entry => !entry.upload?.at).length;
+        const upload = samples.upload ?? { configured: false };
+        const errors = Object.values(samples.samples).flat().map(entry => entry.upload?.error).filter(Boolean);
+        const uploadHtml = upload.configured
+            ? `<div class="admin-improvement-upload">
+                    <label class="admin-restart-check"><input type="checkbox" data-sample-upload ${upload.enabled ? "checked" : ""}> Neue Seiten automatisch ins private Testdaten-Repository <code>${esc(upload.repo)}</code> (Branch ${esc(upload.branch)}) übertragen</label>
+                    ${pending && upload.enabled ? `<button type="button" class="secondary" data-sample-upload-pending>Noch nicht übertragene jetzt übertragen (${pending})</button>` : ""}
+                    ${errors.length ? `<p class="admin-warning">Letzter Fehler: ${esc(errors[errors.length - 1])}</p>` : ""}
+               </div>`
+            : `<p class="muted">Übertragung ins private Testdaten-Repository: <strong>nicht eingerichtet</strong>. In Plesk die Umgebungsvariable <code>TESTDATA_GITHUB_TOKEN</code> setzen (fine-grained Token nur für das Testdaten-Repository, "Contents: Read and write"), optional <code>TESTDATA_GITHUB_REPO</code> (Standard: joergdeymann/BewerbungsmanagerTestdata) - danach den Server neu starten. Anleitung Schritt für Schritt: Reiter <a href="#reiter=einrichtung&schritt=testdata">Einrichtung &rarr; Testdaten-Repository</a>.</p>`;
         const samplesHtml = `
             <div class="admin-card">
                 <div class="admin-improvement-head"><h3>Gesammelte Beispielseiten (${sampleCount})</h3>
                     ${sampleCount ? '<a class="admin-button-link" href="/api/admin/jobboard-samples/zip" download>Alle als ZIP herunterladen</a>' : ""}</div>
                 <label class="admin-restart-check"><input type="checkbox" data-sample-enabled ${samples.enabled ? "checked" : ""}> Beim eigenen Import Seiten von Jobbörsen automatisch sammeln (nur, solange dieser Browser im Adminbereich angemeldet ist)</label>
+                ${uploadHtml}
                 <p class="admin-warning" data-sample-error hidden></p>
-                <p class="muted">Gespeichert in <code>data/jobboard-samples/</code> auf dem Server, je Portal höchstens 30 (die ältesten fallen weg). Die ZIP in den Ordner <code>testdata/</code> des Projekts entpacken - dann prüft <code>npm run test:jobboard</code> jede Seite.</p>
+                <p class="muted">Gespeichert in <code>data/jobboard-samples/</code> auf dem Server (bereinigt: nur die Anzeige, ohne Navigation, Bilder und Hinweise zu deinem Profil), je Portal höchstens 30 (die ältesten fallen weg).</p>
                 ${sampleRows ? `<table class="admin-table admin-improvement-table"><thead><tr><th>Portal</th><th>Seite und Erkanntes</th><th>Stand</th><th></th></tr></thead><tbody>${sampleRows}</tbody></table>` : '<p class="muted">Noch keine gesammelt - importiere eine Anzeige von einer Jobbörse.</p>'}
             </div>`;
         const rows = data.boards.map(board => `
@@ -110,6 +122,20 @@ export class ImprovementsPanel {
     bind() {
         const toggle = this.container.querySelector("[data-sample-enabled]");
         if (toggle) toggle.onchange = () => this.post("/jobboard-samples/state", { enabled: toggle.checked }).catch(error => this.showError(error.message));
+        const upload = this.container.querySelector("[data-sample-upload]");
+        if (upload) upload.onchange = () => this.post("/jobboard-samples/state", { uploadEnabled: upload.checked }).then(() => this.render()).catch(error => this.showError(error.message));
+        const pending = this.container.querySelector("[data-sample-upload-pending]");
+        if (pending) pending.onclick = async () => {
+            pending.disabled = true;
+            pending.textContent = "Wird übertragen ...";
+            try {
+                await this.post("/jobboard-samples/upload-pending", {});
+                this.render();
+            } catch (error) {
+                pending.disabled = false;
+                this.showError(error.message);
+            }
+        };
         this.container.querySelectorAll("[data-sample-delete]").forEach(button => {
             button.onclick = async () => {
                 const [board, name] = button.dataset.sampleDelete.split("|");

@@ -147,6 +147,7 @@ export class SetupGuide {
             "test-mail": `<form class="setup-action" data-action="test-mail"><input type="email" name="to" placeholder="deine@adresse.de" required><button type="submit" class="secondary">Testmail senden</button></form>`,
             "mail-dns": `<button type="button" class="secondary" data-action="mail-dns">Spam-Schutz prüfen (SPF, DKIM, DMARC)</button>`,
             "check-paypal": `<button type="button" class="secondary" data-action="check" data-target="paypal">Verbindung zu PayPal prüfen</button>`,
+            "check-testdata": `<button type="button" class="secondary" data-action="check" data-target="testdata">Verbindung zum Testdaten-Repository prüfen</button> <a class="button secondary" href="#reiter=verbesserungen">Zu den Beispielseiten</a>`,
             "check-stripe": `<button type="button" class="secondary" data-action="check" data-target="stripe">Verbindung zu Stripe prüfen</button>`,
             "invoice-preview": `<a class="button secondary" href="/api/admin/invoice-preview" target="_blank" rel="noopener">Musterrechnung ansehen</a> <a class="button secondary" href="/api/admin/invoice-preview?format=xml" download>Muster-E-Rechnung (XML)</a>`,
             "netcup-guide": `<a class="button secondary" href="/admin/netcup-einstellungen.html" target="_blank">netcup-Anleitung öffnen</a>`,

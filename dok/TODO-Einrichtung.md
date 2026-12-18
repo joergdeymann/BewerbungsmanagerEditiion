@@ -136,8 +136,9 @@ Ohne Stripe läuft "Mit Kreditkarte bezahlen" über die Gastzahlung von PayPal.
 
 ## 8. Optional
 
-- [ ] **LinkedIn über den Server-Chrome** (nur für dich als Admin): Chrome auf dem Server installieren,
-      einmal über SSH-Tunnel anmelden (siehe `AI/workflow/OpenFeatures.md`). Für alle anderen reicht das Lesezeichen.
+- [ ] **Testdaten-Repository**: gesammelte Beispielseiten automatisch ins private GitHub-Repository übertragen -
+      Umgebungsvariable `TESTDATA_GITHUB_TOKEN` (optional `TESTDATA_GITHUB_REPO`, `TESTDATA_GITHUB_BRANCH`), Anleitung im
+      Adminbereich → Einrichtung → "Testdaten-Repository".
 - [ ] **Lesezeichen** "Stelle importieren" auf der neuen Adresse neu anlegen (Reiter Import) - das alte zeigt auf localhost.
 
 ## 9. Abschluss-Test auf dem Server

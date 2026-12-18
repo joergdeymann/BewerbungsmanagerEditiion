@@ -280,3 +280,6 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   Bewerbungshinweise), job.wage.tariff (string, Tarif/Eingruppierung). Einsortieren: js/analysis/parser/SectionSorter.js,
   Regeln/Punkte: js/constants/SectionSortConstants.js (neue Überschriften-Abschnitte "intro" und "other").
 - Ab App 1.00.0099: contacts[].addressForm ("du" oder "" = Sie) - Anrede im Anschreiben.
+- Ab App 1.00.0101 / Server 1.00.0016: data/jobboard-samples/settings.json zusätzlich { uploadEnabled }; je Seite in der
+  .json `upload: { at, path }` oder `{ error, triedAt }`. Testdaten-Repository (privat): joergdeymann/BewerbungsmanagerTestdata,
+  Ablage jobboards/<portal>/<name>.html + .json. Umgebung: TESTDATA_GITHUB_TOKEN, TESTDATA_GITHUB_REPO, TESTDATA_GITHUB_BRANCH.

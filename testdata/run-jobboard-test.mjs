@@ -13,6 +13,7 @@ import { Analyzer } from "../js/analysis/Analyzer.js";
 import { Improvements } from "../server/admin/Improvements.js";
 import { ImportInboxHandler } from "../server/ImportInboxHandler.js";
 import { SampleStore } from "../server/admin/SampleStore.js";
+import { TestdataUploader } from "../server/admin/TestdataUploader.js";
 import { execFileSync } from "node:child_process";
 import { Readable } from "node:stream";
 import os from "node:os";
@@ -129,6 +130,60 @@ check("Beispielseiten: Erkanntes gespeichert, keine Pfade außerhalb, ZIP mit jo
     && (zipList === "(unzip fehlt)" || (zipList.includes("jobboards/stepstone/") && zipList.includes(".html") && zipList.includes(".json")))
     && enabledBefore === true && enabledAfter === false);
 
+// ---------- Übertragung ins private Testdaten-Repository (server/admin/TestdataUploader.js) ----------
+const ghCalls = [];
+const ghFetch = async (url, options = {}) => {
+    ghCalls.push({ url, method: options.method ?? "GET", auth: options.headers?.Authorization, body: options.body ? JSON.parse(options.body) : null });
+    if ((options.method ?? "GET") === "GET") return url.includes("vorhanden") ? { ok: true, status: 200, json: async () => ({ sha: "abc123" }) } : { ok: false, status: 404 };
+    return url.includes("verboten") ? { ok: false, status: 403 } : { ok: true, status: 201, json: async () => ({}) };
+};
+const noToken = new TestdataUploader({ env: {}, fetch: ghFetch });
+const uploader = new TestdataUploader({ env: { TESTDATA_GITHUB_TOKEN: "geheim-123", TESTDATA_GITHUB_REPO: "joergdeymann/BewerbungsmanagerTestdata" }, fetch: ghFetch });
+const upDir = fs.mkdtempSync(path.join(os.tmpdir(), "bm-upload-"));
+const upStore = new SampleStore({ dataDir: upDir, uploader });
+await upStore.save({ url: "https://www.stepstone.de/stellenangebote--Koch-vorhanden--9-inline.html", board: "stepstone", html: "<html>Koch</html>", recognized: { title: "Koch" } });
+await upStore.uploading;
+const upList = (await upStore.list()).stepstone;
+const putCalls = ghCalls.filter(call => call.method === "PUT");
+let badName = "";
+try { await uploader.upload("stepstone", "../../x", "<html>", {}); } catch (error) { badName = error.message; }
+const stateText = JSON.stringify(await upStore.state());
+await upStore.setUploadEnabled(false);
+const offState = await upStore.state();
+const callsBefore = ghCalls.length;
+await upStore.save({ url: "https://www.stepstone.de/stellenangebote--Koch--10-inline.html", board: "stepstone", html: "<html>Koch 2</html>" });
+await upStore.uploading;
+const callsAfterOff = ghCalls.length;
+const failUploader = new TestdataUploader({ env: { TESTDATA_GITHUB_TOKEN: "x", TESTDATA_GITHUB_REPO: "joergdeymann/verboten" }, fetch: ghFetch });
+const failStore = new SampleStore({ dataDir: path.join(upDir, "fail"), uploader: failUploader });
+await failStore.save({ url: "https://www.stepstone.de/stellenangebote--Koch--11-inline.html", board: "stepstone", html: "<html>x</html>" });
+await failStore.uploading;
+const failedUpload = (await failStore.list()).stepstone[0].upload;
+fs.rmSync(upDir, { recursive: true, force: true });
+check("Testdaten-Repository: ohne Schlüssel aus; mit Schlüssel .html und .json nach jobboards/<portal>/ im eigenen Repository, vermerkt",
+    !noToken.configured && putCalls.length === 2 && putCalls.every(call => call.url.startsWith("https://api.github.com/repos/joergdeymann/BewerbungsmanagerTestdata/contents/jobboards/stepstone/") && call.auth === "Bearer geheim-123" && call.body.branch === "main")
+    && Buffer.from(putCalls[0].body.content, "base64").toString() === "<html>Koch</html>" && upList[0].upload?.path?.startsWith("jobboards/stepstone/"));
+check("Testdaten-Repository: Schlüssel nie im Stand, keine fremden Pfade, abschaltbar, Fehler verständlich vermerkt",
+    !stateText.includes("geheim") && badName.includes("Ungültig") && offState.upload.enabled === false && callsAfterOff === callsBefore && failedUpload?.error?.includes("darf nicht schreiben") && !failedUpload.at);
+
+// Verbindung prüfen (Einrichtung → Testdaten-Repository): nur lesen
+const checkFetch = (repo, branchOk) => async (url, options = {}) => {
+    if ((options.method ?? "GET") !== "GET") throw new Error("darf nicht schreiben");
+    if (url.includes("/branches/")) return { ok: branchOk, status: branchOk ? 200 : 404 };
+    return repo ? { ok: true, status: 200, json: async () => repo } : { ok: false, status: 401 };
+};
+const env = { TESTDATA_GITHUB_TOKEN: "geheim-123" };
+const okCheck = await new TestdataUploader({ env, fetch: checkFetch({ private: true, permissions: { push: true } }, true) }).check();
+const readOnly = await new TestdataUploader({ env, fetch: checkFetch({ private: true, permissions: { push: false } }, true) }).check();
+const publicRepo = await new TestdataUploader({ env, fetch: checkFetch({ private: false, permissions: { push: true } }, true) }).check();
+const noBranch = await new TestdataUploader({ env, fetch: checkFetch({ private: true, permissions: { push: true } }, false) }).check();
+const badKey = await new TestdataUploader({ env, fetch: checkFetch(null, true) }).check();
+const missing = await new TestdataUploader({ env: {}, fetch: checkFetch(null, true) }).check();
+check("Testdaten-Repository prüfen: Schreibrecht, privat, Branch, Schlüssel - verständlich und ohne Schlüssel im Text",
+    okCheck.ok && !readOnly.ok && readOnly.message.includes("Read and write") && !publicRepo.ok && publicRepo.message.includes("öffentlich")
+    && !noBranch.ok && noBranch.message.includes("TESTDATA_GITHUB_BRANCH") && !badKey.ok && badKey.message.includes("Schlüssel ab")
+    && !missing.ok && missing.message.includes("TESTDATA_GITHUB_TOKEN") && ![okCheck, readOnly, badKey].some(result => result.message.includes("geheim")));
+
 // ---------- Übergabe vom Lesezeichen an ein neues App-Fenster (server/ImportInboxHandler.js) ----------
 const inboxDir = fs.mkdtempSync(path.join(os.tmpdir(), "bm-inbox-"));
 let inboxClock = Date.parse("2026-12-18T10:00:00Z");
@@ -220,6 +275,21 @@ if (JSDOM) {
     check("Arbeitsagentur -> Analyse: Titel, Firma, Vollzeit", aaAnalysed.job.title === "Koch / Köchin (m/w/d)" && aaAnalysed.company.name === "Gasthaus Muster GmbH" && aaAnalysed.job.workModel.type.includes("Vollzeit"));
     check("Arbeitsagentur: Beschreibung als HTML wird zu Zeilen mit Aufzählung",
         ArbeitsagenturImporter.descriptionLines("<p>Hallo</p><ul><li>Eins</li><li>Zwei</li></ul>").join("|") === "Hallo|• Eins|• Zwei");
+
+    // Bereinigen vor dem Speichern/Übertragen (SampleCollector.clean): nichts Persönliches, Anzeige bleibt erkennbar
+    const { SampleCollector } = await import("../js/io/SampleCollector.js");
+    const personal = `<html><head><script>track()</script>${script}</head><body>
+        <header class="global-nav"><a href="/in/me">Max Beispielnutzer</a><img src="https://media.example/me.jpg"></header>
+        <main><div class="jobs-details"><h1>Softwareentwickler &amp; Webentwickler (m/w/d)</h1><p>Muster Software GmbH · Osnabrück</p>
+        <div class="job-details-premium">Ihr Profil passt zu 8 von 10 Anforderungen</div>
+        <p>Heben Sie sich von Ihren Mitbewerber:innen ab</p>${description}
+        <button data-tracking="apply">Jetzt bewerben</button></div></main>
+        <aside class="scaffold-layout__aside"><p>Personen, die Sie kennen könnten: Erika Beispiel</p></aside></body></html>`;
+    const cleaned = SampleCollector.clean(personal);
+    const cleanedResult = importer.extract(cleaned, "https://www.linkedin.com/jobs/view/123/");
+    check("Bereinigt: ohne Name im Kopf, Bild, Seitenleiste, Profil-Hinweise, Tracking - Anzeige und Stellendaten bleiben",
+        !/Beispielnutzer|me\.jpg|Erika|Profil passt|Mitbewerber|track\(\)|data-tracking/.test(cleaned) && cleaned.includes("application/ld+json")
+        && cleanedResult.text.includes("Entwicklung von Webanwendungen mit JavaScript") && cleanedResult.lines[0] === "Softwareentwickler & Webentwickler (m/w/d)");
 
     // Beispielseiten echter Portale (vom Benutzer gespeichert): jede muss Titel und Text liefern
     const samplesDir = new URL("./jobboards/", import.meta.url);

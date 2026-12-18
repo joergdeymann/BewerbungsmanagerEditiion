@@ -1089,3 +1089,5 @@ body.admin-page {
 .admin-button-link { display: inline-block; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; text-decoration: none; font-size: 0.9rem; }
 .admin-button-link:hover { background: #f1f5f9; }
 .admin-link { color: #1d4ed8; }
+.admin-improvement-upload { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.admin-warning-text { color: #b45309; }

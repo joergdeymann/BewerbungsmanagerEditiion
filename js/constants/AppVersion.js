@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0100";
+    static VERSION = "1.00.0102";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,18 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0102", date: "2026-12-18", changes: [
+                "Adminbereich → Einrichtung: neuer Schritt \"Testdaten-Repository (optional)\" mit Anleitung für den GitHub-Schlüssel, die Umgebungsvariablen in Plesk (auch die optionalen) und Knopf zum Prüfen der Verbindung",
+                "Verweise zwischen den Reitern im Adminbereich (z.B. von Verbesserungen zur Anleitung) öffnen den Reiter direkt"
+            ]
+        },
+        {
+            version: "1.00.0101", date: "2026-12-18", changes: [
+                "Adminbereich → Verbesserungen: gesammelte Beispielseiten werden automatisch ins private Testdaten-Repository übertragen (wenn in Plesk eingerichtet), mit Stand je Seite und Knopf für noch nicht übertragene",
+                "Beispielseiten werden vor dem Speichern bereinigt: nur die Anzeige, ohne Navigation, Seitenleisten, Bilder, Formulare und Hinweise zum eigenen Profil"
+            ]
+        },
         {
             version: "1.00.0100", date: "2026-12-18", changes: [
                 "Mehr Fachbegriffe werden erkannt: EIM, LLM/LLMs, RAG, KI, COBOL, Oracle SQL, PL/SQL, Unix, Mainframe, SAP, Python u.v.m. - in der richtigen Schreibweise",

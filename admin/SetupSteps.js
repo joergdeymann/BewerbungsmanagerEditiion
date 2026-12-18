@@ -218,6 +218,23 @@ export const SETUP_STEPS = [
         ]
     },
     {
+        id: "testdata",
+        title: "Testdaten-Repository (optional)",
+        intro: "Damit die Erkennung der Jobbörsen besser wird, sammelt der Adminbereich die Anzeigen, die du selbst importierst (Verbesserungen &rarr; Gesammelte Beispielseiten). Mit dieser Einrichtung landen sie zusätzlich automatisch in einem eigenen, <strong>privaten</strong> GitHub-Repository - dort kann Claude sie lesen. Übertragen wird nur die bereinigte Anzeige (ohne Navigation, Bilder und Hinweise zu deinem Profil) und was die App erkannt hat.",
+        steps: [
+            "<strong>Privates Repository anlegen</strong> (einmalig, ist bereits erledigt): <code>joergdeymann/BewerbungsmanagerTestdata</code>, Sichtbarkeit <strong>Private</strong>, mit einem ersten Commit (z.B. README) - ohne Commit gibt es noch keinen Branch <code>main</code>.",
+            "<strong>Schlüssel bei GitHub erstellen:</strong> oben rechts Profilbild &rarr; <strong>Settings</strong> (die des Kontos, nicht die des Repositorys) &rarr; links ganz unten <strong>Developer settings</strong> &rarr; <strong>Personal access tokens &rarr; Fine-grained tokens &rarr; Generate new token</strong>. Direkt: <a href=\"https://github.com/settings/personal-access-tokens/new\" target=\"_blank\" rel=\"noopener\">github.com/settings/personal-access-tokens/new</a>",
+            "<strong>Token name:</strong> z.B. <code>BewerbungsmanagerTestdata</code>. <strong>Expiration:</strong> ein Datum (z.B. 1 Jahr) - danach hier wieder einen neuen eintragen. <strong>Repository access:</strong> \"Only select repositories\" &rarr; nur <code>BewerbungsmanagerTestdata</code> (nie das App-Repository). <strong>Permissions &rarr; Repository permissions &rarr; Contents: Read and write</strong> - sonst nichts (Metadata \"Read\" setzt GitHub selbst). <strong>Generate token</strong> und den Schlüssel sofort kopieren - GitHub zeigt ihn nur einmal.",
+            "<strong>Wichtig:</strong> \"Secrets\" bei GitHub (Repository &rarr; Settings &rarr; Secrets and variables) gelten nur für GitHub Actions - der Server in Plesk sieht sie nicht. Dort darf der Schlüssel zusätzlich liegen, nötig ist aber der Eintrag in Plesk.",
+            "<strong>In Plesk eintragen:</strong> Websites &amp; Domains &rarr; Subdomain &rarr; <strong>Node.js</strong> &rarr; \"Benutzerdefinierte Umgebungsvariablen\" &rarr; hinzufügen:<pre data-copy>TESTDATA_GITHUB_TOKEN</pre>als Name, als Wert den kopierten Schlüssel (<code>github_pat_...</code>). Den Schlüssel nirgends sonst einfügen (nicht in Chats, Mails oder Dateien im App-Repository).",
+            "<strong>Optional</strong> (nur nötig, wenn es anders heißen soll als die Standardwerte):<br><code>TESTDATA_GITHUB_REPO</code> = Besitzer/Name des Repositorys, Standard <code>joergdeymann/BewerbungsmanagerTestdata</code><br><code>TESTDATA_GITHUB_BRANCH</code> = Branch, in den geschrieben wird, Standard <code>main</code> (z.B. <code>testdata</code>, wenn <code>main</code> frei bleiben soll - der Branch muss im Repository schon existieren)<pre data-copy>TESTDATA_GITHUB_REPO=joergdeymann/BewerbungsmanagerTestdata\nTESTDATA_GITHUB_BRANCH=main</pre>",
+            "<strong>App neu starten</strong> (Node.js &rarr; \"App neu starten\" oder Version &rarr; Neustart) - Umgebungsvariablen gelten erst nach einem Neustart. Dann unten <strong>\"Verbindung zum Testdaten-Repository prüfen\"</strong>: es wird nur gelesen, nichts geschrieben.",
+            "<strong>Bereits gesammelte Seiten übertragen:</strong> Verbesserungen &rarr; Gesammelte Beispielseiten &rarr; \"Noch nicht übertragene jetzt übertragen\". Neue Seiten gehen danach von selbst hinüber; je Seite steht dort \"↑ übertragen\", \"↑ wartet\" oder \"↑ Fehler\" (mit Grund). Mit dem Haken dort lässt sich das Übertragen jederzeit aus- und einschalten.",
+            "<strong>Ablage im Repository:</strong> <code>jobboards/&lt;portal&gt;/&lt;datum&gt;-&lt;name&gt;.html</code> und <code>.json</code>, je Seite zwei Commits. Läuft der Schlüssel ab, steht bei den Seiten \"GitHub lehnt den Schlüssel ab\" - dann einen neuen erstellen, in Plesk ersetzen, neu starten und die wartenden Seiten übertragen."
+        ],
+        actions: ["check-testdata"]
+    },
+    {
         id: "security",
         title: "Sicherheit und Admin-Zugang",
         intro: "Der Adminbereich ist nur direkt am Server erreichbar - von außen über nginx gibt es ihn nicht.",

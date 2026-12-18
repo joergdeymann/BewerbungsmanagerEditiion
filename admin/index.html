@@ -206,6 +206,17 @@
         }
         document.querySelectorAll("[data-tab]").forEach(tab => { tab.onclick = () => openTab(tab.dataset.tab); });
         openTab(new URLSearchParams(location.hash.slice(1)).get("reiter") || "einrichtung");
+        // Verweise zwischen den Reitern (z.B. #reiter=einrichtung&schritt=testdata)
+        window.addEventListener("hashchange", () => {
+            const params = new URLSearchParams(location.hash.slice(1));
+            const name = params.get("reiter");
+            if (!name || !document.querySelector(`[data-tab="${CSS.escape(name)}"]`)) return;
+            openTab(name);
+            if (name === "einrichtung" && params.get("schritt")) {
+                guide.current = SetupGuide.readStep();
+                guide.render();
+            }
+        });
 
         const status = document.getElementById("adminStatus");
         const run = (label, action) => async () => {
