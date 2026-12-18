@@ -57,8 +57,10 @@ export class AiHandler {
         this.limiter = limiter ?? new RateLimiter(10, 10 * 60 * 1000, now);
     }
 
+    /** Mistral-Schlüssel für Anschreiben; ein Claude-Schlüssel (sk-ant-) wird dafür nie verwendet. */
     get serviceKey() {
-        return String(this.env.AI_API_KEY ?? "").trim();
+        const key = String(this.env.AI_API_KEY ?? "").trim();
+        return AiHandler.isClaudeKey(key) ? "" : key;
     }
 
     get model() {
@@ -77,8 +79,14 @@ export class AiHandler {
     }
 
     /** KI des Bewerbungsmanagers eingerichtet (Schlüssel des Betreibers)? Ohne: kein Aufladen, kein Guthaben-Bereich. */
+    /** KI für Anschreiben (Mistral) eingerichtet? Ein versehentlich eingetragener Claude-Schlüssel zählt nicht. */
     static serviceFromEnv(env = process.env) {
-        return String(env.AI_API_KEY ?? "").trim() !== "";
+        const key = String(env.AI_API_KEY ?? "").trim();
+        return key !== "" && !AiHandler.isClaudeKey(key);
+    }
+
+    static isClaudeKey(value) {
+        return /^sk-ant-/i.test(String(value ?? "").trim());
     }
 
     get baseUrl() {

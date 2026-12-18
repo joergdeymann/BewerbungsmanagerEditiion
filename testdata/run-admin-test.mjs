@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { SettingsStore } from "../server/admin/SettingsStore.js";
+import { AiHandler } from "../server/ai/AiHandler.js";
 import { AdminHandler } from "../server/admin/AdminHandler.js";
 import { SETTINGS } from "../server/admin/SettingsDefinitions.js";
 import { SETUP_STEPS } from "../admin/SetupSteps.js";
@@ -236,6 +237,14 @@ const checks = [
     ["Umzug: alter PayPal-Satz in den Satz des Modus (Live), Stripe nach Schlüssel (sk_live -> Live, Modus Live)", migratedFile.PAYPAL_LIVE_CLIENT_ID === "alt-id" && migratedFile.PAYPAL_LIVE_CLIENT_SECRET === "alt-secret" && migratedFile.PAYPAL_LIVE_WEBHOOK_ID === "WH" && migratedFile.PAYPAL_CLIENT_ID === undefined && migratedFile.STRIPE_LIVE_SECRET_KEY === "sk_live_alt" && migratedFile.STRIPE_LIVE_WEBHOOK_SECRET === "whsec_alt" && migratedFile.STRIPE_MODE === "live" && migratedFile.STRIPE_SECRET_KEY === undefined],
     ["Umschalten: Modus wählt den Satz, der andere bleibt für begonnene Zahlungen erhalten", providers.paypal.mode === "live" && providers.paypal.clientId === "alt-id" && providers.stripe.secretKey === "sk_live_alt" && switched.paypal.mode === "sandbox" && switched.paypal.clientId === "sb-id" && switched.paypalModes.live.clientId === "alt-id" && switched.stripe.secretKey === "sk_test_neu" && switched.stripeModes.live.secretKey === "sk_live_alt"],
     ["Einstellungsdatei mit altem einzelnen Satz gilt weiter (für den eingestellten Modus)", legacyEnv.paypal.clientId === "datei-id" && legacyEnv.paypalModes.live.clientId === "" && legacyEnv.stripe.mode === "test" && legacyEnv.stripe.secretKey === "sk_test_datei"],
+    ["KI-Schlüssel nicht verwechselbar: Claude-Schlüssel bei Mistral abgelehnt bzw. nicht genutzt (mit Hinweis), Claude-Feld nur sk-ant-",
+        SettingsStore.validate(SETTINGS.find(item => item.key === "AI_API_KEY"), "sk-ant-api03-abc")?.includes("Claude-Schlüssel")
+        && SettingsStore.validate(SETTINGS.find(item => item.key === "AI_API_KEY"), "mistral123456") === null
+        && SettingsStore.validate(SETTINGS.find(item => item.key === "ANTHROPIC_API_KEY"), "mistral123456")?.includes("kein Claude-Schlüssel")
+        && SettingsStore.validate(SETTINGS.find(item => item.key === "ANTHROPIC_API_KEY"), "sk-ant-api03-abc") === null
+        && SettingsStore.wrongKey("AI_API_KEY", "sk-ant-x").includes("Entfernen") && SettingsStore.wrongKey("AI_API_KEY", "abc") === ""
+        && AiHandler.serviceFromEnv({ AI_API_KEY: "sk-ant-api03-x" }) === false && AiHandler.serviceFromEnv({ AI_API_KEY: "abc" }) === true
+        && new AiHandler({ env: { AI_API_KEY: "sk-ant-x" } }).serviceKey === ""],
     ["Anleitung: zu jeder Einstellungsgruppe ein Schritt, Schritt-Ids eindeutig", [...settingGroups].every(group => stepGroups.has(group)) && new Set(SETUP_STEPS.map(step => step.id)).size === SETUP_STEPS.length]
 ];
 

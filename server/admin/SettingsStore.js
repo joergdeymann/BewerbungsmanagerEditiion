@@ -113,7 +113,9 @@ export class SettingsStore {
                 value: setting.type === "secret" ? "" : value,
                 masked: setting.type === "secret" ? SettingsStore.mask(value) : undefined,
                 isSet: value !== "",
-                source
+                source,
+                // Hinweis im Feld (ohne den Schlüssel zu zeigen): falscher Anbieter eingetragen
+                warning: SettingsStore.wrongKey(setting.key, value)
             };
         });
     }
@@ -164,8 +166,20 @@ export class SettingsStore {
         }
         if (setting.type === "select" && !setting.options.some(([option]) => option === value)) return "ungültige Auswahl";
         if (setting.key === "BANK_IBAN" && !SettingsStore.validIban(value)) return "IBAN ungültig (Prüfziffer)";
+        // Schlüssel nicht verwechseln: Claude nur für "Fehlende Felder ergänzen", Mistral für Anschreiben
+        if (setting.key === "AI_API_KEY" && /^sk-ant-/i.test(value.trim())) return "das ist ein Claude-Schlüssel - bitte weiter unten bei \"Claude: API-Schlüssel (fehlende Felder beim Import)\" eintragen; hier gehört der Mistral-Schlüssel hin (Anschreiben)";
+        if (setting.key === "ANTHROPIC_API_KEY" && !/^sk-ant-/i.test(value.trim())) return "das ist kein Claude-Schlüssel (er beginnt mit sk-ant-) - Mistral-Schlüssel gehören oben zu \"Mistral: API-Schlüssel\"";
         if (/[\r\n]/.test(value) && setting.type !== "textarea") return "keine Zeilenumbrüche";
         return null;
+    }
+
+    /** Gespeicherter Schlüssel passt nicht zum Feld (Claude bei Mistral oder umgekehrt)? */
+    static wrongKey(key, value) {
+        const text = String(value ?? "").trim();
+        if (!text) return "";
+        if (key === "AI_API_KEY" && /^sk-ant-/i.test(text)) return "Hier steht ein Claude-Schlüssel. Er wird für Anschreiben nicht verwendet - bitte \"Entfernen\" und den Claude-Schlüssel unten bei \"Claude: API-Schlüssel\" eintragen.";
+        if (key === "ANTHROPIC_API_KEY" && !/^sk-ant-/i.test(text)) return "Das ist kein Claude-Schlüssel (er beginnt mit sk-ant-).";
+        return "";
     }
 
     static validIban(value) {

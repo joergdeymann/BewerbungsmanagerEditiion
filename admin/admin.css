@@ -1100,3 +1100,11 @@ body.admin-page {
 .admin-support-window {
    width: min(900px, 100%);
 }
+
+/* Verweis auf ein Feld der Einrichtung (#...&feld=KEY): kurz hervorheben */
+.setup-field--highlight {
+   outline: 3px solid #f59e0b;
+   outline-offset: 4px;
+   border-radius: 6px;
+   transition: outline-color 0.4s;
+}
