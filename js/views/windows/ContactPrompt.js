@@ -35,6 +35,7 @@ export class ContactPrompt {
                     role: overlay.querySelector("#contact-role").value.trim(),
                     email: overlay.querySelector("#contact-email").value.trim(),
                     phone: overlay.querySelector("#contact-phone").value.trim(),
+                    addressForm: overlay.querySelector("#contact-address-form").value,
                     img: overlay.querySelector("#contact-img").value.trim()
                 });
             };

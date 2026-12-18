@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0014";
+    static VERSION = "1.00.0015";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,11 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0015", date: "2026-12-18", changes: [
+                "Beispielseiten der Jobbörsen beim Import des Admins sammeln (server/admin/SampleStore.js, data/jobboard-samples/<portal>/): GET/POST /api/admin/jobboard-samples(/state|/file|/zip|/delete), je Portal höchstens 30, ZIP ohne Fremdpaket (server/admin/ZipWriter.js)"
+            ]
+        },
         {
             version: "1.00.0014", date: "2026-12-18", changes: [
                 "Übergabe vom Lesezeichen an ein neues App-Fenster über den Server (server/ImportInboxHandler.js): POST /api/import-inbox (Formular aus dem Tab der Anzeige) legt die Seite höchstens 10 Minuten in data/import-inbox/ ab, GET /api/import-inbox?token= (nur eigene Seite) liefert sie einmal aus und löscht sie"

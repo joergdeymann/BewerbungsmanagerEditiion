@@ -13,6 +13,9 @@ export class JobModel {
         this.wage = new WageModel();
         this.referenceNumber = "";
         this.tasks = [];
+        // A Jobvorstellung und G Sonstiges (Vergütung, Bewerbungshinweise) - Absätze der Anzeige
+        this.intro = [];
+        this.other = [];
         this.tags = [];
         // Berufsfeld (ProfessionConstants.FIELDS key), beim Import erkannt
         this.field = "";
@@ -29,6 +32,8 @@ export class JobModel {
             wage: this.wage.data,
             referenceNumber: this.referenceNumber,
             tasks: this.tasks,
+            intro: this.intro,
+            other: this.other,
             tags: this.tags,
             field: this.field
         };
@@ -45,6 +50,8 @@ export class JobModel {
         if (raw.wage) this.wage.data = raw.wage;
         this.referenceNumber = raw.referenceNumber ?? this.referenceNumber;
         this.tasks = raw.tasks ?? this.tasks;
+        this.intro = Array.isArray(raw.intro) ? raw.intro : this.intro;
+        this.other = Array.isArray(raw.other) ? raw.other : this.other;
         this.tags = raw.tags ?? this.tags;
         this.field = typeof raw.field === "string" ? raw.field : this.field;
 

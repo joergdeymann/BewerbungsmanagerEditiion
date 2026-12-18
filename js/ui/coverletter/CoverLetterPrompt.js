@@ -31,6 +31,8 @@ export class CoverLetterPrompt {
         const lastname = String(name.lastname ?? "").trim();
         const salutation = String(name.salutation ?? "").trim().toLowerCase();
         const title = String(name.title ?? "").trim();
+        // Per Du ("#gerneperdu" in der Anzeige oder so gewählt): "Hallo Jochen,"
+        if (contact?.addressForm === "du" && name.firstname) return `Hallo ${String(name.firstname).trim()},`;
         if (lastname && /^(frau|fr\.?)$/.test(salutation)) return `Sehr geehrte Frau ${title ? `${title} ` : ""}${lastname},`;
         if (lastname && /^(herr|hr\.?|herrn)$/.test(salutation)) return `Sehr geehrter Herr ${title ? `${title} ` : ""}${lastname},`;
         if (lastname && name.firstname) return `Guten Tag ${String(name.firstname).trim()} ${lastname},`;
@@ -57,6 +59,7 @@ export class CoverLetterPrompt {
             "Persönliche Angaben (Namen, Anschriften, Kontaktdaten) sind in den Texten durch [entfernt] ersetzt - erfinde dafür nichts.",
             "Halte dich genau an diese Regeln:",
             ...rules.map(rule => `- ${rule}`),
+            ...(CoverLetterPrompt.contact(app)?.addressForm === "du" ? ["- Die Firma bietet das Du an: sprich die Leser mit \"du\"/\"ihr\" an (\"euer Team\", \"bei euch\"), nicht mit \"Sie\"."] : []),
             "",
             "Form der Antwort (nur Klartext, kein Markdown außer **fett** für einzelne Wörter, keine Erklärungen davor oder danach):",
             "Zeile 1: \"Betreff: \" und ein kurzer Betreff mit der Stellenbezeichnung" + (app.job?.referenceNumber ? " und der Kennziffer" : "") + ".",

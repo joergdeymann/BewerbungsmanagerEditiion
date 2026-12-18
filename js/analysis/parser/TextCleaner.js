@@ -26,6 +26,7 @@ constructor(text) {
             .filter(e => {
                 const line = e.toLowerCase();
                 return !(
+                    ParserConstants.APPLICANT_COUNT_REGEX.test(line) ||
                     ParserConstants.IGNORE_LINE_MARKERS.anyOf.some(marker => line.includes(marker)) ||
                     ParserConstants.IGNORE_LINE_MARKERS.allOf.some(markers => markers.every(marker => line.includes(marker))) ||
                     ParserConstants.IGNORE_LINE_MARKERS.line.some(marker => line == marker)

@@ -33,6 +33,7 @@ export class JobEditTemplate {
                     <div class="field"><label>Gehalt (von)</label><input id="salaryFrom" type="number" min="0" step="100"></div>
                     <div class="field"><label>Gehalt (bis)</label><input id="salaryTo" type="number" min="0" step="100"></div>
                     <div class="field"><label>Währung</label><input id="salaryCurrency" placeholder="EUR"></div>
+                    <div class="field field-wide"><label>Tarif / Eingruppierung</label><input id="salaryTariff" placeholder="z. B. Tarifgruppe 6 bis außertariflich"></div>
                     <div class="field"><label>Gehaltsart</label>
                         <select id="salaryGross">
                             <option value="">– keine Angabe –</option>
@@ -51,7 +52,9 @@ export class JobEditTemplate {
                     <div class="field"><label>Stadt</label><input id="jobCity" placeholder="Musterstadt"></div>
                     <div class="field"><label>Land</label><input id="jobCountry" placeholder="Deutschland"></div>
                     <div class="field field-ultra-wide"><label>Badges (Zeilengetrennt)</label><textarea id="jobTags" rows="3"></textarea></div>
+                    <div class="field field-ultra-wide"><label>Jobvorstellung (ein Absatz je Zeile)</label><textarea id="jobIntro" rows="4"></textarea></div>
                     <div class="field field-ultra-wide"><label>Aufgaben (Zeilengetrennt)</label><textarea id="tasks" rows="6"></textarea></div>
+                    <div class="field field-ultra-wide"><label>Sonstiges, z. B. Vergütung, Bewerbungshinweise (ein Absatz je Zeile)</label><textarea id="jobOther" rows="4"></textarea></div>
                 </div>
             </section>
         `;

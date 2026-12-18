@@ -30,6 +30,10 @@ export class ContactTemplate extends DetailBaseTemplate {
                     </div>
 
                     <div class="field">
+                        <label>Ansprache:</label>
+                        <p>${HtmlUtils.escape(uiContact.addressForm)}</p>
+                    </div>
+                    <div class="field">
                         <label>Position:</label>
                         <p>${HtmlUtils.escape(uiContact.role || "—")}</p>
                     </div>

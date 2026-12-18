@@ -8,6 +8,8 @@ export class WageModel {
         this.christmas = null;
         this.holidayText = "";
         this.holidayFraction = null;
+        // Tarif / Eingruppierung ("Tarifgruppe 6 bis außertariflich", "TV-L E 11")
+        this.tariff = "";
     }
 
     get holidayIsFraction() {
@@ -23,7 +25,8 @@ export class WageModel {
             holiday: this.holiday,
             christmas: this.christmas,
             holidayText: this.holidayText,
-            holidayFraction: this.holidayFraction
+            holidayFraction: this.holidayFraction,
+            tariff: this.tariff
         };
     }
 
@@ -37,6 +40,7 @@ export class WageModel {
         this.christmas = raw.christmas ?? this.christmas;
         this.holidayText = raw.holidayText ?? this.holidayText;
         this.holidayFraction = raw.holidayFraction ?? this.holidayFraction;
+        this.tariff = typeof raw.tariff === "string" ? raw.tariff : this.tariff;
     }
 
     /**

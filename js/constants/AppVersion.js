@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0093";
+    static VERSION = "1.00.0100";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,50 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0100", date: "2026-12-18", changes: [
+                "Mehr Fachbegriffe werden erkannt: EIM, LLM/LLMs, RAG, KI, COBOL, Oracle SQL, PL/SQL, Unix, Mainframe, SAP, Python u.v.m. - in der richtigen Schreibweise",
+                "Abkürzungen, die die Anzeige selbst erklärt (\"Enterprise Information Management (EIM)\"), werden automatisch zum Begriff",
+                "Fachbegriffe aus Jobvorstellung und Aufgaben erscheinen als Badges der Stelle"
+            ]
+        },
+        {
+            version: "1.00.0099", date: "2026-12-18", changes: [
+                "Ansprechpartner: \"Ansprechpartner (#gerneperdu) Jochen Vos, Gruppenleiter Kernbanksysteme, E-Mail: ...\" wird erkannt - Name, Position aus derselben Zeile, E-Mail",
+                "Ohne genannten Namen wird der Ansprechpartner aus einer persönlichen E-Mail-Adresse gebildet (jochen.vos@... -> Jochen Vos), nicht aus Sammeladressen wie info@ oder bewerbung@",
+                "Ansprache Du oder Sie je Ansprechpartner: \"#gerneperdu\" / \"gerne per Du\" wird erkannt, im Ansprechpartner-Fenster wählbar; per Du beginnt das Anschreiben mit \"Hallo Jochen,\" und die KI schreibt in der Du-Form"
+            ]
+        },
+        {
+            version: "1.00.0098", date: "2026-12-18", changes: [
+                "Anzeige wird in Gruppen einsortiert: Jobvorstellung (neu), Aufgaben, Firmenbeschreibung, Anforderungen (Muss, wünschenswert, persönlich), Benefits und Sonstiges (neu) - Fließtext, der unter einer falschen Überschrift steht, wandert nach Punkten in die passende Gruppe",
+                "Vergütung: Text unter Sonstiges, Tarif/Eingruppierung als eigene Gehaltsangabe (z.B. \"Tarifgruppe 6 bis außertariflich\"), \"13 Gehälter\" ergibt den Benefit \"13. Gehalt\", dazu Sonderzahlung und Bonus",
+                "LinkedIn-Reste in den Anforderungen entfernt (\"Ihr Profil und Lebenslauf erfüllen ...\", \"Heben Sie sich von Ihren Mitbewerber:innen ab\", \"Seien Sie den Mitbewerber:innen einen Schritt voraus\")"
+            ]
+        },
+        {
+            version: "1.00.0097", date: "2026-12-18", changes: [
+                "Import: Zeilen mit Bewerberzahlen der Jobbörse (\"Sehen Sie, wie Sie im Vergleich zu 11 Bewerber:innen abschneiden ...\", \"Über 100 Bewerbungen\", \"25 Kandidat*innen\") werden herausgefiltert"
+            ]
+        },
+        {
+            version: "1.00.0096", date: "2026-12-18", changes: [
+                "Firmenvorstellung wird unter viel mehr Überschriften erkannt: \"Übersicht\", \"Über <Firma>\" (z.B. \"Über OLB\"), \"Unternehmensprofil\", \"Wir über uns\", \"Das sind wir\", \"About us\" u.a. - \"Über dich\", \"Über Sie\" und \"Über die Stelle\" bleiben beim Profil bzw. den Aufgaben"
+            ]
+        },
+        {
+            version: "1.00.0095", date: "2026-12-18", changes: [
+                "Firmenname und Adresse mit Punktesystem über alle übernommenen Seiten: Stellendaten der Seite zählen am meisten, dann Impressum, Name mit Rechtsform in eigener Zeile, Kopf der Anzeige und wie oft er auf den Seiten vorkommt - z.B. \"Oldenburgische Landesbank AG\" statt \"Einstellungsanalysen von Oldenburgische Landesbank AG\"",
+                "Adresse: Sätze werden nicht mehr als Straße erkannt, ein Bundesland (auch englisch, z.B. \"Lower Saxony\") nicht mehr als Ort; Straßen ohne Grundwort im Adressblock (z.B. \"Stau 15/17\") werden erkannt",
+                "Firma und Anschrift aus den Stellendaten der Seite werden direkt übernommen (auch ohne GmbH/AG im Namen)",
+                "LinkedIn-Adressen wie \"15/17Stau, Oldenburg, Lower Saxony 26122, DE\" werden erkannt und übersetzt: \"Stau 15/17\", Bundesländer und bekannte Orte deutsch (z.B. Niedersachsen, München, Köln) - auch in der Standortliste"
+            ]
+        },
+        {
+            version: "1.00.0094", date: "2026-12-18", changes: [
+                "Adminbereich → Verbesserungen: Anzeigen von Jobbörsen, die der Admin importiert, werden automatisch als Beispielseiten gesammelt - mit dem, was die App erkannt hat (Titel, Firma, Ort), einzeln oder alle als ZIP zum Herunterladen, Sammeln abschaltbar"
+            ]
+        },
         {
             version: "1.00.0093", date: "2026-12-18", changes: [
                 "Lesezeichen \"Stelle importieren\" (neue Version 4): funktioniert jetzt auch auf Seiten wie LinkedIn, die die Verbindung zu neu geöffneten Fenstern trennen - die Seite wird direkt an das neue App-Fenster übergeben. Bitte das Lesezeichen neu in die Lesezeichen-Leiste ziehen",

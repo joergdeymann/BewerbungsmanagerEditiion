@@ -63,6 +63,7 @@ export class ImportJobPage {
         return {
             url: pageUrl, source: origin, lines, text: lines.join("\n"), links, images,
             board: board?.id ?? "", posting: posting ? JobPostingData.summary(posting) : null,
+            facts: posting ? JobPostingData.facts(posting) : null,
             companyAboutUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_ABOUT_SUFFIX : "",
             companyUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_HOME_SUFFIX : "",
             blocked: this.isWall(lines)

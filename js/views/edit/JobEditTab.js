@@ -24,6 +24,9 @@ export class JobEditTab extends BaseEditTab {
         this.set("jobUrl", job?.url);
         this.set("jobTags", (job?.tags || []).join("\n"));
         this.set("tasks", (job?.tasks || []).join("\n"));
+        this.set("jobIntro", (job?.intro || []).join("\n"));
+        this.set("jobOther", (job?.other || []).join("\n"));
+        this.set("salaryTariff", wage?.tariff ?? "");
         this.set("jobStreet", job?.workLocation?.street?.name);
         this.set("jobHouseNumber", job?.workLocation?.street?.houseNumber);
         this.set("jobZip", job?.workLocation?.city?.zip);
@@ -173,6 +176,9 @@ export class JobEditTab extends BaseEditTab {
         application.job.url = String(this.get("jobUrl") ?? "").trim();
         application.job.tags = this.list("jobTags");
         application.job.tasks = this.list("tasks");
+        application.job.intro = this.list("jobIntro");
+        application.job.other = this.list("jobOther");
+        application.job.wage.tariff = String(this.get("salaryTariff") ?? "").trim();
         application.job.workModel.data = {
             type: this.checkedOptions(".work-type-option"),
             workTime: this.checkedOptions(".work-time-option"),

@@ -23,6 +23,7 @@ export class AdminHandler {
         this.restart = options.restart ?? null;
         this.restartPlanner = options.restartPlanner ?? null;
         this.improvements = options.improvements ?? null;
+        this.samples = options.samples ?? null;
         // Adminbereich → KI (Kosten je Anfrage, Aufladungen bei Mistral, Abfrage bei Mistral) - server/ai/AiAdmin.js
         this.ai = options.ai ?? null;
         this.getMailer = options.getMailer;
@@ -90,6 +91,27 @@ export class AdminHandler {
             if (route === "GET /einvoice-check") return send(200, this.getPayment().eInvoiceCheck());
             if (this.ai && (route === "GET /ai" || route === "GET /ai/mistral")) return send(200, await this.ai.handle(route));
             if (route === "GET /improvements") return send(200, this.improvements ? await this.improvements.list() : { boards: [], items: [] });
+            // Beispielseiten der Jobbörsen (beim eigenen Import gesammelt, server/admin/SampleStore.js)
+            if (this.samples && route === "GET /jobboard-samples/state") return send(200, { enabled: await this.samples.enabled() });
+            if (this.samples && route === "GET /jobboard-samples") return send(200, { samples: await this.samples.list(), enabled: await this.samples.enabled() });
+            if (this.samples && route === "GET /jobboard-samples/file") {
+                const params = new URL(req.url, "http://localhost").searchParams;
+                const content = await this.samples.file(params.get("board"), params.get("name"));
+                res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Disposition": `attachment; filename="${params.get("name")}.html"`, "Content-Security-Policy": "sandbox", "Cache-Control": "no-store" });
+                res.end(content);
+                return true;
+            }
+            if (this.samples && route === "GET /jobboard-samples/zip") {
+                const zip = await this.samples.zip();
+                res.writeHead(200, { "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="jobboard-beispiele.zip"', "Cache-Control": "no-store" });
+                res.end(zip);
+                return true;
+            }
+            if (this.samples && route === "POST /jobboard-samples") {
+                if (!AccessControl.isSameOrigin(req)) return send(403, { error: "Anfrage nicht erlaubt." });
+                if (!(await this.samples.enabled())) return send(200, { ok: false, disabled: true });
+                return send(200, { ok: true, ...(await this.samples.save(await AdminHandler.readJson(req, 4 * 1024 * 1024))) });
+            }
             if (route === "GET /restart-plan") {
                 return send(200, this.restartPlanner ? await this.restartPlanner.status() : { plan: null, news: [], accounts: 0 });
             }
@@ -129,6 +151,11 @@ export class AdminHandler {
                 await this.restartPlanner.setDeploy(body);
                 return send(200, { ok: true, ...(await this.restartPlanner.status()) });
             }
+            if (this.samples && route === "POST /jobboard-samples/state") return send(200, { enabled: await this.samples.setEnabled(body.enabled) });
+            if (this.samples && route === "POST /jobboard-samples/delete") {
+                await this.samples.remove(String(body.board ?? ""), String(body.name ?? ""));
+                return send(200, { ok: true });
+            }
             if (route === "POST /restart-cancel") {
                 if (this.restartPlanner) await this.restartPlanner.cancel();
                 return send(200, { ok: true, ...(this.restartPlanner ? await this.restartPlanner.status() : {}) });
@@ -146,12 +173,12 @@ export class AdminHandler {
         }
     }
 
-    static async readJson(req) {
+    static async readJson(req, maxBytes = 64 * 1024) {
         const chunks = [];
         let size = 0;
         for await (const chunk of req) {
             size += chunk.length;
-            if (size > 64 * 1024) throw Object.assign(new Error("Anfrage zu groß."), { status: 413 });
+            if (size > maxBytes) throw Object.assign(new Error("Anfrage zu groß."), { status: 413 });
             chunks.push(chunk);
         }
         try {

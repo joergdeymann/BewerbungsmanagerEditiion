@@ -22,7 +22,8 @@ export class SectionParser {
             ),
             allOf: (section.allOf || []).map(group =>
                 group.map(term => term.toLowerCase())
-            )
+            ),
+            patterns: section.patterns || []
         }));
     }
 
@@ -77,7 +78,8 @@ export class SectionParser {
                 this.matchesAllOf(
                     lowerLine,
                     sectionDefinition.allOf
-                )
+                ) ||
+                this.matchesPatterns(line, sectionDefinition.patterns)
             ) {
                 return sectionDefinition.name;
             }
@@ -91,6 +93,14 @@ export class SectionParser {
         return titles.some(title =>
             lowerLine.startsWith(title)
         );
+    }
+
+    // Kurze Überschrift nach Muster (z. B. "Über OLB"), höchstens MAX_HEADING_WORDS Wörter.
+    matchesPatterns(line, patterns = []) {
+        if (!patterns?.length) return false;
+        const text = line.trim();
+        if (text.split(/\s+/).length > SectionParser.MAX_HEADING_WORDS) return false;
+        return patterns.some(pattern => pattern.test(text));
     }
 
     // Alle Begriffe einer Gruppe müssen vorkommen.

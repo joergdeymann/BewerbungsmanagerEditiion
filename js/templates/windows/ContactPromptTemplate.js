@@ -20,6 +20,14 @@ export class ContactPromptTemplate {
                 </div>
 
                 <div class="field">
+                    <label for="contact-address-form">Ansprache im Anschreiben</label>
+                    <select id="contact-address-form">
+                        <option value="">Sie (Sehr geehrte/r ...)</option>
+                        <option value="du" ${contact.addressForm === "du" ? "selected" : ""}>Du (Hallo Vorname ...)</option>
+                    </select>
+                </div>
+
+                <div class="field">
                     <label for="contact-title">Titel</label>
                     <input id="contact-title" value="${HtmlUtils.escape(name.title)}">
                 </div>

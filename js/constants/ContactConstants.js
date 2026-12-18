@@ -22,6 +22,14 @@ export class ContactConstants {
     static STRICT_NAME_REGEX = /^\p{Lu}\p{Ll}+(?:[-'’]\p{Lu}?\p{Ll}+)*$/u;
 
     // Wörter, die kein Name sind (kleingeschrieben): Abteilungen, Beschriftungen, Rechtsformen, Anreden.
+    // Vor dem Namen hinter dem Auslöser: "(#gerneperdu)", "#perdu" - wird übersprungen
+    static LEADING_TAGS_REGEX = /^(?:\s*(?:\([^)]{0,40}\)|#[\p{L}\d_-]+))+\s*/u;
+    // Ansprache per Du ("#gerneperdu", "gerne per Du", "wir duzen uns") - im Kontaktblock
+    static DU_REGEX = /#\s?(?:gerne)?per\s?du\b|#duzen|\bgerne per du\b|\bper du\b|\bwir duzen\b|\bdu-kultur\b/iu;
+    // E-Mail mit Vor- und Nachname ("jochen.vos@olb.de") -> Ansprechpartner, wenn sonst keiner erkannt ist
+    static NAME_EMAIL_REGEX = /\b([a-zäöüß]{2,20})[._-]([a-zäöüß]{2,30})@[a-z0-9.-]+\.[a-z]{2,}\b/iu;
+    static GENERIC_EMAIL_NAMES = ["info", "jobs", "job", "karriere", "career", "careers", "bewerbung", "bewerbungen", "hr", "personal", "recruiting", "kontakt", "contact", "mail", "service", "office", "team", "no", "noreply", "talent", "apply"];
+
     static NAME_STOP_WORDS = [
         "personalabteilung", "personal", "personalleitung", "recruiting", "recruitment", "bewerbermanagement", "human", "resources",
         "team", "abteilung", "zentrale", "empfang", "info", "kontakt", "ansprechpartner", "ansprechpartnerin", "bewerbung",

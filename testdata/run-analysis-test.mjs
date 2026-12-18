@@ -602,5 +602,121 @@ for (const [label, ok] of benefitChecks) {
     }
 }
 
+// Punktesystem für Firmenname und Adresse über mehrere Seiten (js/analysis/scoring/CompanyScorer.js)
+{
+    const { Analyzer } = await import("../js/analysis/Analyzer.js");
+    const { CompanyScorer } = await import("../js/analysis/scoring/CompanyScorer.js");
+    const silent = fn => { const log = console.log; console.log = () => {}; try { return fn(); } finally { console.log = log; } };
+    const job = ["Bankkaufmann (m/w/d)", "Oldenburgische Landesbank AG", "Oldenburg, Niedersachsen, Deutschland", "Vollzeit",
+        "Einstellungsanalysen von Oldenburgische Landesbank AG", "Ihre Aufgaben", "Beratung unserer Kundinnen und Kunden",
+        "Ihr Profil", "Abgeschlossene Ausbildung zur Bankkauffrau oder zum Bankkaufmann"].join("\n");
+    const about = ["Oldenburgische Landesbank AG", "Bankwesen", "Zum Zeitpunkt des Closings zählen TARGOBANK und OLB gemeinsam zu den TOP 10 der Banken",
+        "Orte", "Hauptsitz", "Stau 15/17, Oldenburg, Lower Saxony 26122, DE"].join("\n");
+    const imprint = ["Impressum", "Oldenburgische Landesbank AG", "Stau 15/17", "26122 Oldenburg", "Telefon 0441 2210"].join("\n");
+    const pages = [{ text: job, kind: "main" }, { text: about, kind: "main" }, { text: imprint, url: "https://www.olb.de/impressum", kind: "website" }];
+    const olb = silent(() => new Analyzer().analyze(`${job}\n\n----\n\n${about}`, { pages, facts: [] }));
+    const olbText = silent(() => new Analyzer().analyze(`${job}\n\n----\n\n${about}`));
+    const gasthaus = silent(() => new Analyzer().analyze("Koch (m/w/d)\nGasthaus Muster\nOsnabrück, Deutschland\nWir suchen einen Koch für die Küche.", {
+        facts: [{ company: "Gasthaus Muster", street: "Hauptstraße", houseNumber: "5", zip: "49074", city: "Osnabrück", country: "Deutschland" }]
+    }));
+    const { LocationConstants } = await import("../js/constants/LocationConstants.js");
+    const { SectionParser } = await import("../js/analysis/parser/SectionParser.js");
+    const { ParserConstants } = await import("../js/constants/ParserConstants.js");
+    const headings = new SectionParser(ParserConstants.SECTION_HEADLINES);
+    const linkedin = silent(() => new Analyzer().analyze(["Oldenburgische Landesbank AG", "Bankwesen", "Orte", "Hauptsitz",
+        "15/17Stau, Oldenburg, Lower Saxony 26122, DE", "Marienstraße 1, Hannover, Lower Saxony 30171, DE"].join("\n")));
+    const scoringChecks = [
+        ["Firmenname: \"Oldenburgische Landesbank AG\" statt \"Einstellungsanalysen von ...\" (über alle Seiten)", olb.company.name === "Oldenburgische Landesbank AG" && olbText.company.name === "Oldenburgische Landesbank AG"],
+        ["Adresse: Stau 15/17, 26122 Oldenburg - kein Satz als Straße, kein Bundesland als Ort", olb.company.street?.name === "Stau" && olb.company.street?.houseNumber === "15/17" && olb.company.location?.zip === "26122" && olb.company.location?.city === "Oldenburg"],
+        ["Adresse auch ohne Impressum aus \"Oldenburg, Lower Saxony 26122, DE\"", olbText.company.location?.city === "Oldenburg" && olbText.company.location?.zip === "26122" && !/Zeitpunkt/.test(olbText.company.street?.name ?? "")],
+        ["Stellendaten zählen am meisten: Firma ohne Rechtsform und Anschrift übernommen", gasthaus.company.name === "Gasthaus Muster" && gasthaus.company.street?.name === "Hauptstraße" && gasthaus.company.location?.zip === "49074"],
+        ["Kandidaten mit Gründen (Punkte nachvollziehbar)", new CompanyScorer(pages).nameScores()[0].reasons.includes("Impressum")],
+        ["LinkedIn-Adresse \"15/17Stau, Oldenburg, Lower Saxony 26122, DE\": Stau 15/17, 26122 Oldenburg, nicht die Straße eines anderen Standorts",
+            linkedin.company.street?.name === "Stau" && linkedin.company.street?.houseNumber === "15/17" && linkedin.company.location?.zip === "26122" && linkedin.company.location?.city === "Oldenburg"],
+        ["Standortliste übersetzt: Hausnummer hinten, Bundesland deutsch", linkedin.company.branches.locations[0] === "Stau 15/17, Oldenburg, Niedersachsen 26122, DE" && linkedin.company.branches.locations[1] === "Marienstraße 1, Hannover, Niedersachsen 30171, DE"],
+        ["Firmenvorstellung unter vielen Überschriften (Übersicht, Über OLB, Unternehmensprofil, About us), nicht \"Über dich\"/\"Über die Stelle\"",
+            ["Übersicht", "Über OLB", "Über die Oldenburgische Landesbank AG", "Unternehmensprofil", "Wir über uns", "About us", "Das sind wir"].every(line => headings.findSection(line) === "companyInformation")
+            && ["Über dich", "Über Sie", "Über die Stelle", "Über 500 Mitarbeitende"].every(line => headings.findSection(line) !== "companyInformation")],
+        ["Beschreibung aus \"Über OLB\"", silent(() => new Analyzer().analyze("Bankkaufmann (m/w/d)\nOldenburgische Landesbank AG\nÜber OLB\nDie OLB ist eine der großen privaten Regionalbanken in Deutschland und begleitet ihre Kundinnen und Kunden seit 1869.")).company.description?.includes("Regionalbanken")],
+        ["Bewerberzahlen der Jobbörse fliegen raus (\"im Vergleich zu 11 Bewerber:innen\"), \"Bewerber:innen mit Behinderung\" bleibt", (() => {
+            const lines = new ParseText(["Koch (m/w/d)", "Sehen Sie, wie Sie im Vergleich zu 11 Bewerber:innen abschneiden, und bewerben Sie sich auf Stellenangebote, bei denen die Wahrscheinlichkeit höher ist, dass Sie eine Rückmeldung erhalten.",
+                "Über 100 Bewerbungen", "Bewerber:innen mit Behinderung werden bei gleicher Eignung bevorzugt."].join("\n")).lines.join("\n");
+            return !lines.includes("Vergleich zu 11") && !lines.includes("100 Bewerbungen") && lines.includes("Behinderung");
+        })()],
+        ["Englische Orte deutsch: Munich -> München, Cologne -> Köln", LocationConstants.germanName("Munich") === "München" && LocationConstants.germanName("Cologne") === "Köln" && LocationConstants.germanName("Osnabrück") === "Osnabrück"]
+    ];
+    for (const [label, ok] of scoringChecks) {
+        console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
+        if (!ok) failed++;
+    }
+}
+
+// Einsortieren in Gruppen (SectionSorter): Jobvorstellung, Aufgaben, Firma, Anforderungen, Benefits, Sonstiges
+{
+    const silent = fn => { const log = console.log; console.log = () => {}; try { return fn(); } finally { console.log = log; } };
+    const ad = ["Softwareentwickler (m/w/d)", "Oldenburgische Landesbank AG", "Oldenburg, Niedersachsen, Deutschland", "Vollzeit",
+        "Ihr Profil und Lebenslauf", "erfüllen", "die erforderlichen Qualifikationen.",
+        "Heben Sie sich von Ihren Mitbewerber:innen ab",
+        "Sehen Sie, wie Sie im Vergleich zu 100 Bewerber:innen abschneiden, und finden Sie Stellenangebote, bei denen die Wahrscheinlichkeit höher ist, dass Sie eine Rückmeldung erhalten.",
+        "Seien Sie den Mitbewerber:innen einen Schritt voraus",
+        "Dein Profil",
+        "Gute Software entsteht durch durchdachte Architektur, sauberen Code und den Mut, neue technische Wege zu gehen. Genau daran arbeiten wir gemeinsam im Bereich Enterprise Information Management (EIM).",
+        "Als Softwareentwickler (m/w/d) entwickelst du unsere Softwarelandschaft technologisch weiter. Dabei erwarten dich sowohl die Weiterentwicklung bestehender Anwendungen als auch der Aufbau moderner, cloudbasierter Plattform-Komponenten. Von LLMs und RAG bis hin zu intelligenten Assistenzsystemen entstehen neue Möglichkeiten.",
+        "In unserem crossfunktionalen Team hast du den Freiraum, technische Lösungen mitzugestalten, Architekturentscheidungen zu treffen und eigene Ideen in die Entwicklung einzubringen.",
+        "Fundierte Erfahrung in der Softwareentwicklung mit C# oder Java",
+        "Du hast einen Studienabschluss in Informatik, Wirtschaftsinformatik oder eine vergleichbare Qualifikation.",
+        "Du hast gute Kenntnisse in COBOL, Oracle SQL und Unix/Linux-Umgebungen.",
+        "Sehr gutes Deutsch (mindestens Niveau C1) in Wort und Schrift ergänzt dein Profil.",
+        "Deine Vergütung",
+        "Bei uns erwartet dich eine Bank auf Wachstumskurs, die dir eine faire Bezahlung und hervorragende Entwicklungsperspektiven bietet. Deine Vergütung gestaltet sich wie folgt:",
+        "Für die ausgeschriebene Stelle liegt die Eingruppierung konkret im Bereich Tarifgruppe 6 bis außertariflich (je nach Erfahrungen und Kenntnissen).",
+        "Im Tarifbereich erhältst du 13 Gehälter nach Bankentarif und zusätzliche freiwillige Sonderzahlungen.",
+        "Im AT-Bereich erhältst du eine außertarifliche Vergütung und einen erfolgsabhängigen Bonus."].join("\n");
+    const sorted = silent(() => new Analyzer().analyze(ad));
+    const { SkillAliasConstants } = await import("../js/constants/SkillAliasConstants.js");
+    const { LineParser } = await import("../js/analysis/parser/LineParser.js");
+    const required = (sorted.qualifications.required?.content ?? []).join("\n");
+    const sortChecks = [
+        ["LinkedIn-Reste weg: \"erfüllen\", \"Mitbewerber:innen\", \"Ihr Profil und Lebenslauf\"", !/^erfüllen$|Mitbewerber|Lebenslauf|Vergleich zu 100/m.test(required) && !sorted.job.intro.join(" ").includes("Mitbewerber")],
+        ["Jobvorstellung: die drei Absätze, nicht bei den Anforderungen", sorted.job.intro.length === 3 && sorted.job.intro[0].startsWith("Gute Software") && sorted.job.intro[1].startsWith("Als Softwareentwickler") && !required.includes("Gute Software") && !required.includes("crossfunktionalen")],
+        ["Muss-Anforderungen: nur die Anforderungen", required.includes("C# oder Java") && required.includes("Studienabschluss") && required.includes("Niveau C1") && !required.includes("Vergütung")],
+        ["Sonstiges: Vergütung als Text, Tarif als Gehaltsangabe", sorted.job.other.length === 4 && sorted.job.other[0].startsWith("Bei uns erwartet dich eine Bank") && sorted.job.wage?.tariff === "Tarifgruppe 6 bis außertariflich"],
+        ["Begriffe der Anforderungen: COBOL, Oracle SQL, Unix, Linux, C#, Java, Informatik", (() => {
+            const tags = (sorted.qualifications.required?.tags ?? []).map(tag => SkillAliasConstants.resolve(tag));
+            return ["COBOL", "C#", "Java", "Informatik", "Wirtschaftsinformatik"].every(tag => tags.includes(tag));
+        })()],
+        ["Begriffe der Jobvorstellung als Badges: EIM, LLM, RAG (auch aus \"LLMs\" und \"Enterprise Information Management (EIM)\")", ["EIM", "LLM", "RAG"].every(tag => sorted.job.tags.includes(tag))],
+        ["Erklärte Abkürzung wird Begriff: \"Customer Relationship Management (CRM)\" -> CRM, \"Schmidt Muster (XY)\" nicht", (() => {
+            const tags = new LineParser("Erfahrung mit Customer Relationship Management (CRM) und Schmidt Muster (XY), Product Lifecycle Management (PLM)").getTags().map(tag => SkillAliasConstants.resolve(tag));
+            return tags.includes("CRM") && tags.includes("PLM") && !tags.includes("XY");
+        })()],
+        ["Benefits aus der Vergütung: 13 Gehälter -> 13. Gehalt, Sonderzahlung, Bonus", ["13. Gehalt", "Sonderzahlung", "Bonus"].every(tag => sorted.benefits.tags.includes(tag))]
+    ];
+    for (const [label, ok] of sortChecks) {
+        console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
+        if (!ok) failed++;
+    }
+}
+
+// Ansprechpartner: Hashtag vor dem Namen, Position in derselben Zeile, Du-Anrede, Name aus der E-Mail
+{
+    const silent = fn => { const log = console.log; console.log = () => {}; try { return fn(); } finally { console.log = log; } };
+    const { CoverLetterPrompt } = await import("../js/ui/coverletter/CoverLetterPrompt.js");
+    const olbContact = silent(() => new Analyzer().analyze("Softwareentwickler (m/w/d)\nOldenburgische Landesbank AG\nDein Profil\nErfahrung mit Java\nAnsprechpartner (#gerneperdu) Jochen Vos, Gruppenleiter Kernbanksysteme, E-Mail: jochen.vos@olb.de")).contacts;
+    const fromMail = silent(() => new Analyzer().analyze("Koch (m/w/d)\nGasthaus Muster\nFragen? Schreib uns: jochen.vos@gasthaus.de")).contacts;
+    const generic = silent(() => new Analyzer().analyze("Koch (m/w/d)\nGasthaus Muster\nBewerbung an bewerbung@gasthaus.de oder info.team@gasthaus.de")).contacts;
+    const app = { job: { contactId: "" }, contacts: [{ id: "c1", name: { firstname: "Jochen", lastname: "Vos", salutation: "" }, addressForm: "du" }] };
+    const contactChecks = [
+        ["Ansprechpartner hinter \"(#gerneperdu)\": Jochen Vos, Position, E-Mail, Du", olbContact.length === 1 && olbContact[0].name.firstname === "Jochen" && olbContact[0].name.lastname === "Vos"
+            && olbContact[0].role === "Gruppenleiter Kernbanksysteme" && olbContact[0].email === "jochen.vos@olb.de" && olbContact[0].addressForm === "du"],
+        ["Ohne genannten Namen: Ansprechpartner aus jochen.vos@..., nicht aus bewerbung@/info.team@", fromMail.length === 1 && fromMail[0].name.firstname === "Jochen" && fromMail[0].name.lastname === "Vos" && fromMail[0].email === "jochen.vos@gasthaus.de" && generic.length === 0],
+        ["Anschreiben per Du: \"Hallo Jochen,\" und Du-Hinweis an die KI", CoverLetterPrompt.salutation(app.contacts[0]) === "Hallo Jochen," && CoverLetterPrompt.salutation({ name: { salutation: "Herr", lastname: "Vos" } }) === "Sehr geehrter Herr Vos,"]
+    ];
+    for (const [label, ok] of contactChecks) {
+        console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
+        if (!ok) failed++;
+    }
+}
+
 console.log("\n" + (failed === 0 ? "=== ALLE TESTS OK ===" : `=== ${failed} FEHLER ===`));
 process.exit(failed === 0 ? 0 : 1);

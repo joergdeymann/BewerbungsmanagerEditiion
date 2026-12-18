@@ -258,6 +258,8 @@ export class AnalysisController {
         if (job.tags?.length) application.job.tags = job.tags;
         if (job.field) application.job.field = job.field;
         if (job.tasks?.length) application.job.tasks = job.tasks;
+        if (job.intro?.length) application.job.intro = job.intro;
+        if (job.other?.length) application.job.other = job.other;
         if (job.wage) application.job.wage.data = job.wage;
 
         this.applyWorkLocation(application, job);
@@ -447,6 +449,7 @@ export class AnalysisController {
         contact.role = raw.role ?? "";
         contact.email = raw.email ?? "";
         contact.phone = raw.phone ?? "";
+        contact.addressForm = raw.addressForm === "du" ? "du" : "";
 
         application.contacts.push(contact);
     }
@@ -465,6 +468,7 @@ export class AnalysisController {
         for (const key of ["role", "email", "phone"]) {
             if (!contact[key] && raw[key]) contact[key] = raw[key];
         }
+        if (!contact.addressForm && raw.addressForm === "du") contact.addressForm = "du";
     }
 
     /**

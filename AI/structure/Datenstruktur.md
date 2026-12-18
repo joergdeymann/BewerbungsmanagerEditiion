@@ -270,3 +270,13 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   lastError, lastNotFoundAt } - keine Inhalte der Anzeigen. Beispielseiten der Jobbörsen: testdata/jobboards/<kennung>/*.html.
 - Ab App 1.00.0093 / Server 1.00.0014: data/import-inbox/<token>.json { url, html, aboutUrl, aboutHtml, version, createdAt }
   - Übergabe vom Lesezeichen an ein neues App-Fenster, höchstens 10 Minuten, nach dem Abholen gelöscht.
+- Ab App 1.00.0094 / Server 1.00.0015: data/jobboard-samples/settings.json { enabled } und
+  data/jobboard-samples/<portal>/<JJJJMMTT-hhmmss>-<kurzname>.html + .json { url, savedAt, recognized: { title, company,
+  city, lines } } - Beispielseiten aus den Importen des Admins, je Portal höchstens 30.
+- Ab App 1.00.0095: übernommene Texte (importedRawData, ImportedTextModel) haben zusätzlich `facts`
+  { company, street, houseNumber, zip, city, country } aus den Stellendaten der Seite (JobPosting/Arbeitsagentur) oder null.
+  Punkte für Firmenname/Adresse: js/constants/ScoringConstants.js, js/analysis/scoring/CompanyScorer.js.
+- Ab App 1.00.0098: job.intro (string[], A Jobvorstellung), job.other (string[], G Sonstiges: Vergütung,
+  Bewerbungshinweise), job.wage.tariff (string, Tarif/Eingruppierung). Einsortieren: js/analysis/parser/SectionSorter.js,
+  Regeln/Punkte: js/constants/SectionSortConstants.js (neue Überschriften-Abschnitte "intro" und "other").
+- Ab App 1.00.0099: contacts[].addressForm ("du" oder "" = Sie) - Anrede im Anschreiben.

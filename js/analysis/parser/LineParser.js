@@ -20,11 +20,29 @@ export class LineParser {
     }
 
     getTags() {
-        return [...new Set(
-            LineParser.TAG_PATTERNS
-                .filter(([, pattern]) => pattern.test(this.lineLower))
-                .map(([tag]) => tag)
-        )];
+        const known = LineParser.TAG_PATTERNS
+            .filter(([, pattern]) => pattern.test(this.lineLower))
+            .map(([tag]) => tag);
+        // Unbekannte Abkürzungen, die der Text selbst erklärt: "Enterprise Information Management (EIM)" -> EIM
+        const explained = this.explainedAcronyms().filter(acronym => !known.includes(acronym.toLowerCase()));
+        return [...new Set([...known, ...explained])];
+    }
+
+    /**
+     * Abkürzung in Klammern hinter einem Begriff aus großgeschriebenen Wörtern, deren Anfangsbuchstaben sie bilden
+     * ("Enterprise Information Management (EIM)", "Customer Relationship Management (CRM)"). Nur dann - so entstehen
+     * keine Zufallstreffer.
+     * @returns {string[]} Abkürzungen in ihrer Schreibweise.
+     */
+    explainedAcronyms() {
+        const found = [];
+        for (const match of this.line.matchAll(/((?:[\p{Lu}][\p{L}-]*\s+){1,5}[\p{Lu}][\p{L}-]*)\s*\(([A-ZÄÖÜ]{2,6})\)/gu)) {
+            const words = match[1].trim().split(/[\s-]+/);
+            const acronym = match[2];
+            const initials = words.map(word => word.charAt(0).toUpperCase()).join("");
+            if (initials.endsWith(acronym)) found.push(acronym);
+        }
+        return found;
     }
 
     // Wird eigentlich nicht verwendet daher sollte ich sie inaktiv setzten

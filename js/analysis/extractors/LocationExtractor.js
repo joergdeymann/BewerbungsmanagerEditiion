@@ -24,6 +24,13 @@ export class LocationExtractor {
                 let country = LocationConstants.countryName(match[1]);
                 let city = match[3].trim();
 
+                // "26122 Lower Saxony": ein Bundesland ist kein Ort - dann den Ort vor der PLZ nehmen
+                if (LocationConstants.isRegion(city)) {
+                    const before = this.cityBefore(prefix);
+                    if (!before) continue;
+                    city = before;
+                }
+
                 // "Dieselstraße 6, Osnabrück, 49076, DE": hinter der PLZ steht das Land, der Ort davor
                 const countryAfter = LocationConstants.countryOf(city);
                 if (countryAfter) {
@@ -33,7 +40,7 @@ export class LocationExtractor {
                     city = before;
                 }
 
-                return { country: country, zip: match[2], city };
+                return { country: country, zip: match[2], city: LocationConstants.germanName(city) };
             }
         }
         return null;
@@ -46,6 +53,8 @@ export class LocationExtractor {
      */
     cityBefore(prefix) {
         const parts = prefix.split(",").map(part => part.trim()).filter(Boolean);
+        // "Oldenburg, Lower Saxony 26122": das Bundesland steht zwischen Ort und PLZ - der Ort ist der Teil davor
+        if (parts.length > 1 && LocationConstants.isRegion(parts[parts.length - 1])) parts.pop();
         const last = parts.pop() ?? "";
         if (!last || /\d/.test(last) || LocationConstants.countryOf(last)) return "";
         const match = last.match(new RegExp(`^${LocationConstants.CITY_NAME_REGEX.source}$`, "u"));
@@ -60,7 +69,7 @@ export class LocationExtractor {
             if (!match) continue;
 
             const country = LocationConstants.HEADER_COUNTRY_NAMES[match[2].toLowerCase()] ?? match[2];
-            return { country, zip: null, city: match[1] };
+            return { country, zip: null, city: LocationConstants.germanName(match[1]) };
         }
         return null;
     }

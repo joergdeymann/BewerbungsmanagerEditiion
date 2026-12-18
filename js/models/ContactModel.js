@@ -8,6 +8,8 @@ export class ContactModel {
         this.img = "";
         this.email = "";
         this.phone = "";
+        // Anrede im Anschreiben: "du" ("#gerneperdu" in der Anzeige oder vom Benutzer gewählt), sonst "" = Sie
+        this.addressForm = "";
     }
 
     get data() {
@@ -17,7 +19,8 @@ export class ContactModel {
             name: this.name.data,
             img: this.img,
             email: this.email,
-            phone: this.phone
+            phone: this.phone,
+            addressForm: this.addressForm
         };
     }
 
@@ -29,5 +32,6 @@ export class ContactModel {
         this.img = raw.img ?? this.img;
         this.email = raw.email ?? this.email;
         this.phone = raw.phone ?? this.phone;
+        this.addressForm = raw.addressForm === "du" ? "du" : (raw.addressForm === "" || raw.addressForm === "sie" ? "" : this.addressForm);
     }
 }

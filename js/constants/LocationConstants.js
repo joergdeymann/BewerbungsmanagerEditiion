@@ -25,6 +25,60 @@ export class LocationConstants {
 
     static HEADER_COUNTRY_NAMES = { germany: 'Deutschland', austria: 'Österreich', switzerland: 'Schweiz' };
 
+    // Bundesländer (deutsch und englisch, wie LinkedIn sie schreibt): stehen in Adressen zwischen Ort und PLZ
+    // ("Oldenburg, Lower Saxony 26122, DE") und sind nie der Ort. Stadtstaaten fehlen bewusst (Ort = Land).
+    static REGIONS = new Set([
+        'baden-württemberg', 'baden-wurttemberg', 'bayern', 'bavaria', 'brandenburg', 'hessen', 'hesse',
+        'mecklenburg-vorpommern', 'mecklenburg-western pomerania', 'niedersachsen', 'lower saxony',
+        'nordrhein-westfalen', 'north rhine-westphalia', 'rheinland-pfalz', 'rhineland-palatinate', 'saarland',
+        'sachsen', 'saxony', 'sachsen-anhalt', 'saxony-anhalt', 'schleswig-holstein', 'thüringen', 'thuringia',
+        'niederösterreich', 'lower austria', 'oberösterreich', 'upper austria', 'steiermark', 'styria',
+        'tirol', 'tyrol', 'kärnten', 'carinthia', 'vorarlberg', 'burgenland'
+    ]);
+
+    static isRegion(value) {
+        return LocationConstants.REGIONS.has(String(value ?? '').trim().toLowerCase());
+    }
+
+    // Englische Namen (LinkedIn zeigt Adressen oft englisch) -> deutsch
+    static GERMAN_NAMES = {
+        // Bundesländer
+        'bavaria': 'Bayern', 'hesse': 'Hessen', 'lower saxony': 'Niedersachsen', 'mecklenburg-western pomerania': 'Mecklenburg-Vorpommern',
+        'north rhine-westphalia': 'Nordrhein-Westfalen', 'rhineland-palatinate': 'Rheinland-Pfalz', 'saxony': 'Sachsen',
+        'saxony-anhalt': 'Sachsen-Anhalt', 'thuringia': 'Thüringen', 'baden-wurttemberg': 'Baden-Württemberg',
+        'lower austria': 'Niederösterreich', 'upper austria': 'Oberösterreich', 'styria': 'Steiermark', 'tyrol': 'Tirol', 'carinthia': 'Kärnten',
+        // Orte
+        'munich': 'München', 'cologne': 'Köln', 'nuremberg': 'Nürnberg', 'hanover': 'Hannover', 'brunswick': 'Braunschweig',
+        'dusseldorf': 'Düsseldorf', 'duesseldorf': 'Düsseldorf', 'osnabruck': 'Osnabrück', 'munster': 'Münster', 'lubeck': 'Lübeck',
+        'gottingen': 'Göttingen', 'wurzburg': 'Würzburg', 'saarbrucken': 'Saarbrücken', 'tubingen': 'Tübingen', 'furth': 'Fürth',
+        'cottbus': 'Cottbus', 'frankfurt': 'Frankfurt am Main', 'frankfurt am main': 'Frankfurt am Main', 'vienna': 'Wien',
+        'zurich': 'Zürich', 'geneva': 'Genf', 'lucerne': 'Luzern', 'kiel': 'Kiel', 'gelsenkirchen': 'Gelsenkirchen'
+    };
+
+    /** Deutscher Name eines Orts oder Bundeslands ("Lower Saxony" -> "Niedersachsen", "Munich" -> "München"). */
+    static germanName(value) {
+        const text = String(value ?? '').trim();
+        return LocationConstants.GERMAN_NAMES[text.toLowerCase()] ?? text;
+    }
+
+    /**
+     * Adresszeile von LinkedIn lesbar machen: Hausnummer nach hinten ("15/17Stau" -> "Stau 15/17"), Orte und
+     * Bundesländer deutsch ("Oldenburg, Lower Saxony 26122, DE" -> "Oldenburg, Niedersachsen 26122, DE").
+     * Der Aufbau (Kommas, PLZ, Länderkürzel am Ende) bleibt, damit die Zeile weiter zerlegt werden kann.
+     */
+    static normalizeAddressLine(line) {
+        const parts = String(line ?? '').split(',').map(part => part.trim());
+        if (parts.length < 2) return String(line ?? '');
+        const first = parts[0].match(/^(\d{1,4}\s?[a-zA-Z]?(?:\s?[-/]\s?\d{1,4}\s?[a-zA-Z]?)?)\s*([\p{Lu}][\p{L}.\- ]+)$/u);
+        if (first) parts[0] = `${first[2].trim()} ${first[1].replace(/\s+/g, '')}`;
+        return parts.map((part, index) => {
+            if (index === 0) return part;
+            const withZip = part.match(/^(.*?)(\s+\d{4,5})$/);
+            if (withZip) return `${LocationConstants.germanName(withZip[1])}${withZip[2]}`;
+            return LocationConstants.germanName(part);
+        }).join(', ');
+    }
+
     static DEFAULT_COUNTRY = 'Deutschland';
 
     // ISO-Länderkürzel, wie sie nach der PLZ stehen ("49076, DE") -> Kfz-Kürzel

@@ -23,9 +23,11 @@ export class Improvements {
     /**
      * @param {{rootDir: string, jobBoardStatus?: Function}} options
      */
-    constructor({ rootDir, jobBoardStatus = async () => ({}) }) {
+    constructor({ rootDir, jobBoardStatus = async () => ({}), samples = null }) {
         this.samplesDir = path.join(path.resolve(rootDir), "testdata", "jobboards");
         this.jobBoardStatus = jobBoardStatus;
+        // Beim eigenen Import gesammelte Seiten (server/admin/SampleStore.js)
+        this.collected = samples;
     }
 
     async samples(id) {
@@ -39,7 +41,9 @@ export class Improvements {
     async list() {
         const boards = [];
         for (const board of JobBoardConstants.BOARDS) {
-            boards.push({ id: board.id, name: board.name, kind: board.kind, access: Improvements.ACCESS[String(board.serverFetch)], samples: await this.samples(board.id) });
+            const collected = this.collected ? await this.collected.count(board.id) : 0;
+            const tests = await this.samples(board.id);
+            boards.push({ id: board.id, name: board.name, kind: board.kind, access: Improvements.ACCESS[String(board.serverFetch)], samples: tests + collected, tests, collected });
         }
         const missing = boards.filter(board => Improvements.MAIN.includes(board.id) && !board.samples).map(board => board.name);
         const aa = await this.jobBoardStatus();
@@ -53,11 +57,11 @@ export class Improvements {
                     ? `Noch keine Beispielseiten für: ${missing.join(", ")}. Die Erkennung arbeitet bisher allgemein (Stellendaten und Text der Seite).`
                     : "Für die wichtigsten Portale liegen Beispielseiten vor. Neue Fehlerfälle einfach dazulegen.",
                 steps: [
-                    "Stellenanzeige im Browser öffnen (nicht angemeldet, oder eine Anzeige ohne persönliche Angaben).",
-                    "Speichern unter → \"Webseite, nur HTML\".",
-                    "Datei im Projekt unter testdata/jobboards/<portal>/ ablegen, z. B. testdata/jobboards/stepstone/anzeige1.html (Ordnername = Kennung in der Tabelle).",
-                    "npm run test:jobboard prüft jede Datei automatisch: Titel erkannt, nicht gesperrt, genug Text.",
-                    "Wird eine Anzeige schlecht erkannt: Datei an Claude schicken - die Erkennung wird darauf abgestimmt und die Datei bleibt als Test."
+                    "Automatisch: Jede Anzeige einer Jobbörse, die du selbst importierst (Lesezeichen oder Webadresse), wird hier als Beispielseite gespeichert - nur deine eigenen Importe, solange du im Adminbereich angemeldet bist und das Sammeln an ist (unten).",
+                    "Darunter siehst du je Seite, was die App erkannt hat (Titel, Firma, Ort). Fehlt etwas, ist die Seite ein guter Testfall.",
+                    "\"Alle als ZIP herunterladen\" und in den Ordner testdata/ des Projekts entpacken (ergibt testdata/jobboards/<portal>/...) - npm run test:jobboard prüft dann jede Seite: Titel erkannt, nicht gesperrt, genug Text.",
+                    "Oder die ZIP an Claude schicken - die Erkennung wird darauf abgestimmt und die Seiten bleiben als Tests.",
+                    "Von Hand geht es auch: Anzeige im Browser speichern (\"Webseite, nur HTML\") und unter testdata/jobboards/<portal>/ ablegen."
                 ]
             },
             {

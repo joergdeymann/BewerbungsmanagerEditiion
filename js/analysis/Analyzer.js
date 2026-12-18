@@ -2,8 +2,13 @@ import { ParseText } from "./parser/ParseText.js";
 
 export class Analyzer {
 
-    analyze(text) {
-        const parsed = new ParseText(text).parse();
+    /**
+     * @param {string} text Text der Anzeige (mehrere Seiten durch "----" getrennt).
+     * @param {{pages?: {text: string, url?: string, kind?: string}[], facts?: object[]}} [evidence] Alle Seiten und die
+     *        Stellendaten für das Punktesystem von Firma und Adresse (CompanyScorer). Ohne: die Seiten aus dem Text.
+     */
+    analyze(text, evidence = {}) {
+        const parsed = new ParseText(text, evidence).parse();
         const company = parsed.company;
         console.log(parsed.contacts);
 
