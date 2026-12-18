@@ -6,7 +6,8 @@ import { JsonFileStore } from "../account/JsonFileStore.js";
  * Wer gerade online ist (data/support-presence.json, damit es auch mit mehreren Server-Prozessen stimmt):
  * - Benutzer: die App meldet sich regelmäßig, solange es Support-Anfragen gibt (alle 20 s, mit offenem
  *   Support-Fenster alle 4 s). "window" = das Support-Fenster ist offen.
- * - Admin: solange die Liste der Support-Anfragen offen ist.
+ * - Support (Admin und Moderatoren): solange die Liste der Support-Anfragen offen ist; dazu welche Anfrage
+ *   gerade aufgeklappt ist ("Auch offen bei ..."), damit nicht zwei gleichzeitig antworten.
  * Online heißt: zuletzt gesehen vor höchstens ONLINE_MS. Geschrieben wird höchstens alle WRITE_MS je Eintrag
  * (oder wenn sich "window" ändert). Einträge älter als KEEP_MS fallen weg.
  * Sind beide online, ist es eine "Live-Sitzung": dann gilt keine Grenze für die Anzahl der Nachrichten.
@@ -18,7 +19,7 @@ export class SupportPresence {
     static KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
     constructor({ dataDir, now = Date.now }) {
-        this.store = new JsonFileStore(path.join(dataDir, "support-presence.json"), () => ({ owners: {}, admin: null }));
+        this.store = new JsonFileStore(path.join(dataDir, "support-presence.json"), () => ({ owners: {}, staff: {} }));
         this.now = now;
     }
 
@@ -37,13 +38,35 @@ export class SupportPresence {
         });
     }
 
-    async touchAdmin() {
+    /**
+     * Support ist da (Liste offen).
+     * @param {{id: string, name: string}} staff Admin ("admin") oder Moderator (Konto-Id).
+     * @param {string} [ticket] gerade aufgeklappte Anfrage.
+     */
+    async touchStaff(staff, ticket = "") {
         const now = this.now();
         const data = await this.store.read();
-        if (data.admin && now - Date.parse(data.admin) < SupportPresence.WRITE_MS) return;
+        const entry = data.staff?.[staff.id];
+        if (entry && now - Date.parse(entry.at) < SupportPresence.WRITE_MS && entry.ticket === ticket) return;
         await this.store.update(current => {
-            current.admin = new Date(now).toISOString();
+            current.staff = current.staff ?? {};
+            current.staff[staff.id] = { at: new Date(now).toISOString(), name: String(staff.name ?? "").slice(0, 60), ticket: String(ticket ?? "").slice(0, 40) };
+            for (const [key, value] of Object.entries(current.staff)) {
+                if (now - Date.parse(value.at) > SupportPresence.KEEP_MS) delete current.staff[key];
+            }
         });
+    }
+
+    touchAdmin(ticket = "") {
+        return this.touchStaff({ id: "admin", name: "Admin" }, ticket);
+    }
+
+    /** Wer vom Support gerade da ist: [{ id, name, ticket }]. */
+    async staffOnline() {
+        const now = this.now();
+        return Object.entries((await this.store.read()).staff ?? {})
+            .filter(([, value]) => now - Date.parse(value.at) <= SupportPresence.ADMIN_ONLINE_MS)
+            .map(([id, value]) => ({ id, name: value.name, ticket: value.ticket }));
     }
 
     /** @returns {Promise<{online: boolean, window: boolean, lastSeen: string}>} */
@@ -54,9 +77,9 @@ export class SupportPresence {
         return { online, window: online && Boolean(entry.window), lastSeen: entry.at };
     }
 
+    /** Irgendjemand vom Support ist da (Admin oder Moderator). */
     async adminOnline() {
-        const at = (await this.store.read()).admin;
-        return Boolean(at) && this.now() - Date.parse(at) <= SupportPresence.ADMIN_ONLINE_MS;
+        return (await this.staffOnline()).length > 0;
     }
 
     /** Live-Sitzung: Benutzer und Admin gerade beide da. */

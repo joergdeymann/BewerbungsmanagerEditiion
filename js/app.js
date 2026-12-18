@@ -21,6 +21,7 @@ import { UnsubscribeView } from "./views/legal/UnsubscribeView.js";
 import { LegalController } from "./controllers/legal/LegalController.js";
 import { AccountController } from "./controllers/account/AccountController.js";
 import { SyncService } from "./store/SyncService.js";
+import { ModerationView } from "./views/support/ModerationView.js";
 import { SupportBell } from "./ui/support/SupportBell.js";
 import { ServiceNotice } from "./ui/ServiceNotice.js";
 import { AccountApi } from "./api/AccountApi.js";
@@ -90,6 +91,8 @@ const router = new Router(root, {
     "/detail/:id": (params) => new DetailView(appcache, params.id, skillCache),
     "/kalender": () => new CalendarView(appcache),
     "/papierkorb": () => new TrashView(appcache),
+    // Moderatoren beantworten Support-Anfragen (nur eingeladene Konten)
+    "/moderation": () => new ModerationView(),
     // Einstellungen: gemeinsame Menüzeile (SettingsShellView), Seiten behalten ihre Adressen
     "/einstellungen": () => ({ render: () => { location.replace(SettingsShellView.last()); } }),
     "/skills": () => new SettingsShellView("#/skills", new SkillsView(skillCache), { loggedIn }),

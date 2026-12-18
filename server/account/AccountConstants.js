@@ -31,7 +31,8 @@ export class AccountConstants {
     // E-Mails, die nicht zwingend nötig sind: abbestellbar (Mein Konto → E-Mails, Link in jeder dieser Mails).
     // Standard: an. Nötige Mails (Anmeldung, Zahlung, Rechnung, Kündigung, Änderungen durch den Support) kommen immer.
     static MAIL_TOPICS = [
-        { id: "service", label: "Wartung und Neuerungen", text: "Ankündigung geplanter Neustarts des Servers, dazu was in der App neu ist" }
+        { id: "service", label: "Wartung und Neuerungen", text: "Ankündigung geplanter Neustarts des Servers, dazu was in der App neu ist" },
+        { id: "support", label: "Antworten des Supports", text: "Benachrichtigung, wenn der Support auf deine Anfrage geantwortet hat - die Antwort siehst du immer auch in der App" }
     ];
 
     // Code-App (TOTP, RFC 6238)

@@ -272,3 +272,175 @@
    font-weight: 700;
    vertical-align: middle;
 }
+
+/* Liste der Support-Anfragen für Admin und Moderatoren (js/ui/support/SupportDesk.js) */
+.admin-support-toolbar {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: flex-end;
+   gap: 10px 16px;
+   margin-bottom: 12px;
+}
+
+.admin-support-toolbar label {
+   display: flex;
+   flex-direction: column;
+   gap: 3px;
+   font-size: 0.9em;
+}
+
+.admin-support-ticket {
+   border-left: 5px solid #94a3b8;
+   border-radius: 8px;
+}
+
+.admin-support-ticket--open {
+   background: var(--bg-main, #f8fafc);
+}
+
+.admin-support-detail {
+   padding: 8px 12px 12px;
+}
+
+.admin-support-labels {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 6px;
+   margin: 6px 0;
+}
+
+/* Einstufung: Farbe je Stufe (Rand der Zeile, Abzeichen, Knöpfe) */
+.support-label {
+   padding: 2px 10px;
+   border: 1px solid transparent;
+   border-radius: 999px;
+   font-size: 0.8em;
+   font-weight: 700;
+   white-space: nowrap;
+}
+
+button.support-label {
+   height: auto;
+   cursor: pointer;
+   opacity: 0.55;
+}
+
+button.support-label--active,
+button.support-label:hover {
+   opacity: 1;
+   border-color: currentColor;
+}
+
+.support-label--urgent { background: #fee2e2; color: #b91c1c; }
+.support-label--unanswered { background: #ffedd5; color: #c2410c; }
+.support-label--open { background: #dbeafe; color: #1d4ed8; }
+.support-label--done { background: #dcfce7; color: #15803d; }
+
+.support-label-border--urgent { border-left-color: #dc2626; }
+.support-label-border--unanswered { border-left-color: #ea580c; }
+.support-label-border--open { border-left-color: #2563eb; }
+.support-label-border--done { border-left-color: #16a34a; }
+
+.support-online {
+   color: var(--text-muted, #64748b);
+   font-size: 0.85em;
+   white-space: nowrap;
+}
+
+.support-online--on {
+   color: #15803d;
+   font-weight: 700;
+}
+
+.support-viewers {
+   color: #7c3aed;
+   font-size: 0.85em;
+   font-weight: 700;
+   white-space: nowrap;
+}
+
+.support-staff-online {
+   margin-left: auto;
+   color: #15803d;
+   font-size: 0.85em;
+   font-weight: 700;
+}
+
+.support-note--warn {
+   background: #fef3c7;
+   color: #92400e;
+}
+
+.support-moderators {
+   margin: 0 0 14px;
+   padding: 12px;
+   border: 1px solid var(--border-color, #e2e8f0);
+   border-radius: 8px;
+}
+
+.support-moderators table {
+   width: 100%;
+   border-collapse: collapse;
+   font-size: 0.9em;
+}
+
+.support-moderators th,
+.support-moderators td {
+   padding: 6px;
+   border-bottom: 1px solid var(--border-color, #e2e8f0);
+   text-align: left;
+}
+
+.support-moderator-add {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: flex-end;
+   gap: 8px 12px;
+   margin-top: 10px;
+}
+
+.support-moderator-add label {
+   display: flex;
+   flex-direction: column;
+   gap: 3px;
+   font-size: 0.9em;
+}
+
+/* Seite Moderation (js/views/support/ModerationView.js) */
+.moderation-page {
+   padding: 16px 20px;
+}
+
+.moderation-head {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 10px;
+   margin-bottom: 12px;
+}
+
+.moderation-head h2 {
+   margin: 0;
+}
+
+.moderation-head__actions {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 10px;
+}
+
+.moderation-notify {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+}
+
+.moderation-invite {
+   max-width: 720px;
+}
+
+.moderation-invite li {
+   margin-bottom: 6px;
+}
