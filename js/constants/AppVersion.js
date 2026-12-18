@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0092";
+    static VERSION = "1.00.0093";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,12 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0093", date: "2026-12-18", changes: [
+                "Lesezeichen \"Stelle importieren\" (neue Version 4): funktioniert jetzt auch auf Seiten wie LinkedIn, die die Verbindung zu neu geöffneten Fenstern trennen - die Seite wird direkt an das neue App-Fenster übergeben. Bitte das Lesezeichen neu in die Lesezeichen-Leiste ziehen",
+                "Kommt vom Lesezeichen nichts an, erscheint bei LinkedIn und anderen Jobbörsen ein klarer Hinweis statt einer Fehlermeldung des Servers"
+            ]
+        },
         {
             version: "1.00.0092", date: "2026-12-18", changes: [
                 "LinkedIn nur noch über das Lesezeichen \"Stelle importieren\" (Anzeige und Info-Seite der Firma); der Abruf über ein ferngesteuertes Chrome ist entfernt. Firmen-Website mit Kontakt und Impressum wird weiter automatisch gelesen"

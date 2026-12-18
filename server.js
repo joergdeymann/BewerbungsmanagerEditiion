@@ -28,6 +28,7 @@ import { AiUsageLog } from "./server/ai/AiUsageLog.js";
 import { AiAdmin } from "./server/ai/AiAdmin.js";
 import { AiPrices } from "./server/ai/AiPrices.js";
 import { Improvements } from "./server/admin/Improvements.js";
+import { ImportInboxHandler } from "./server/ImportInboxHandler.js";
 import { JobBoardHandler } from "./server/JobBoardHandler.js";
 import { RestartPlanner } from "./server/RestartPlanner.js";
 import { AiHandler } from "./server/ai/AiHandler.js";
@@ -74,6 +75,8 @@ let paymentModule = buildPaymentModule();
 // Adminbereich: Einstellungen pflegen (sofort wirksam: Mailversand und Bezahlbaustein neu aufbauen)
 // Geplanter Neustart mit Hinweis in der App und Mail an die Kunden (Adminbereich → Version)
 const jobBoardHandler = new JobBoardHandler({ dataDir: path.join(__dirname, "data") });
+// Übergabe vom Lesezeichen an ein neues App-Fenster (POST vom Tab der Anzeige, GET von der App)
+const importInboxHandler = new ImportInboxHandler({ dataDir: path.join(__dirname, "data") });
 
 const restartPlanner = new RestartPlanner({
     dataDir: path.join(__dirname, "data"),
@@ -218,6 +221,8 @@ const server = http.createServer(async (req, res) => {
         }
 
         // 1. API-Routing
+        if (await importInboxHandler.handle(req, res, url, method)) return;
+
         // Stellenanzeige der Arbeitsagentur über die öffentliche Schnittstelle der Jobsuche (nur diese feste Adresse)
         if (pathname === JobBoardConstants.ARBEITSAGENTUR_PATH && method === "GET") {
             await jobBoardHandler.handle(req, res, url);

@@ -30,6 +30,14 @@ import { ImportConstants } from "./constants/ImportConstants.js";
 window.name = ImportConstants.WINDOW_NAME;
 ImportInbox.listen();
 
+const importToken = new URLSearchParams(location.search).get("importToken");
+if (importToken) {
+    // Neues Fenster vom Lesezeichen: die Seite liegt kurz auf dem Server (server/ImportInboxHandler.js)
+    history.replaceState(null, "", location.pathname);
+    location.hash = "#/new";
+    ImportInbox.fromServer(importToken);
+}
+
 const importUrlParam = new URLSearchParams(location.search).get("importUrl");
 if (importUrlParam) {
     history.replaceState(null, "", location.pathname);

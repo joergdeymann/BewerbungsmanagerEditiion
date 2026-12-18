@@ -11,6 +11,8 @@ import { ProxyHandler } from "../server/ProxyHandler.js";
 import { JobBoardHandler } from "../server/JobBoardHandler.js";
 import { Analyzer } from "../js/analysis/Analyzer.js";
 import { Improvements } from "../server/admin/Improvements.js";
+import { ImportInboxHandler } from "../server/ImportInboxHandler.js";
+import { Readable } from "node:stream";
 import os from "node:os";
 
 const checks = [];
@@ -95,6 +97,40 @@ check("Verbesserungen: Arbeitsagentur erst offen, nach echter Antwort mit fehlen
     item(before, "arbeitsagentur-api").state === "open" && item(before, "arbeitsagentur-api").text.includes("Noch nicht benutzt")
     && item(after, "arbeitsagentur-api").state === "open" && item(after, "arbeitsagentur-api").text.includes("company")
     && item(after, "arbeitsagentur-api").fields.join() === "stellenangebotsTitel,unbekannt" && !JSON.stringify(savedStatus).includes("Koch"));
+
+// ---------- Übergabe vom Lesezeichen an ein neues App-Fenster (server/ImportInboxHandler.js) ----------
+const inboxDir = fs.mkdtempSync(path.join(os.tmpdir(), "bm-inbox-"));
+let inboxClock = Date.parse("2026-12-18T10:00:00Z");
+const inbox = new ImportInboxHandler({ dataDir: inboxDir, now: () => inboxClock });
+const formReq = (body, headers = {}) => Object.assign(Readable.from([Buffer.from(body)]), { headers: { "content-type": "application/x-www-form-urlencoded", host: "localhost", "sec-fetch-site": "cross-site", ...headers }, socket: { remoteAddress: "127.0.0.1" } });
+const inboxRes = () => { const r = fakeRes(); r.headers = {}; r.writeHead = (status, headers = {}) => { r.status = status; Object.assign(r.headers, headers); }; return r; };
+const form = new URLSearchParams({ url: "https://www.linkedin.com/jobs/view/123/", html: "<html><body>Anzeige</body></html>", aboutUrl: "https://www.linkedin.com/company/x/about/", aboutHtml: "<html>Firma</html>", version: "4" }).toString();
+const postRes = inboxRes();
+await inbox.handle(formReq(form), postRes, new URL("http://localhost/api/import-inbox"), "POST");
+const token = (/importToken=([A-Za-z0-9_-]+)/.exec(postRes.headers.Location ?? "") ?? [])[1] ?? "";
+const crossGet = inboxRes();
+await inbox.handle({ headers: { host: "localhost", "sec-fetch-site": "cross-site" }, socket: { remoteAddress: "127.0.0.1" } }, crossGet, new URL(`http://localhost/api/import-inbox?token=${token}`), "GET");
+const getRes = inboxRes();
+await inbox.handle(fakeReq, getRes, new URL(`http://localhost/api/import-inbox?token=${token}`), "GET");
+const again = inboxRes();
+await inbox.handle(fakeReq, again, new URL(`http://localhost/api/import-inbox?token=${token}`), "GET");
+const badPost = inboxRes();
+await inbox.handle(formReq(new URLSearchParams({ url: "javascript:alert(1)", html: "x" }).toString()), badPost, new URL("http://localhost/api/import-inbox"), "POST");
+const oldRes = inboxRes();
+await inbox.handle(formReq(form), oldRes, new URL("http://localhost/api/import-inbox"), "POST");
+const oldToken = (/importToken=([A-Za-z0-9_-]+)/.exec(oldRes.headers.Location ?? "") ?? [])[1] ?? "";
+inboxClock += 11 * 60 * 1000;
+const expired = inboxRes();
+await inbox.handle(fakeReq, expired, new URL(`http://localhost/api/import-inbox?token=${oldToken}`), "GET");
+const leftover = fs.readdirSync(path.join(inboxDir, "import-inbox"));
+fs.rmSync(inboxDir, { recursive: true, force: true });
+const page = getRes.status === 200 ? JSON.parse(getRes.body).page : {};
+check("Lesezeichen-Übergabe: Formular von fremder Seite wird angenommen, Weiterleitung zur App mit Kennung",
+    postRes.status === 303 && postRes.headers.Location.startsWith("/?importToken=") && token.length === 32);
+check("Lesezeichen-Übergabe: nur die eigene Seite holt ab, genau einmal, mit Info-Seite der Firma",
+    crossGet.status === 403 && getRes.status === 200 && page.url === "https://www.linkedin.com/jobs/view/123/" && page.html.includes("Anzeige") && page.aboutHtml === "<html>Firma</html>" && again.status === 404);
+check("Lesezeichen-Übergabe: nur http(s)-Adressen, nach 10 Minuten verfallen, nichts bleibt liegen",
+    badPost.status === 400 && expired.status === 404 && leftover.length === 0);
 
 // ---------- HTML: strukturierte Daten, Arbeitsagentur-Ergebnis ----------
 let JSDOM = null;
