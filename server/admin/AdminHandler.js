@@ -159,7 +159,7 @@ export class AdminHandler {
             // Noch nicht übertragene Seiten ins Testdaten-Repository (TestdataUploader)
             if (this.samples && route === "POST /jobboard-samples/upload-pending") return send(200, await this.samples.uploadPending());
             if (this.samples && route === "POST /jobboard-samples/delete") {
-                await this.samples.remove(String(body.board ?? ""), String(body.name ?? ""));
+                await this.samples.remove(String(body.board ?? ""), String(body.name ?? ""), { remote: true });
                 return send(200, { ok: true });
             }
             if (route === "POST /restart-cancel") {

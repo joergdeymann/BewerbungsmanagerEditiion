@@ -58,7 +58,7 @@ export class Improvements {
                     : "Für die wichtigsten Portale liegen Beispielseiten vor. Neue Fehlerfälle einfach dazulegen.",
                 steps: [
                     "Automatisch: Jede Anzeige einer Jobbörse, die du selbst importierst (Lesezeichen oder Webadresse), wird bereinigt als Beispielseite gespeichert - nur deine eigenen Importe, solange du im Adminbereich angemeldet bist und das Sammeln an ist (unten).",
-                    "Ist das private Testdaten-Repository eingerichtet (TESTDATA_GITHUB_TOKEN), landet jede neue Seite automatisch dort - Claude liest sie von da und stimmt die Erkennung darauf ab.",
+                    "Ist das private Testdaten-Repository eingerichtet (TESTDATA_GITHUB_TOKEN), landet jede neue Seite automatisch dort - Claude liest sie von da und stimmt die Erkennung darauf ab (Einrichtung und Lesezugriff für Claude: Einrichtung → Testdaten-Repository).",
                     "Darunter siehst du je Seite, was die App erkannt hat (Titel, Firma, Ort). Fehlt etwas, ist die Seite ein guter Testfall.",
                     "\"Alle als ZIP herunterladen\" und in den Ordner testdata/ des Projekts entpacken (ergibt testdata/jobboards/<portal>/...) - npm run test:jobboard prüft dann jede Seite: Titel erkannt, nicht gesperrt, genug Text.",
                     "Oder die ZIP an Claude schicken - die Erkennung wird darauf abgestimmt und die Seiten bleiben als Tests.",

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0017";
+    static VERSION = "1.00.0019";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,17 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0019", date: "2026-12-18", changes: [
+                "Beispielseiten: die gelesenen Zeilen (ohne Profil-Hinweise) stehen mit in der .json (text), damit sich die Erkennung ohne die Seite nachstellen lässt",
+                "Dieselbe Anzeige erneut importiert (LinkedIn currentJobId, Indeed jk): alte Fassung wird ersetzt, auch im Testdaten-Repository; \"Löschen\" im Adminbereich löscht auch dort (TestdataUploader.remove)"
+            ]
+        },
+        {
+            version: "1.00.0018", date: "2026-12-18", changes: [
+                "Beispielseiten aus Suchergebnissen mit geöffneter Anzeige (LinkedIn currentJobId, Indeed jk) heißen nach der Anzeige (job-<nummer>) statt \"search-results\""
+            ]
+        },
         {
             version: "1.00.0017", date: "2026-12-18", changes: [
                 "Prüfung der Verbindung zum Testdaten-Repository (POST /api/admin/check, Ziel testdata): Repository privat und erreichbar, Schreibrecht, Branch vorhanden - liest nur, schreibt nichts"

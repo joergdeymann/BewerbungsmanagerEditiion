@@ -43,19 +43,32 @@ export class TestdataUploader {
      * @param {Buffer|string} content Inhalt.
      * @param {string} message Commit-Nachricht.
      */
-    async put(filePath, content, message) {
-        const url = `${TestdataUploader.API}/repos/${this.repo}/contents/${filePath.split("/").map(encodeURIComponent).join("/")}`;
-        const headers = {
+    headers() {
+        return {
             Authorization: `Bearer ${this.token}`,
             Accept: "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "Bewerbungsmanager"
         };
+    }
+
+    contentsUrl(filePath) {
+        return `${TestdataUploader.API}/repos/${this.repo}/contents/${filePath.split("/").map(encodeURIComponent).join("/")}`;
+    }
+
+    /** Kennung (sha) einer vorhandenen Datei, sonst null. */
+    async sha(url) {
+        const existing = await this.fetch(`${url}?ref=${encodeURIComponent(this.branch)}`, { headers: this.headers(), signal: AbortSignal.timeout(TestdataUploader.TIMEOUT_MS) });
+        if (existing.ok) return (await existing.json()).sha ?? null;
+        if (existing.status === 404) return null;
+        throw new Error(TestdataUploader.explain(existing.status));
+    }
+
+    async put(filePath, content, message) {
+        const url = this.contentsUrl(filePath);
+        const headers = this.headers();
         // Vorhandene Datei: ihre Kennung (sha) wird zum Ersetzen gebraucht
-        let sha;
-        const existing = await this.fetch(`${url}?ref=${encodeURIComponent(this.branch)}`, { headers, signal: AbortSignal.timeout(TestdataUploader.TIMEOUT_MS) });
-        if (existing.ok) sha = (await existing.json()).sha;
-        else if (existing.status !== 404) throw new Error(TestdataUploader.explain(existing.status));
+        const sha = await this.sha(url);
         const body = {
             message,
             content: Buffer.from(content).toString("base64"),
@@ -113,6 +126,30 @@ export class TestdataUploader {
         if (status === 404) return "Repository oder Branch nicht gefunden (oder der Schlüssel gilt nicht dafür).";
         if (status === 409 || status === 422) return "GitHub hat die Datei nicht angenommen (Konflikt) - bitte erneut übertragen.";
         return `GitHub antwortet mit ${status}.`;
+    }
+
+    /**
+     * Eine Beispielseite im Repository löschen (.html und .json); fehlt sie dort schon, ist das in Ordnung.
+     * @param {string} base Pfad ohne Endung (jobboards/<portal>/<name>), wie ihn upload() zurückgibt.
+     */
+    async remove(base) {
+        if (!this.configured) return;
+        const [folder, board, name, ...rest] = String(base ?? "").split("/");
+        if (folder !== "jobboards" || rest.length || !TestdataUploader.PATH_PART.test(board ?? "") || !TestdataUploader.PATH_PART.test(name ?? "")) {
+            throw new Error("Ungültiger Dateiname.");
+        }
+        for (const ending of [".html", ".json"]) {
+            const url = this.contentsUrl(`${base}${ending}`);
+            const sha = await this.sha(url);
+            if (!sha) continue;
+            const response = await this.fetch(url, {
+                method: "DELETE",
+                headers: { ...this.headers(), "Content-Type": "application/json" },
+                body: JSON.stringify({ message: `Beispielseite gelöscht: ${board}/${name}`, sha, branch: this.branch }),
+                signal: AbortSignal.timeout(TestdataUploader.TIMEOUT_MS)
+            });
+            if (!response.ok && response.status !== 404) throw new Error(TestdataUploader.explain(response.status));
+        }
     }
 
     /**
