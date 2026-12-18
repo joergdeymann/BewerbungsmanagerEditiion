@@ -114,16 +114,62 @@ async function bookmarkletMain(cfg, snapshot) {
         return;
     }
 
-    target.location.href = cfg.app + "?importUrl=" + encodeURIComponent(location.href);
+    // Altes Verfahren (Rückfall): App öffnen und auf "bereit" warten, dann die Seite per Nachricht schicken.
+    const openAndWait = () => {
+        const onReady = event => {
+            if (event.source !== target || event.origin !== cfg.origin) return;
+            if (!event.data || event.data.type !== cfg.ready) return;
 
-    const onReady = event => {
-        if (event.source !== target || event.origin !== cfg.origin) return;
-        if (!event.data || event.data.type !== cfg.ready) return;
-
-        window.removeEventListener("message", onReady);
-        post();
+            window.removeEventListener("message", onReady);
+            post();
+        };
+        window.addEventListener("message", onReady);
+        target.location.href = cfg.app + "?importUrl=" + encodeURIComponent(location.href);
     };
-    window.addEventListener("message", onReady);
+
+    // Neues App-Fenster: Manche Seiten (z. B. LinkedIn) trennen die Verbindung zu Fenstern, die sie öffnen -
+    // eine Nachricht käme dann nie an. Deshalb die Seite (und die Info-Seite der Firma) als Formular direkt in
+    // das neue Fenster schicken; der Server reicht sie an die App weiter (/api/import-inbox).
+    try {
+        target.document.title = "Bewerbungsmanager";
+        target.document.body.innerHTML = '<p style="font:16px Arial,sans-serif;margin:40px;color:#1e293b">Die Stellenanzeige wird an den Bewerbungsmanager übergeben ...</p>';
+    } catch (e) { /* Fenster nicht beschreibbar */ }
+
+    clickLabels(document, cfg.expand);
+    await new Promise(resolve => setTimeout(resolve, cfg.wait));
+    const mainHtml = snapshot(document, { structure: false }).html;
+    const aboutHtml = wantAbout ? await readFrame() : null;
+
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = cfg.origin + cfg.inboxPath;
+    form.target = cfg.windowName;
+    form.enctype = "application/x-www-form-urlencoded";
+    form.style.display = "none";
+    const field = (name, value) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+    };
+    field("url", location.href);
+    field("html", mainHtml);
+    field("version", String(cfg.version));
+    if (wantAbout && aboutHtml) {
+        field("aboutUrl", entryUrl);
+        field("aboutHtml", aboutHtml);
+    }
+    document.body.appendChild(form);
+    try { form.submit(); } catch (e) { /* von der Seite gesperrt: Rückfall unten */ }
+    form.remove();
+
+    // Lässt die Seite das Formular nicht zu (Content-Security-Policy), bleibt das Fenster leer: altes Verfahren.
+    setTimeout(() => {
+        let blank = false;
+        try { blank = target.location.href === "about:blank"; } catch (e) { blank = false; }
+        if (blank) openAndWait();
+    }, cfg.submitCheck);
 }
 
 export class BookmarkletBuilder {
@@ -147,7 +193,9 @@ export class BookmarkletBuilder {
             companyBase: ImportConstants.COMPANY_URL_BASE,
             aboutSuffix: ImportConstants.COMPANY_ABOUT_SUFFIX,
             frameWait: ImportConstants.FRAME_WAIT_MS,
-            frameTimeout: ImportConstants.FRAME_TIMEOUT_MS
+            frameTimeout: ImportConstants.FRAME_TIMEOUT_MS,
+            inboxPath: ImportConstants.INBOX_PATH,
+            submitCheck: ImportConstants.SUBMIT_CHECK_MS
         };
         // Die Seite wird vor dem Senden gesäubert (ohne versteckte Daten, Skripte, Navigation), siehe shared/PageSnapshot.js.
         const code = `(${bookmarkletMain.toString()})(${JSON.stringify(config)},${snapshotPage.toString()});void 0;`;

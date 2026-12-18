@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0013";
+    static VERSION = "1.00.0014";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,11 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0014", date: "2026-12-18", changes: [
+                "Übergabe vom Lesezeichen an ein neues App-Fenster über den Server (server/ImportInboxHandler.js): POST /api/import-inbox (Formular aus dem Tab der Anzeige) legt die Seite höchstens 10 Minuten in data/import-inbox/ ab, GET /api/import-inbox?token= (nur eigene Seite) liefert sie einmal aus und löscht sie"
+            ]
+        },
         {
             version: "1.00.0013", date: "2026-12-18", changes: [
                 "Server-Chrome für LinkedIn entfernt (BrowserSession, BrowserHandler, BrowserCheck, BrowserScripts, CdpClient; Routen /api/browser-fetch und /api/browser-status; npm run browser:check) - LinkedIn nur noch über das Lesezeichen, /api/fetch-url lehnt LinkedIn ab"

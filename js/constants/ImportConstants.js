@@ -19,7 +19,12 @@ export class ImportConstants {
      * bleibt beim Aktualisieren der App unverändert) öffnen bei jedem Klick einen neuen Tab;
      * die App weist dann darauf hin, den Link neu zu ziehen.
      */
-    static BOOKMARKLET_VERSION = 3;
+    static BOOKMARKLET_VERSION = 4;
+
+    /** Übergabe vom Lesezeichen an ein neues App-Fenster über den Server (server/ImportInboxHandler.js). */
+    static INBOX_PATH = "/api/import-inbox";
+    /** Ist das neue Fenster danach noch leer, hat die Seite das Formular gesperrt: dann das alte Verfahren. */
+    static SUBMIT_CHECK_MS = 2500;
 
     /** LinkedIn aus der App heraus öffnen: ein benannter Tab, der mit der App verbunden bleibt. */
     static LINKEDIN_URL = "https://www.linkedin.com/jobs/";
@@ -172,6 +177,9 @@ export class ImportConstants {
 
     /** Wartezeit auf das Bookmarklet, danach wird die URL über den Server abgerufen. */
     static FALLBACK_DELAY_MS = 5000;
+    /** Bei Jobbörsen ohne Server-Abruf (z. B. LinkedIn) länger auf das Lesezeichen warten, dann nur ein Hinweis. */
+    static FALLBACK_DELAY_FORBIDDEN_MS = 15000;
+    static HINT_MS = 20000;
 
     /** Überschriften, über die der relevante Bereich der Anzeige gefunden wird. */
     static ANCHOR_PHRASES = ["Details zum Jobangebot"];

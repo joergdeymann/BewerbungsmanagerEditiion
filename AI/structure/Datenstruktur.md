@@ -268,3 +268,5 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Ab App 1.00.0091 / Server 1.00.0012: data/jobboard-status.json (Arbeitsagentur-Schnittstelle): { calls, lastSuccessAt,
   fields: [Feldnamen der letzten Antwort], missing: [fehlende Felder title|company|places|description], lastErrorAt,
   lastError, lastNotFoundAt } - keine Inhalte der Anzeigen. Beispielseiten der Jobbörsen: testdata/jobboards/<kennung>/*.html.
+- Ab App 1.00.0093 / Server 1.00.0014: data/import-inbox/<token>.json { url, html, aboutUrl, aboutHtml, version, createdAt }
+  - Übergabe vom Lesezeichen an ein neues App-Fenster, höchstens 10 Minuten, nach dem Abholen gelöscht.
