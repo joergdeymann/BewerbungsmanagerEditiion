@@ -56,8 +56,10 @@ export class BranchExtractor {
             if (BranchConstants.COUNTRY_LINES.has(lower)) { block.lines.push(raw); continue; }
 
             if (this.isAddressLine(line)) {
-                block.entries.push(name ? `${name} – ${line}` : line);
-                if (isPrimary && !block.primary) block.primary = line;
+                // "15/17Stau, Oldenburg, Lower Saxony 26122, DE" -> "Stau 15/17, Oldenburg, Niedersachsen 26122, DE"
+                const address = LocationConstants.normalizeAddressLine(line);
+                block.entries.push(name ? `${name} – ${address}` : address);
+                if (isPrimary && !block.primary) block.primary = address;
                 block.lines.push(raw);
                 name = "";
                 isPrimary = false;
@@ -124,7 +126,7 @@ export class BranchExtractor {
         const tail = (parts.pop() ?? "").match(/^(?:(.+?)\s+)?(\d{4,5})$/);
         if (!tail) return null;
 
-        const city = (parts.pop() ?? "").replace(/\s*\([^)]*\)/g, "").trim();
+        const city = LocationConstants.germanName((parts.pop() ?? "").replace(/\s*\([^)]*\)/g, "").trim());
         const streetText = parts.join(" ");
         const split = streetText.match(/^(.*?)[\s,]+(\d+(?:\s?[A-Za-z])?(?:\s?[-–/]\s?\d+)?)$/);
 

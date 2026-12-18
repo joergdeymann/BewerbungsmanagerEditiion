@@ -8,6 +8,14 @@
  */
 export class BenefitConstants {
 
+    // Andere Schreibweisen -> Tag ("13 Gehälter" ist das 13. Gehalt)
+    static TAG_ALIASES = {
+        "13. Gehalt": ["13 gehälter", "13 monatsgehälter", "13. monatsgehalt", "13 monatsgehalt", "13,5 gehälter", "13,5 monatsgehälter", "14 gehälter", "dreizehntes monatsgehalt", "dreizehntes gehalt"],
+        "Weihnachtsgeld": ["weihnachtsgratifikation", "jahressonderzahlung"],
+        "Sonderzahlung": ["sonderzahlungen"],
+        "Bonus": ["boni"]
+    };
+
     static BENEFIT_TAGS = [
         {
             label: "Vergütung",

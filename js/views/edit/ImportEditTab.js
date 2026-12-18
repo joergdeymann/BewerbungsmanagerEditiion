@@ -14,6 +14,7 @@ import { ReferenceModel } from "../../models/ReferenceModel.js";
 import { ImportConstants } from "../../constants/ImportConstants.js";
 import { BrowserConstants } from "../../../shared/BrowserConstants.js";
 import { JobBoardConstants } from "../../../shared/JobBoardConstants.js";
+import { SampleCollector } from "../../io/SampleCollector.js";
 
 export class ImportEditTab extends BaseEditTab {
     static outdatedShown = false;
@@ -252,7 +253,9 @@ export class ImportEditTab extends BaseEditTab {
                 return reason;
             }
 
-            this.addHistoryEntry(result.text, url, kind === "company");
+            this.addHistoryEntry(result.text, url, kind === "company", result.facts ?? null);
+            // Admin: Anzeige einer Jobbörse als Beispielseite sammeln (Adminbereich → Verbesserungen), im Hintergrund
+            if (kind === "main") SampleCollector.collect(url, result);
             Toast.show(detail ? `Firmenseite (${detail}) übernommen (weiterer Eintrag unter "Übernommene Texte").` : ImportConstants.PAGE[kind].done, "success");
 
             // Reihenfolge: Hauptseite, Nebenseite(n) auf LinkedIn, zuletzt die Firmenseite (nacheinander).
@@ -476,11 +479,12 @@ export class ImportEditTab extends BaseEditTab {
      * @param {string} [url] Adresse der Seite.
      * @param {boolean} [supplement] true bei Seiten der Firmen-Website (ergänzen nur, siehe ImportedTextModel).
      */
-    addHistoryEntry(content, url = "", supplement = false) {
+    addHistoryEntry(content, url = "", supplement = false, facts = null) {
         const entry = new ImportedTextModel();
         entry.content = content;
         entry.url = url;
         entry.supplement = supplement;
+        entry.facts = facts;
         entry.capturedAt = new Date().toISOString();
 
         this.application.importedRawData.push(entry);
@@ -503,9 +507,15 @@ export class ImportEditTab extends BaseEditTab {
 
         const combinedText = base.map(entry => entry.content).join("\n\n----\n\n");
 
+        // Punktesystem für Firma und Adresse über alle Seiten (auch Firmen-Website mit Impressum) und die Stellendaten
+        const evidence = {
+            pages: entries.map(entry => ({ text: entry.content, url: entry.url, kind: entry.supplement ? "website" : "main" })),
+            facts: entries.map(entry => entry.facts).filter(Boolean)
+        };
+
         let result;
         try {
-            result = this.analyzer.analyze(combinedText);
+            result = this.analyzer.analyze(combinedText, evidence);
         } catch (error) {
             console.error("Fehler beim Einlesen des Textes:", error);
             Toast.show(`Die Analyse des Textes ist fehlgeschlagen: ${error.message}`, "error");

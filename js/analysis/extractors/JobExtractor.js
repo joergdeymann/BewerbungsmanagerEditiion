@@ -6,6 +6,9 @@ import { WorkModelExtractor } from "./WorkModelExtractor.js";
 import { JobConstants } from "../../constants/JobConstants.js";
 import { ParserConstants } from "../../constants/ParserConstants.js";
 import { WorkModelConstants } from "../../constants/WorkModelConstants.js";
+import { SectionSorter } from "../parser/SectionSorter.js";
+import { LineParser } from "../parser/LineParser.js";
+import { SkillAliasConstants } from "../../constants/SkillAliasConstants.js";
 
 /**
  * Ermittelt die Stellendaten aus dem Anzeigentext.
@@ -37,12 +40,19 @@ export class JobExtractor {
     extractJob() {
         const workModel = new WorkModelExtractor(this.sections, this.allLines).extract();
 
+        const otherLines = this.sections.other?.lines ?? [];
+        const wage = new MoneyExtractor(this.wageLines()).extractMoney();
+        // Tarif / Eingruppierung ("Tarifgruppe 6 bis außertariflich") als eigene Angabe zum Gehalt
+        const tariff = SectionSorter.tariff([...otherLines, ...(this.sections.benefits?.lines ?? []), ...(this.sections.general?.lines ?? [])]);
         return {
             title: this.findTitle(),
             referenceNumber: this.findReferenceNumber(),
             workModel,
-            tags: this.findTags(workModel),
-            wage: new MoneyExtractor(this.wageLines()).extractMoney(),
+            tags: [...new Set([...this.findTags(workModel), ...this.techTags()])],
+            wage: tariff ? { ...(wage ?? {}), tariff } : wage,
+            // A Jobvorstellung, G Sonstiges (Vergütung, Bewerbungshinweise) - SectionSorter
+            intro: [...(this.sections.intro?.lines ?? [])],
+            other: [...otherLines],
             workLocation: this.findWorkLocation(),
             tasks: new TaskExtractor().extract(
                 (this.sections.tasks?.lines ?? []).join("\n")
@@ -53,6 +63,19 @@ export class JobExtractor {
     }
 
     /**
+     * Fachbegriffe aus Jobvorstellung und Aufgaben (z. B. EIM, LLM, RAG) als Badges der Stelle, in ihrer
+     * Schreibweise; die Begriffe der Anforderungen stehen bei den Kenntnissen.
+     */
+    techTags() {
+        const lines = [...(this.sections.intro?.lines ?? []), ...(this.sections.tasks?.lines ?? [])];
+        const tags = lines.flatMap(line => new LineParser(line).getTags());
+        return [...new Set(tags.map(tag => SkillAliasConstants.resolve(tag)))].filter(tag => !JobExtractor.NOT_BADGES.has(tag.toLowerCase()));
+    }
+
+    // Allgemeine Wörter der Begriffsliste, die als Badge nichts sagen
+    static NOT_BADGES = new Set(["deutsch", "englisch", "automatisierung", "cloud", "informatik", "uc", "mocks"]);
+
+    /**
      * Zeilen, in denen nach Gehaltsangaben gesucht wird (MoneyExtractor).
      * General-, Benefits-, Kontakt-, Firmen- und Teamabschnitt.
      */
@@ -60,6 +83,7 @@ export class JobExtractor {
         return [
             ...(this.sections.general?.lines ?? []),
             ...(this.sections.benefits?.lines ?? []),
+            ...(this.sections.other?.lines ?? []),
             ...(this.contactLines),
             ...(this.sections.companyInformation?.lines ?? []),
             ...(this.sections.team?.lines ?? [])

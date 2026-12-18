@@ -1084,3 +1084,8 @@ body.admin-page {
 .admin-improvement-state--neutral { background: #e2e8f0; color: #334155; }
 .admin-improvement-fields { font-family: monospace; font-size: 0.85rem; word-break: break-word; }
 .admin-improvement-table td:last-child, .admin-improvement-table th:last-child { text-align: right; }
+.admin-improvement-actions { white-space: nowrap; text-align: right; }
+.admin-improvement-actions a { margin-right: 8px; }
+.admin-button-link { display: inline-block; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b; text-decoration: none; font-size: 0.9rem; }
+.admin-button-link:hover { background: #f1f5f9; }
+.admin-link { color: #1d4ed8; }

@@ -1,3 +1,4 @@
+import { SectionSortConstants } from "./SectionSortConstants.js";
 import { ProfessionConstants } from "./ProfessionConstants.js";
 /*
  * ParserConfig
@@ -38,6 +39,10 @@ export class ParserConstants {
     }
 
 
+    // Zeilen mit einer Zahl von Bewerbern/Kandidaten ("11 Bewerber:innen", "über 100 Bewerbungen", "25 Kandidat*innen")
+    // sind Statistik der Jobbörse, nie Teil der Anzeige.
+    static APPLICANT_COUNT_REGEX = /\b\d+\+?\s+(?:weitere\s+)?(?:bewerber(?::|\*|_|\/)?(?:innen)?|bewerbungen|kandidat(?::|\*|_|\/)?(?:innen)?|applicants?|candidates?)\b/i;
+
     static IGNORE_LINE_MARKERS = {
         anyOf: [
             // Werbung / LinkedIn-Premium-Rauschen
@@ -58,6 +63,13 @@ export class ParserConstants {
             "vom arbeitgeber gesponsert",
             "außerhalb von linkedin verwaltete antworten",
             "kandidat:innen haben auf",
+            // LinkedIn: "Heben Sie sich von Ihren Mitbewerber:innen ab", "Seien Sie den Mitbewerber:innen einen Schritt voraus"
+            "mitbewerber:innen",
+            "ihr profil und lebenslauf",
+            "lebenslauf erfüllen",
+            // Vergleich mit anderen Bewerbern (LinkedIn): "Sehen Sie, wie Sie im Vergleich zu 11 Bewerber:innen abschneiden ..."
+            "bewerber:innen abschneiden",
+            "wahrscheinlichkeit höher ist, dass sie eine rückmeldung",
 
             // Eignungs-/Matching-Anzeige
             "ihr profil und lebenslauf erfüllen",
@@ -97,6 +109,10 @@ export class ParserConstants {
         ],
 
         line: [
+            // Reste der LinkedIn-Zeile "Ihr Profil und Lebenslauf erfüllen die erforderlichen Qualifikationen."
+            "erfüllen",
+            "die erforderlichen qualifikationen",
+            "die erforderlichen qualifikationen.",
             "bewerben",
             "speichern",
             "nachricht",
@@ -256,7 +272,48 @@ export class ParserConstants {
                 "wer wir sind",
                 "wir sind",
                 "stellenbeschreibung",
-                "unternehmensversprechen"
+                "unternehmensversprechen",
+                // Firmenvorstellung - jede Firma nennt sie anders
+                "wir über uns",
+                "über unser unternehmen",
+                "über den arbeitgeber",
+                "unser unternehmen",
+                "das unternehmen",
+                "die firma",
+                "firmenprofil",
+                "unternehmensprofil",
+                "arbeitgeberprofil",
+                "firmenporträt",
+                "unternehmensporträt",
+                "porträt",
+                "kurzporträt",
+                "firmenvorstellung",
+                "unternehmensvorstellung",
+                "firmenbeschreibung",
+                "unternehmensbeschreibung",
+                "wir stellen uns vor",
+                "das sind wir",
+                "wer sind wir",
+                "ihr neuer arbeitgeber",
+                "dein neuer arbeitgeber",
+                "ihr arbeitgeber",
+                "dein arbeitgeber",
+                "unsere geschichte",
+                "unsere mission",
+                "unsere vision",
+                "who we are",
+                "about us",
+                "about the company",
+                "about the employer",
+                "company profile",
+                "company overview",
+                "overview"
+            ],
+
+            // "Über OLB", "Über die Muster GmbH", "About Muster": kurze Überschrift "Über <Name>" - nicht
+            // "Über dich", "Über Sie", "Über die Stelle" (das gehört zu Profil bzw. Aufgaben)
+            patterns: [
+                /^(?:über|about)\s+(?!(?:dich|sie|ihnen|dir|euch|ihr|ihre|dein|deine|die stelle|den job|die position|die rolle|die aufgabe|das team|uns hinaus|the role|the job|the position|you|this role)\b)(?!\d)[\p{L}\d&.\- ]{2,60}$/iu
             ]
         },
 
@@ -285,6 +342,8 @@ export class ParserConstants {
                 "bewirb dich"
             ]
         },
+        // Jobvorstellung (A) und Sonstiges (G, z. B. Vergütung, Bewerbungshinweise) - js/constants/SectionSortConstants.js
+        ...SectionSortConstants.HEADINGS,
         { 
             name:"closing",
             titles: [
@@ -608,6 +667,19 @@ export class ParserConstants {
 
 
     static TAGS = {
+        // Daten, KI, Unternehmenssoftware und klassische Systeme (Banken, Versicherungen, Großrechner)
+        "Daten, KI & Systeme": [
+            "EIM", "Enterprise Information Management", "ECM", "Enterprise Content Management", "DMS", "Dokumentenmanagement",
+            "KI", "Künstliche Intelligenz", "Generative KI", "GenAI", "LLM", "RAG", "Machine Learning", "Deep Learning",
+            "LLMs", "Prompt Engineering", "NLP", "Data Science", "Data Engineering", "Data Warehouse", "Business Intelligence", "Power BI",
+            "Cloud", "Cloud Computing", "Automatisierung", "RPA",
+            "COBOL", "PL/I", "JCL", "Mainframe", "z/OS", "Kernbanksysteme", "Kernbanksystem",
+            "Oracle", "Oracle SQL", "PL/SQL", "DB2", "MS SQL", "SQL Server", "MySQL", "MariaDB", "PostgreSQL", "MongoDB",
+            "Unix", "Bash", "PowerShell", "Windows Server",
+            "Python", "Golang", "Rust", "Kotlin", "Scala", ".NET", "ASP.NET", "Spring", "Spring Boot", "Angular", "React", "TypeScript", "Node.js",
+            "SAP", "SAP S/4HANA", "ABAP", "Salesforce", "ServiceNow",
+            "Informatik", "Wirtschaftsinformatik", "Scrum", "Kanban", "ITIL", "Microservices"
+        ],
         "Developer": [
             "Frontend Developer",
             "Backend Developer",

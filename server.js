@@ -27,6 +27,7 @@ import { CronHandler } from "./server/CronHandler.js";
 import { AiUsageLog } from "./server/ai/AiUsageLog.js";
 import { AiAdmin } from "./server/ai/AiAdmin.js";
 import { AiPrices } from "./server/ai/AiPrices.js";
+import { SampleStore } from "./server/admin/SampleStore.js";
 import { Improvements } from "./server/admin/Improvements.js";
 import { ImportInboxHandler } from "./server/ImportInboxHandler.js";
 import { JobBoardHandler } from "./server/JobBoardHandler.js";
@@ -75,6 +76,8 @@ let paymentModule = buildPaymentModule();
 // Adminbereich: Einstellungen pflegen (sofort wirksam: Mailversand und Bezahlbaustein neu aufbauen)
 // Geplanter Neustart mit Hinweis in der App und Mail an die Kunden (Adminbereich → Version)
 const jobBoardHandler = new JobBoardHandler({ dataDir: path.join(__dirname, "data") });
+// Beispielseiten der Jobbörsen, beim Import des Admins gesammelt (Adminbereich → Verbesserungen)
+const sampleStore = new SampleStore({ dataDir: path.join(__dirname, "data") });
 // Übergabe vom Lesezeichen an ein neues App-Fenster (POST vom Tab der Anzeige, GET von der App)
 const importInboxHandler = new ImportInboxHandler({ dataDir: path.join(__dirname, "data") });
 
@@ -106,7 +109,8 @@ const adminHandler = new AdminHandler({
     restart: () => restartServer(),
     restartPlanner,
     // Adminbereich → Verbesserungen (Beispielseiten der Jobbörsen, Stand der Arbeitsagentur-Schnittstelle)
-    improvements: new Improvements({ rootDir: __dirname, jobBoardStatus: () => jobBoardHandler.status() }),
+    improvements: new Improvements({ rootDir: __dirname, jobBoardStatus: () => jobBoardHandler.status(), samples: sampleStore }),
+    samples: sampleStore,
     // Für die Erklärung im Adminbereich: Fristen des Aufräumens (immer aus den echten Einstellungen)
     documentsCrypto: () => ({ algorithm: "AES-256-GCM, eigener Schlüssel je Benutzer", keySource: userStore.crypto.source }),
     cronRules: () => ({

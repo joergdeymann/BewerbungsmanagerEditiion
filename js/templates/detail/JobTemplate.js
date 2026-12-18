@@ -54,6 +54,11 @@ export class JobTemplate extends DetailBaseTemplate {
                             <label>Gehalt</label>
                             <p>${this.wageRangeText(application.job?.wage?.yearly, application.job?.wage)}</p>
                         </div>
+                        ${application.job?.wage?.tariff ? `
+                        <div class="field">
+                            <label>Tarif / Eingruppierung</label>
+                            <p>${HtmlUtils.escape(application.job.wage.tariff)}</p>
+                        </div>` : ""}
                         <div class="field">
                             <label>Urlaubsgeld</label>
                             <p>${HtmlUtils.escape(FormatUtils.formatCurrency(application.job?.wage?.holiday) || "—")}</p>
@@ -77,10 +82,20 @@ export class JobTemplate extends DetailBaseTemplate {
                         <label>Badges</label>
                         <p>${this.badges(application.job?.tags)}</p>
                     </div>
+                    ${application.job?.intro?.length ? `
+                    <div class="field field-ultra-wide">
+                        <label>Jobvorstellung</label>
+                        ${this.paragraphs(application.job.intro)}
+                    </div>` : ""}
                     <div class="field field-ultra-wide">
                         <label>Aufgaben</label>
                         ${this.list(application.job?.tasks)}
                     </div>
+                    ${application.job?.other?.length ? `
+                    <div class="field field-ultra-wide">
+                        <label>Sonstiges</label>
+                        ${this.paragraphs(application.job.other)}
+                    </div>` : ""}
                 </section>
             </section>
         `;
@@ -93,6 +108,12 @@ export class JobTemplate extends DetailBaseTemplate {
      * @param {object} application Application-Model.
      * @returns {string} HTML oder "".
      */
+    /** Absätze (Jobvorstellung, Sonstiges) als Text. */
+    paragraphs(items) {
+        // Ein Feld, Absätze durch Leerzeile getrennt
+        return `<p class="job-paragraphs">${(items ?? []).filter(Boolean).map(item => HtmlUtils.escape(item)).join("<br><br>")}</p>`;
+    }
+
     holidayNote(application) {
         const wage = application.job?.wage;
         if (!wage) return "";

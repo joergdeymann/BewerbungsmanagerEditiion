@@ -16,6 +16,11 @@ export class UiContact {
         return this.contact?.email || this.company?.email || "";
     }
 
+    /** "Du" oder "Sie" (Anrede im Anschreiben). */
+    get addressForm() {
+        return this.contact?.addressForm === "du" ? "Du" : "Sie";
+    }
+
     get phone() {
         return this.contact?.phone || this.company?.phone || "";
     }

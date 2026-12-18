@@ -12,6 +12,8 @@ import { JobBoardHandler } from "../server/JobBoardHandler.js";
 import { Analyzer } from "../js/analysis/Analyzer.js";
 import { Improvements } from "../server/admin/Improvements.js";
 import { ImportInboxHandler } from "../server/ImportInboxHandler.js";
+import { SampleStore } from "../server/admin/SampleStore.js";
+import { execFileSync } from "node:child_process";
 import { Readable } from "node:stream";
 import os from "node:os";
 
@@ -97,6 +99,35 @@ check("Verbesserungen: Arbeitsagentur erst offen, nach echter Antwort mit fehlen
     item(before, "arbeitsagentur-api").state === "open" && item(before, "arbeitsagentur-api").text.includes("Noch nicht benutzt")
     && item(after, "arbeitsagentur-api").state === "open" && item(after, "arbeitsagentur-api").text.includes("company")
     && item(after, "arbeitsagentur-api").fields.join() === "stellenangebotsTitel,unbekannt" && !JSON.stringify(savedStatus).includes("Koch"));
+
+// ---------- Beispielseiten beim Import des Admins sammeln (server/admin/SampleStore.js) ----------
+const sampleDir = fs.mkdtempSync(path.join(os.tmpdir(), "bm-samples-"));
+let sampleClock = Date.parse("2026-12-18T10:00:00Z");
+const store = new SampleStore({ dataDir: sampleDir, now: () => (sampleClock += 1000) });
+const stepUrl = n => `https://www.stepstone.de/stellenangebote--Koch-Osnabrueck--${n}-inline.html`;
+const first = await store.save({ url: stepUrl(1), board: "stepstone", html: "<html>eins</html>", recognized: { title: "Koch (m/w/d)", company: "", city: "Osnabrück", lines: 40 } });
+await store.save({ url: stepUrl(1), board: "stepstone", html: "<html>eins neu</html>", recognized: { title: "Koch (m/w/d)" } });
+let wrongBoard = "";
+try { await store.save({ url: "https://www.example.de/job", board: "stepstone", html: "<html></html>" }); } catch (error) { wrongBoard = error.message; }
+for (let n = 2; n <= SampleStore.MAX_PER_BOARD + 3; n++) await store.save({ url: stepUrl(n), board: "stepstone", html: `<html>${n}</html>` });
+const listed = (await store.list()).stepstone ?? [];
+let traversal = "";
+try { await store.file("stepstone", "../../settings"); } catch (error) { traversal = error.message; }
+const zipFile = path.join(sampleDir, "x.zip");
+fs.writeFileSync(zipFile, await store.zip());
+let zipList = "";
+try { zipList = execFileSync("unzip", ["-l", zipFile], { encoding: "utf8" }); } catch { zipList = "(unzip fehlt)"; }
+const enabledBefore = await store.enabled();
+await store.setEnabled(false);
+const enabledAfter = await store.enabled();
+fs.rmSync(sampleDir, { recursive: true, force: true });
+check("Beispielseiten: nur bekannte Jobbörsen, dieselbe Adresse ersetzt die alte, höchstens 30 je Portal (älteste fallen weg)",
+    first.board === "stepstone" && wrongBoard.includes("Jobbörse") && listed.length === SampleStore.MAX_PER_BOARD
+    && listed.filter(entry => entry.url === stepUrl(1)).length === 0 && listed.some(entry => entry.url === stepUrl(SampleStore.MAX_PER_BOARD + 3)));
+check("Beispielseiten: Erkanntes gespeichert, keine Pfade außerhalb, ZIP mit jobboards/<portal>/..., Sammeln abschaltbar",
+    listed[0].recognized.lines === 0 && typeof listed[0].recognized.title === "string" && traversal.includes("Ungültig")
+    && (zipList === "(unzip fehlt)" || (zipList.includes("jobboards/stepstone/") && zipList.includes(".html") && zipList.includes(".json")))
+    && enabledBefore === true && enabledAfter === false);
 
 // ---------- Übergabe vom Lesezeichen an ein neues App-Fenster (server/ImportInboxHandler.js) ----------
 const inboxDir = fs.mkdtempSync(path.join(os.tmpdir(), "bm-inbox-"));

@@ -13,11 +13,15 @@ import { WorkLocationResolver } from "../extractors/WorkLocationResolver.js"
 import { BenefitConstants } from "../../constants/BenefitConstants.js"
 import { ProfessionConstants } from "../../constants/ProfessionConstants.js"
 import { LineParser } from "./LineParser.js"
+import { CompanyScorer } from "../scoring/CompanyScorer.js"
+import { SectionSorter } from "./SectionSorter.js"
+import { CompanyConstants } from "../../constants/CompanyConstants.js"
 
 export class ParseText {
-    constructor(text) {
+    constructor(text, evidence = {}) {
         this.lines = [];
         this.text = '';
+        this.evidence = evidence ?? {};
 
         this.add(text);
     }
@@ -31,6 +35,11 @@ export class ParseText {
     parse() {
         const sectionParser = new SectionParser(ParserConstants.SECTION_HEADLINES);
         const sections = sectionParser.parse(this.lines);
+        // Firmenabschnitte mit eigener Überschrift? (vor dem Umsortieren - danach kann es einen ohne Überschrift geben)
+        const headedCompany = ["companyInformation", "contact", "team"].some(name => sections[name]?.lines?.length);
+        const generalBefore = [...(sections["general"]?.lines ?? [])];
+        // Fließtext in die richtige Gruppe: Jobvorstellung, Firma, Sonstiges (Vergütung) - SectionSorter
+        SectionSorter.sort(sections, 0);
 
         const qualificationLines = this.moveBenefits(sections, this.moveRequirements(sections));
 
@@ -39,10 +48,11 @@ export class ParseText {
         const teamContent = sections["team"]?.lines??[];
         let addressContent = [...contactContent, ...companyContent,...teamContent];
         // Ohne eigene Firmenabschnitte (z. B. nur die LinkedIn-Info-Seite) zaehlt der Gesamttext.
-        if (!addressContent.length) addressContent = sections["general"]?.lines ?? [];
+        if (!headedCompany) addressContent = generalBefore.length ? generalBefore : addressContent;
 
         const company = new CompanyExtractor(addressContent, companyContent).extractCompany();
         this.fillCompanyFromHeader(company, sections["general"]?.lines ?? []);
+        this.scoreCompany(company);
 
         const job = new JobExtractor(sections, contactContent, this.lines).extractJob();
         job.workLocation = new WorkLocationResolver(this.lines).resolve(job.workLocation, company.branches?.locations);
@@ -62,7 +72,7 @@ export class ParseText {
             contacts,
             job,
             qualifications,
-            benefits: new BenefitExtractor(sections["benefits"]?.lines??[]).extractBenefits(),
+            benefits: this.benefitsWithOther(sections),
         };
     }
 
@@ -127,6 +137,36 @@ export class ParseText {
             sections["benefits"].lines = [...sections["benefits"].lines, ...moved];
         }
         return qualifications;
+    }
+
+    /**
+     * Benefits aus dem Benefit-Abschnitt; Stichwörter (z. B. "13 Gehälter" -> "13. Gehalt", Bonus) auch aus
+     * Sonstiges (Vergütung) - der Text dort bleibt bei Sonstiges.
+     */
+    benefitsWithOther(sections) {
+        const benefits = new BenefitExtractor(sections["benefits"]?.lines ?? []).extractBenefits();
+        const fromOther = new BenefitExtractor(sections["other"]?.lines ?? []).extractBenefits().tags;
+        return { ...benefits, tags: [...new Set([...benefits.tags, ...fromOther])] };
+    }
+
+    /**
+     * Punktesystem über alle Seiten und die Stellendaten (CompanyScorer): bester Firmenname und beste Adresse.
+     * Ohne Hinweise auf etwas Besseres bleibt die bisherige Erkennung.
+     * @param {object} company Ergebnis des CompanyExtractor (wird angepasst).
+     */
+    scoreCompany(company) {
+        const pages = this.evidence.pages?.length ? this.evidence.pages : CompanyScorer.pagesFromText(this.text);
+        const scorer = new CompanyScorer(pages, this.evidence.facts ?? []);
+        const name = scorer.bestName(company.name);
+        if (name && name !== company.name) {
+            company.name = name;
+            company.legalForm = CompanyConstants.matchLegalForm(name) || company.legalForm;
+        }
+        const address = scorer.bestAddress({ street: company.street, location: company.location });
+        if (address) {
+            company.street = address.street;
+            company.location = address.location;
+        }
     }
 
     /**

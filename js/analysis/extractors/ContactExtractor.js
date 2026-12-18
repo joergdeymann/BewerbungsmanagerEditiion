@@ -39,13 +39,58 @@ export class ContactExtractor {
                     firstname: person.firstname,
                     lastname: person.lastname
                 },
-                role: this.findRole(person.firstname, person.lastname),
+                role: this.findRole(person.firstname, person.lastname) || this.inlineRole(person),
                 email: this.findContactValue(contactLines, CompanyConstants.EMAIL_PATTERN_G),
-                phone: this.findContactValue(contactLines, CompanyConstants.PHONE_PATTERN_G)
+                phone: this.findContactValue(contactLines, CompanyConstants.PHONE_PATTERN_G),
+                addressForm: this.addressForm(contactLines)
             });
         }
 
-        return contacts;
+        return contacts.length ? contacts : this.contactsFromEmail();
+    }
+
+    /** "Du" für den Ansprechpartner, wenn die Anzeige es sagt ("#gerneperdu", "gerne per Du"), sonst "". */
+    addressForm(contactLines) {
+        return contactLines.some(line => ContactConstants.DU_REGEX.test(line)) ? "du" : "";
+    }
+
+    /** Position direkt hinter dem Namen in derselben Zeile: "Jochen Vos, Gruppenleiter Kernbanksysteme, E-Mail: ...". */
+    inlineRole(person) {
+        const fullName = `${person.firstname} ${person.lastname}`.toLowerCase();
+        for (const line of this.lines) {
+            const index = line.toLowerCase().indexOf(fullName);
+            if (index < 0) continue;
+            const after = line.slice(index + fullName.length).replace(/^\s*[,–-]\s*/, "");
+            const role = after.split(/\s*[,;|]\s*/)[0]?.trim() ?? "";
+            if (role && role.length <= ContactConstants.ROLE_MAX_LENGTH && !ContactConstants.ROLE_LABEL_REGEX.test(role)
+                && !CompanyConstants.EMAIL_PATTERN.test(role) && !CompanyConstants.PHONE_PATTERN.test(role) && /^\p{L}/u.test(role)) return role;
+        }
+        return "";
+    }
+
+    /**
+     * Ohne erkannten Namen: Ansprechpartner aus einer persönlichen E-Mail-Adresse ("jochen.vos@olb.de" ->
+     * Jochen Vos), nicht aus Sammeladressen (info@, jobs@, bewerbung@ ...).
+     */
+    contactsFromEmail() {
+        for (const line of this.lines) {
+            const match = line.match(ContactConstants.NAME_EMAIL_REGEX);
+            if (!match) continue;
+            const [first, last] = [match[1], match[2]].map(part => part.toLowerCase());
+            if (ContactConstants.GENERIC_EMAIL_NAMES.includes(first) || ContactConstants.GENERIC_EMAIL_NAMES.includes(last)) continue;
+            const cap = value => value.charAt(0).toUpperCase() + value.slice(1);
+            const person = { salutation: "", title: "", firstname: cap(first), lastname: cap(last) };
+            const index = this.lines.indexOf(line);
+            const block = this.lines.slice(Math.max(0, index - 2), index + 3);
+            return [{
+                name: person,
+                role: this.inlineRole(person),
+                email: match[0],
+                phone: this.findValue(block, CompanyConstants.PHONE_PATTERN_G),
+                addressForm: this.addressForm(block)
+            }];
+        }
+        return [];
     }
 
     /**
@@ -83,7 +128,8 @@ export class ContactExtractor {
             const match = line.trim().match(ContactConstants.TRIGGER_REGEX);
             if (!match) return;
 
-            const rest = match[1].trim();
+            // "(#gerneperdu) Jochen Vos, ..." - Hashtags/Klammern vor dem Namen überspringen
+            const rest = match[1].replace(ContactConstants.LEADING_TAGS_REGEX, "").trim();
             const alone = ContactConstants.TRIGGER_ALONE_REGEX.test(line.trim());
             const person = this.parseStrictName(rest || (alone ? this.nextContentLine(index) : ""));
 

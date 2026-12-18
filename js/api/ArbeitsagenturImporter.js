@@ -40,6 +40,11 @@ export class ArbeitsagenturImporter {
         return text.split(/\r?\n/).map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean);
     }
 
+    static splitStreet(value) {
+        const match = String(value ?? "").trim().match(/^(.*?)\s+(\d+\s?[a-zA-Z]?(?:\s?[-/]\s?\d+\s?[a-zA-Z]?)?)$/);
+        return match ? { name: match[1].trim(), houseNumber: match[2].trim() } : { name: String(value ?? "").trim(), houseNumber: "" };
+    }
+
     /** "Musterstraße 1, 49074 Osnabrück, Niedersachsen, Deutschland" -> Zeilen wie bei den übrigen Importen. */
     static toResult(job, url) {
         const place = job.places?.[0];
@@ -67,6 +72,8 @@ export class ArbeitsagenturImporter {
         return {
             url, source: "Arbeitsagentur: Schnittstelle der Jobsuche", lines, text: lines.join("\n"), links, images: [],
             board: "arbeitsagentur", posting: null, companyAboutUrl: "", companyUrl: "",
+            // Sichere Angaben für das Punktesystem der Analyse
+            facts: { company: job.company ?? "", street: ArbeitsagenturImporter.splitStreet(place?.street).name, houseNumber: ArbeitsagenturImporter.splitStreet(place?.street).houseNumber, zip: place?.zip ?? "", city: place?.city ?? "", country: place?.country || "Deutschland" },
             blocked: !job.title && !job.description, html: ""
         };
     }

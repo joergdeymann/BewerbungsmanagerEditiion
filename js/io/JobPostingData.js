@@ -72,7 +72,8 @@ export class JobPostingData {
             line: parts.join(", "),
             street: JobPostingData.plain(address.streetAddress),
             zip: JobPostingData.plain(address.postalCode),
-            city
+            city,
+            country: countryName
         };
     }
 
@@ -123,6 +124,23 @@ export class JobPostingData {
             ...JobPostingData.employment(posting),
             JobPostingData.salary(posting)
         ].filter(Boolean);
+    }
+
+    /**
+     * Sichere Angaben für das Punktesystem der Analyse (js/analysis/scoring/CompanyScorer.js): Firma und Anschrift.
+     * "Hafenstraße 1" wird in Straße und Hausnummer geteilt.
+     */
+    static facts(posting) {
+        const location = JobPostingData.location(posting);
+        const street = location.street.match(/^(.*?)\s+(\d+\s?[a-zA-Z]?(?:\s?[-/]\s?\d+\s?[a-zA-Z]?)?)$/);
+        return {
+            company: JobPostingData.plain(posting.hiringOrganization),
+            street: street ? street[1].trim() : location.street,
+            houseNumber: street ? street[2].trim() : "",
+            zip: location.zip,
+            city: location.city,
+            country: location.country
+        };
     }
 
     /** Kurzfassung für die App (z. B. Protokoll, spätere Verbesserungen). */

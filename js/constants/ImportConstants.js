@@ -245,8 +245,8 @@ export class ImportConstants {
     /** Versteckte Elemente (LinkedIn legt seine Daten in <code style="display: none"> ab). Ohne Layout erkennbar. */
     static HIDDEN_SELECTOR = "[hidden], [style*='display:none'], [style*='display: none'], code[id^='bpr-guid'], code[id^='datalet']";
 
-    /** Zeilen, die keine Anzeige sind: Daten (JSON) und interne Kennungen. */
-    static JUNK_LINE_REGEX = /^\s*[{[]\s*"|^urn:li:|^bpr-guid/i;
+    /** Zeilen, die keine Anzeige sind: Daten (JSON), interne Kennungen, Bewerberzahlen der Jobbörse ("11 Bewerber:innen"). */
+    static JUNK_LINE_REGEX = /^\s*[{[]\s*"|^urn:li:|^bpr-guid|im vergleich zu \d+\s+bewerber|\b\d+\+?\s+(?:bewerber(?::|\*|_)?(?:innen)?|kandidat(?::|\*|_)?(?:innen)?|applicants?)\b/i;
 
     /** Elemente, die nie Teil der Anzeige sind. */
     static REMOVE_TAGS = ["script", "style", "noscript", "template", "svg", "iframe", "canvas"];

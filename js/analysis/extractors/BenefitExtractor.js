@@ -24,7 +24,9 @@ export class BenefitExtractor {
 
         for (const rubric of this.rubrics) {
             for (const tag of rubric.tags) {
-                if (!tags.includes(tag) && this.containsKeyword(text, tag)) tags.push(tag);
+                if (tags.includes(tag)) continue;
+                const aliases = BenefitConstants.TAG_ALIASES[tag] ?? [];
+                if (this.containsKeyword(text, tag) || aliases.some(alias => this.containsKeyword(text, alias))) tags.push(tag);
             }
         }
 
