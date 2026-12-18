@@ -1,5 +1,6 @@
 // server.js
 import { AppVersion } from "./js/constants/AppVersion.js";
+import { SupportHandler } from "./server/support/SupportHandler.js";
 import { ServerVersion } from "./server/ServerVersion.js";
 import http from "node:http";
 import path from "node:path";
@@ -88,6 +89,9 @@ const zipLookupHandler = new ZipLookupHandler();
 const sampleStore = new SampleStore({ dataDir: path.join(__dirname, "data"), uploader: testdataUploader });
 // Übergabe vom Lesezeichen an ein neues App-Fenster (POST vom Tab der Anzeige, GET von der App)
 const importInboxHandler = new ImportInboxHandler({ dataDir: path.join(__dirname, "data") });
+
+// Support: Anfragen der Benutzer (Footer "Support"), Antworten im Adminbereich (Glocke)
+const supportHandler = new SupportHandler({ dataDir: path.join(__dirname, "data"), getMailer: () => accountHandler.mailer, accounts: accountHandler.accounts });
 
 const restartPlanner = new RestartPlanner({
     dataDir: path.join(__dirname, "data"),
@@ -205,6 +209,10 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        if (await supportHandler.handle(req, res, pathname, method)) {
+            return;
+        }
+
         if (await aiHandler.handle(req, res, pathname, method)) {
             return;
         }
@@ -310,6 +318,8 @@ const cleanupUsers = async () => {
     const removed = await userStore.cleanup();
     if (removed.length) console.log(`[Benutzer] ${removed.length} unbenutzte Benutzer-Ordner gelöscht.`);
     const accounts = await accountHandler.cleanup();
+    const supportRemoved = await supportHandler.store.cleanup().catch(() => 0);
+    if (supportRemoved) console.log(`[Support] ${supportRemoved} alte Anfragen gelöscht.`);
     if (accounts.length) console.log(`[Konten] ${accounts.length} unbenutzte Konten gelöscht.`);
     // Dateien: ältere nachträglich verschlüsseln, nicht mehr entschlüsselbare löschen (nicht bei falschem Hauptschlüssel)
     const files = await userStore.crypto.maintain(userStore.documentsDir);

@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/css/base/style.css">
     <link rel="stylesheet" href="/css/components/buttons.css">
     <link rel="stylesheet" href="/payment/client/payment.css">
+    <link rel="stylesheet" href="/css/components/support.css">
     <link rel="stylesheet" href="/admin/admin.css">
 </head>
 <body class="admin-page">
@@ -17,7 +18,7 @@
             <h1>Admin</h1>
             <p id="adminMode">Bewerbungsmanager</p>
         </div>
-        <div class="admin-header-actions">
+        <div class="admin-header-actions" id="adminHeaderActions">
             <a class="admin-back" href="/admin/netcup-einstellungen.html" target="_blank">netcup-Anleitung</a>
             <a class="admin-back" href="/">Zur App</a>
             <button type="button" class="secondary" id="logoutButton" hidden>Abmelden</button>
@@ -137,6 +138,10 @@
         import { RestartPanel } from "/admin/RestartPanel.js";
         import { ImprovementsPanel } from "/admin/ImprovementsPanel.js";
         import { QrCode } from "/js/utils/QrCode.js";
+        import { SupportAdmin } from "/admin/SupportAdmin.js";
+
+        // Glocke: Support-Anfragen, die auf eine Antwort warten (Klick: Liste, direkt antworten)
+        SupportAdmin.start(document.getElementById("adminHeaderActions"));
 
         const guide = new SetupGuide(document.getElementById("setupGuide"));
         const payments = new PaymentAdmin(document.getElementById("paymentAdmin"), { qrSvg: text => QrCode.encode(text).toSvg() });

@@ -13,6 +13,10 @@ export class ServiceNotice {
     static FAST_INTERVAL_MS = 15 * 1000;
     static TICK_MS = 20 * 1000;
     static STORAGE = "bm-notice-dismissed";
+    static RELOAD_COUNTDOWN_S = 5;
+    static SAFE_CHECK_MS = 3000;
+    /** Ansichten ohne Eingaben: dort darf automatisch neu geladen werden (Bearbeiten, Konto, KI, Daten nicht). */
+    static SAFE_ROUTES = [/^#?\/?$/, /^#\/detail\//, /^#\/kalender\/?$/, /^#\/papierkorb\/?$/, /^#\/(impressum|datenschutz|agb|widerruf)\/?$/];
 
     static start() {
         const notice = new ServiceNotice();
@@ -25,6 +29,9 @@ export class ServiceNotice {
     }
 
     constructor() {
+        this.pendingVersion = "";
+        this.postponed = "";
+        this.countdown = null;
         this.notice = null;
         this.banner = null;
         this.line = null;
@@ -153,8 +160,116 @@ export class ServiceNotice {
     }
 
     /**
+     * Sicherer Moment zum automatischen Neuladen: Ansicht ohne Eingaben (SAFE_ROUTES), kein Fenster offen, kein
+     * Eingabefeld im Fokus. Der Server liefert die Programmdateien ohne Zwischenspeicher, location.reload() wirkt daher
+     * wie STRG+F5.
+     */
+    static safeMoment(doc = document, hash = location.hash) {
+        if (!ServiceNotice.SAFE_ROUTES.some(pattern => pattern.test(hash))) return false;
+        if (doc.querySelector("dialog[open], [aria-modal='true'], .modal-overlay, .modal.open, .window-overlay")) return false;
+        const active = doc.activeElement;
+        if (active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) return false;
+        return true;
+    }
+
+    /**
+     * Neue Version: im sicheren Moment automatisch neu laden. Sichtbarer Tab: erst 5 Sekunden Einblendung mit
+     * "Später" und "Jetzt"; Tab im Hintergrund: sofort. Sonst warten, bis der Moment sicher ist (Prüfung alle
+     * 3 Sekunden und beim Wechsel der Ansicht). "Später" gilt für diese Version in diesem Tab - die Zeile im Kopf
+     * mit "Jetzt neu laden" bleibt.
+     */
+    autoReload(version) {
+        if (!version || this.postponed === version || this.countdown) return;
+        // Schon einmal für diese Version neu geladen und trotzdem alt (z.B. Zwischenspeicher vor dem Server):
+        // keine Schleife - dann nur die Zeile im Kopf
+        if (ServiceNotice.reloadedFor() === version) return;
+        this.pendingVersion = version;
+        if (!this.waiting) {
+            this.waiting = setInterval(() => this.tryReload(), ServiceNotice.SAFE_CHECK_MS);
+            this.onRoute = () => setTimeout(() => this.tryReload(), 300);
+            window.addEventListener("hashchange", this.onRoute);
+        }
+        this.tryReload();
+    }
+
+    static RELOADED = "bm-reloaded-for";
+
+    static reloadedFor() {
+        try {
+            return sessionStorage.getItem(ServiceNotice.RELOADED) ?? "";
+        } catch {
+            return "";
+        }
+    }
+
+    static reload(version) {
+        try {
+            sessionStorage.setItem(ServiceNotice.RELOADED, version);
+        } catch {
+            // ohne Speicher trotzdem neu laden
+        }
+        location.reload();
+    }
+
+    stopWaiting() {
+        clearInterval(this.waiting);
+        this.waiting = null;
+        if (this.onRoute) window.removeEventListener("hashchange", this.onRoute);
+        this.onRoute = null;
+    }
+
+    tryReload() {
+        if (!this.pendingVersion || this.countdown || this.postponed === this.pendingVersion) return;
+        if (!ServiceNotice.safeMoment()) return;
+        if (document.visibilityState === "hidden") {
+            ServiceNotice.reload(this.pendingVersion);
+            return;
+        }
+        this.showCountdown(this.pendingVersion);
+    }
+
+    showCountdown(version) {
+        let left = ServiceNotice.RELOAD_COUNTDOWN_S;
+        const element = document.createElement("div");
+        element.className = "service-notice service-reload";
+        element.setAttribute("role", "alert");
+        const text = document.createElement("p");
+        const render = () => { text.textContent = `Neue Version ${version} - die App wird in ${left} Sekunden neu geladen.`; };
+        render();
+        const later = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "Später" });
+        const now = Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: "Jetzt" });
+        const stop = () => {
+            clearInterval(this.countdown);
+            this.countdown = null;
+            element.remove();
+        };
+        later.onclick = () => {
+            stop();
+            this.postponed = version;
+            this.stopWaiting();
+        };
+        now.onclick = () => ServiceNotice.reload(version);
+        element.append(Object.assign(document.createElement("span"), { className: "service-notice__icon", textContent: "⬆", ariaHidden: "true" }), text, later, now);
+        document.body.append(element);
+        this.countdown = setInterval(() => {
+            // Inzwischen etwas begonnen (Ansicht gewechselt, Feld angeklickt): abbrechen und später erneut versuchen
+            if (!ServiceNotice.safeMoment()) {
+                stop();
+                return;
+            }
+            left -= 1;
+            if (left <= 0) {
+                stop();
+                ServiceNotice.reload(version);
+                return;
+            }
+            render();
+        }, 1000);
+    }
+
+    /**
      * Neue Version auf dem Server (nach einem Push), dieser Tab läuft aber noch mit der alten: Zeile im Kopf mit
-     * "Jetzt neu laden". Kein automatisches Neuladen - es könnten gerade Eingaben offen sein.
+     * "Jetzt neu laden" und automatisches Neuladen im sicheren Moment (autoReload).
      * @param {string} [serverVersion] Version der App-Dateien auf dem Server.
      */
     showUpdate(serverVersion) {
@@ -164,6 +279,7 @@ export class ServiceNotice {
             this.updateLine = null;
             return;
         }
+        this.autoReload(serverVersion);
         const header = document.querySelector(".app-header.main-header");
         if (!header || this.updateLine?.isConnected) return;
         const line = document.createElement("div");
