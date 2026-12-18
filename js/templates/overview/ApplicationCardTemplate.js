@@ -4,8 +4,27 @@ import { HtmlUtils } from "../../utils/HtmlUtils.js";
 
 export class ApplicationCardTemplate {
 
-    create(application) {
+    /**
+     * @param {object} application Bewerbung.
+     * @param {{selectable?: boolean, selected?: boolean}} [options] Auswahl-Modus (Löschen): ohne Knöpfe, Klick wählt aus.
+     */
+    create(application, options = {}) {
         const data = this.prepareData(application);
+        if (options.selectable) {
+            return `
+            <div class="application-card application-row application-card--selectable${options.selected ? " application-card--selected" : ""}"
+                 data-select-id="${HtmlUtils.escape(application.id)}" role="checkbox" aria-checked="${options.selected ? "true" : "false"}" tabindex="0">
+                <div class="flex-row left-side">
+                    <span class="application-select-mark" aria-hidden="true">${options.selected ? "☑" : "☐"}</span>
+                    ${data.status}
+                    <div class="application-main">
+                        ${data.company}
+                        ${data.job}
+                        ${data.city}
+                    </div>
+                </div>
+            </div>`;
+        }
 
         return `
             <div class="application-card application-row">

@@ -49,3 +49,49 @@
    gap: 8px;
    flex-direction: row-reverse;
 }
+
+/* Auswahl-Modus "Bewerbungen löschen" */
+.overview-select-bar {
+   flex-basis: 100%;
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px;
+   padding: 8px 12px;
+   border: 1px solid var(--danger, #dc2626);
+   border-radius: var(--radius-sm, 8px);
+   background: #fef2f2;
+   color: var(--text-main, #0f172a);
+}
+
+.overview-select-bar[hidden] {
+   display: none;
+}
+
+.overview-select-bar #selectCount {
+   flex: 1;
+   font-weight: 600;
+}
+
+.application-card--selectable {
+   cursor: pointer;
+   user-select: none;
+}
+
+.application-card--selected {
+   outline: 2px solid var(--danger, #dc2626);
+   background: #fef2f2;
+}
+
+.application-select-mark {
+   font-size: 22px;
+   line-height: 1;
+   margin-right: 8px;
+}
+
+/* Im Auswahl-Modus die Stelle zeigen (Firmen mit mehreren Bewerbungen unterscheidbar) */
+#list.compact.select-mode .application-card--selectable .toggler:not(.toggler-none) {
+   display: inline;
+   margin-left: 10px;
+   color: var(--text-muted, #64748b);
+}

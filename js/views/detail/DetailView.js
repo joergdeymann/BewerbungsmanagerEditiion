@@ -19,6 +19,7 @@ import { NotesSectionEvent } from "../../events/detail/NotesSectionEvent.js";
 import { CoverLetterSectionEvent } from "../../events/detail/CoverLetterSectionEvent.js";
 import { VerifyPrompt } from "../windows/VerifyPrompt.js";
 import { NavigationState } from "../../core/NavigationState.js";
+import { Toast } from "../windows/Toast.js";
 
 
 export class DetailView {
@@ -114,14 +115,16 @@ export class DetailView {
             const verifyPrompt = new VerifyPrompt();
             const confirmed = await verifyPrompt.show(
                 `${application.company?.name || "Unbenannte Firma"} – ${application.job?.title || "Keine Stelle angegeben"}`,
-                "Bewerbung wirklich löschen?"
+                "Bewerbung in den Papierkorb legen? (30 Tage wiederherstellbar)"
             );
 
             if (!confirmed) {
                 return;
             }
 
-            await this.repository.delete(application.id);
+            // In den Papierkorb: 30 Tage wiederherstellbar (Übersicht → Papierkorb)
+            await this.repository.moveToTrash(application.id);
+            Toast.show("Bewerbung in den Papierkorb gelegt - 30 Tage wiederherstellbar.", "info");
             location.hash = "#/";
         };
     }

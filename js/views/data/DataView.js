@@ -19,7 +19,7 @@ export class DataView {
 
     draw(root) {
         const status = root.querySelector("#dataStatus")?.innerHTML ?? "";
-        const records = this.appCache.getAll().map(app => app.data);
+        const records = (this.appCache.getEverything?.() ?? this.appCache.getAll()).map(app => app.data);
 
         root.innerHTML = this.template.render({
             applications: BackupFile.countApplications(records),
