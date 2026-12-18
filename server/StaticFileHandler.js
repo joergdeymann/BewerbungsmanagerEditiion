@@ -90,7 +90,10 @@ export class StaticFileHandler {
             }
 
             // Hochgeladene Dateien liegen verschlüsselt (FileCrypto), alte unverschlüsselte kommen unverändert
-            const file = access === "owner" ? await this.userStore.crypto.readFile(resolvedPath) : await fs.readFile(resolvedPath);
+            let file = access === "owner" ? await this.userStore.crypto.readFile(resolvedPath) : await fs.readFile(resolvedPath);
+            // Startseite: eigene CSS-/JS-Dateien mit ?v=<App-Version>, damit auch ein Zwischenspeicher vor dem Server
+            // (z.B. nginx bei Plesk) nach einem Update die neuen Dateien liefert
+            if (relativeResolved === "index.html") file = await StaticFileHandler.versioned(file, this.baseDir);
             const contentType = MimeTypes.getContentType(resolvedPath);
 
             // Entwicklungsserver: keine Browser-Caches, damit ES-Module nach
@@ -115,5 +118,23 @@ export class StaticFileHandler {
             res.end("500 - Interner Serverfehler");
             return true;
         }
+    }
+
+    /**
+     * index.html: lokale href/src auf .css/.js um ?v=<Version aus js/constants/AppVersion.js> ergänzen.
+     * @param {Buffer|string} file Inhalt.
+     * @param {string} baseDir Wurzel der App.
+     * @returns {Promise<string>}
+     */
+    static async versioned(file, baseDir) {
+        let version = "";
+        try {
+            version = (await fs.readFile(path.join(baseDir, "js", "constants", "AppVersion.js"), "utf8")).match(/VERSION\s*=\s*"([^"]+)"/)?.[1] ?? "";
+        } catch {
+            version = "";
+        }
+        const html = String(file);
+        if (!version) return html;
+        return html.replace(/\b(href|src)="(?!https?:|\/\/|data:)([^"?#]+\.(?:css|js))"/g, (match, attribute, url) => `${attribute}="${url}?v=${encodeURIComponent(version)}"`);
     }
 }

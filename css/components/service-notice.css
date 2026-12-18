@@ -81,3 +81,9 @@
 .service-update button {
    flex: none;
 }
+
+/* Automatisches Neuladen bei neuer Version (Einblendung mit "Später" / "Jetzt") */
+.service-reload {
+   border-color: var(--primary, #2563eb);
+   background: var(--surface, #fff);
+}

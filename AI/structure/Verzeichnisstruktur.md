@@ -150,3 +150,7 @@ AI/
   JsonFileStore, PaymentStore, InvoiceService (Rechnungsnummern), SettingsStore (refresh).
 - `AccessControl.isHosted()`: HOSTING_MODE=plesk oder Passenger erkannt → localhost ist kein Admin, IP aus X-Real-IP.
 - `dok/PLESK-Einrichtung.md`, Admin-Anleitung Schritt "Webhosting mit Plesk".
+
+- server/support/ - Support-Anfragen (SupportHandler.js: Routen /api/support und /api/admin/support, SupportStore.js: data/support.json, SupportPresence.js: wer gerade online ist)
+- js/ui/support/ - Support in der App (SupportBell.js: Glocke und Footer-Knopf, SupportWindow.js: Fenster, SupportThread.js: Verlauf, auch im Adminbereich), js/api/SupportApi.js
+- admin/SupportAdmin.js - Glocke und Liste der Support-Anfragen im Adminbereich

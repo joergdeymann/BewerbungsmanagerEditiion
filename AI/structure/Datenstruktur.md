@@ -299,3 +299,9 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   Konto `aiFill.apps` (ergänzte Bewerbungen, höchstens 2000). Neu data/ai-fill-settings.json { enabled, dailyLimit, totalDailyLimit,
   blocked: [{ id, email, at, note }], usage: { day, total } }.
 - Ab Server 1.00.0026: Einträge in ai-fill-settings.json `blocked` zusätzlich `auto` (true = vom Missbrauchsschutz gesperrt, Begründung in `note`).
+
+## data/support.json (Server 1.00.0028, server/support/SupportStore.js)
+`{ tickets: [{ id, owner: "a:<Konto-ID>"|"u:<Browser-ID>", email, subject, status: "open"|"answered"|"closed", label: "urgent"|"unanswered"|"open"|"done", createdAt, updatedAt, userUnread, adminUnread, appVersion, messages: [{ from: "user"|"admin", text, at }] }] }` - Löschung 12 Monate nach updatedAt.
+
+## data/support-presence.json (Server 1.00.0029, server/support/SupportPresence.js)
+`{ owners: { "<a:Konto-ID|u:Browser-ID>": { at, window } }, admin: "<Zeitpunkt>" }` - online = höchstens 45 s (Admin 30 s) her; Einträge nach 30 Tagen entfernt.

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0026";
+    static VERSION = "1.00.0029";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,21 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0029", date: "2026-12-18", changes: [
+                "Support: Online-Anzeige (server/support/SupportPresence.js, data/support-presence.json - nur letzter Zeitpunkt je Benutzer bzw. Admin); Live-Sitzung (beide online): keine Grenze für Nachrichten (Obergrenze 2000 je Anfrage), keine Benachrichtigungs-Mails; Admin-Antworten ohne Grenze"
+            ]
+        },
+        {
+            version: "1.00.0028", date: "2026-12-18", changes: [
+                "Support (server/support/SupportHandler.js, SupportStore.js, data/support.json): Anfragen je Konto bzw. Browser-Kennung, nur eigene sichtbar; Admin-Routen /api/admin/support (Liste, Anzahl, Antwort, Einstufung, Löschen); Mail an den Betreiber bei neuer Anfrage/Nachricht (ohne Inhalt, an SUPPORT_NOTIFY_EMAIL, MAIL_REPLY_TO oder LEGAL_EMAIL) und an den Benutzer bei Antwort; höchstens 5 neue Anfragen je Stunde, 10 offene je Benutzer; Löschung 12 Monate nach der letzten Nachricht"
+            ]
+        },
+        {
+            version: "1.00.0027", date: "2026-12-18", changes: [
+                "Startseite: eigene CSS- und JS-Dateien mit ?v=<App-Version> (StaticFileHandler.versioned), damit auch ein Zwischenspeicher vor dem Server nach einem Update die neuen Dateien liefert"
+            ]
+        },
         {
             version: "1.00.0026", date: "2026-12-18", changes: [
                 "Missbrauchsschutz der KI-Ergänzung (server/ai/AiFillGuard.js): sofortige Sperre mit Begründung bei Anweisungen an die KI im Text, mehr als 6 Anfragen in 2 Minuten, derselben Anzeige 3-mal mit neuer Kennung oder 5 abgelehnten Anfragen in einer Stunde; Admin ausgenommen; Sperre im Adminbereich als \"automatisch\" markiert, Begründung auch beim Benutzer"

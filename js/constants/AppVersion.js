@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0116";
+    static VERSION = "1.00.0119";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,25 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0119", date: "2026-12-18", changes: [
+                "Support live: Admin sieht je Anfrage, ob der Benutzer gerade online ist (und das Support-Fenster offen hat); Benutzer sieht \"Support ist gerade online\"",
+                "Neue Nachrichten erscheinen bei offenem Fenster bzw. offener Liste nach wenigen Sekunden, angefangene Antworten bleiben erhalten; Enter sendet in der Live-Sitzung",
+                "In einer Live-Sitzung keine Grenze für die Anzahl der Nachrichten und keine Mail bei jedem Hin und Her"
+            ]
+        },
+        {
+            version: "1.00.0118", date: "2026-12-18", changes: [
+                "Support: Knopf \"Support\" im Footer öffnet ein Fenster für das Anliegen (Betreff, Text, ohne Anmeldung optional E-Mail); eigene Anfragen mit Verlauf, antworten, als erledigt markieren",
+                "Glocke im Kopf der App bei Support-Anfragen, mit Zahl neuer Antworten",
+                "Adminbereich: Glocke mit Zahl der Anfragen, die auf Antwort warten; Liste mit direkter Antwort, Einstufung Dringend/Unbeantwortet/Offen/Erledigt (farbig), Filter und Sortierung, Löschen"
+            ]
+        },
+        {
+            version: "1.00.0117", date: "2026-12-18", changes: [
+                "Neue Version wird automatisch geladen (wie STRG+F5), aber nur im sicheren Moment: Übersicht, Details, Kalender, Papierkorb oder Rechtstexte, kein Fenster offen, kein Eingabefeld aktiv. Vorher 5 Sekunden Einblendung mit \"Später\" und \"Jetzt\"; Tab im Hintergrund sofort; höchstens einmal je Version"
+            ]
+        },
         {
             version: "1.00.0116", date: "2026-12-18", changes: [
                 "KI-Ergänzung: Nach Tagesgrenze, \"schon ergänzt\" oder Sperre wird der Knopf gesperrt (mit Begründung), damit kein versehentliches Wiederholen zur Sperre führt"

@@ -1091,3 +1091,90 @@ body.admin-page {
 .admin-link { color: #1d4ed8; }
 .admin-improvement-upload { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin: 6px 0; }
 .admin-warning-text { color: #b45309; }
+
+/* Support im Adminbereich (admin/SupportAdmin.js) */
+.admin-support-bell {
+   font-size: 18px;
+}
+
+.admin-support-window {
+   width: min(900px, 100%);
+}
+
+.admin-support-toolbar {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: flex-end;
+   gap: 10px 16px;
+   margin-bottom: 12px;
+}
+
+.admin-support-toolbar label {
+   display: flex;
+   flex-direction: column;
+   gap: 3px;
+   font-size: 0.9em;
+}
+
+.admin-support-ticket {
+   border-left: 5px solid #94a3b8;
+   border-radius: 8px;
+}
+
+.admin-support-ticket--open {
+   background: var(--bg-main, #f8fafc);
+}
+
+.admin-support-detail {
+   padding: 8px 12px 12px;
+}
+
+.admin-support-labels {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 6px;
+   margin: 6px 0;
+}
+
+/* Einstufung: Farbe je Stufe (Rand der Zeile, Abzeichen, Knöpfe) */
+.support-label {
+   padding: 2px 10px;
+   border: 1px solid transparent;
+   border-radius: 999px;
+   font-size: 0.8em;
+   font-weight: 700;
+   white-space: nowrap;
+}
+
+button.support-label {
+   height: auto;
+   cursor: pointer;
+   opacity: 0.55;
+}
+
+button.support-label--active,
+button.support-label:hover {
+   opacity: 1;
+   border-color: currentColor;
+}
+
+.support-label--urgent { background: #fee2e2; color: #b91c1c; }
+.support-label--unanswered { background: #ffedd5; color: #c2410c; }
+.support-label--open { background: #dbeafe; color: #1d4ed8; }
+.support-label--done { background: #dcfce7; color: #15803d; }
+
+.support-label-border--urgent { border-left-color: #dc2626; }
+.support-label-border--unanswered { border-left-color: #ea580c; }
+.support-label-border--open { border-left-color: #2563eb; }
+.support-label-border--done { border-left-color: #16a34a; }
+
+.support-online {
+   color: var(--text-muted, #64748b);
+   font-size: 0.85em;
+   white-space: nowrap;
+}
+
+.support-online--on {
+   color: #15803d;
+   font-weight: 700;
+}

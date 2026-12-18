@@ -21,6 +21,7 @@ import { UnsubscribeView } from "./views/legal/UnsubscribeView.js";
 import { LegalController } from "./controllers/legal/LegalController.js";
 import { AccountController } from "./controllers/account/AccountController.js";
 import { SyncService } from "./store/SyncService.js";
+import { SupportBell } from "./ui/support/SupportBell.js";
 import { ServiceNotice } from "./ui/ServiceNotice.js";
 import { AccountApi } from "./api/AccountApi.js";
 import { ImportInbox } from "./io/ImportInbox.js";
@@ -169,5 +170,7 @@ function updateActiveNav() {
 router.start();
 // Hinweise des Betreibers (z.B. geplanter Neustart) für alle, die die App offen haben
 ServiceNotice.start();
+// Support: Knopf im Footer, Glocke im Kopf bei Anfragen/Antworten
+SupportBell.start();
 window.addEventListener("hashchange", () => { updateActiveNav(); updateAccountNav({ loggedIn }); });
 updateActiveNav();
