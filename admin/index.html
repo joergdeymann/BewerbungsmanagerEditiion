@@ -30,6 +30,7 @@
         <button type="button" role="tab" data-tab="zahlungen">Zahlungen &amp; Rechnungen</button>
         <button type="button" role="tab" data-tab="ki">KI</button>
         <button type="button" role="tab" data-tab="werkzeuge">Werkzeuge</button>
+        <button type="button" role="tab" data-tab="verbesserungen">Verbesserungen</button>
         <button type="button" role="tab" data-tab="version">Version</button>
     </nav>
 
@@ -107,6 +108,12 @@
             </div>
         </section>
 
+        <section class="admin-panel" data-panel="verbesserungen" role="tabpanel" hidden>
+            <h2>Verbesserungen</h2>
+            <p class="muted">Was sich am Import noch verbessern lässt, mit Stand und Anleitung.</p>
+            <div id="improvementsPanel"></div>
+        </section>
+
         <section class="admin-panel" data-panel="version" role="tabpanel" hidden>
             <h2>Version</h2>
             <div id="serverVersion"><p>Server wird abgefragt ...</p></div>
@@ -128,6 +135,7 @@
         import { SetupGuide } from "/admin/SetupGuide.js";
         import { AiAdmin } from "/admin/AiAdmin.js";
         import { RestartPanel } from "/admin/RestartPanel.js";
+        import { ImprovementsPanel } from "/admin/ImprovementsPanel.js";
         import { QrCode } from "/js/utils/QrCode.js";
 
         const guide = new SetupGuide(document.getElementById("setupGuide"));
@@ -151,6 +159,7 @@
             if (name === "zahlungen") payments.render();
             if (name === "ki") new AiAdmin(document.getElementById("aiAdmin")).render();
             if (name === "version") showVersion();
+            if (name === "verbesserungen") new ImprovementsPanel(document.getElementById("improvementsPanel")).render();
         }
 
         // Version und Verlauf je Version (App: js/constants/AppVersion.js, Server: server/ServerVersion.js über /api/admin/system)

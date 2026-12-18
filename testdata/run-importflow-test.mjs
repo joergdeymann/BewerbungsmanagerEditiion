@@ -20,9 +20,10 @@ const quiet = async fn => {
     try { return await fn(); } finally { Object.assign(console, original); }
 };
 
-const MAIN = "https://www.linkedin.com/jobs/view/4200000001/";
-const ABOUT = "https://www.linkedin.com/company/inside-m2m/about/";
-const HOME = "https://www.linkedin.com/company/inside-m2m/";
+// Fiktive Seite (LinkedIn selbst holt der Server nicht mehr ab - dort nur das Lesezeichen); geprüft wird der Ablauf
+const MAIN = "https://www.beispiel-stellen.de/jobs/view/4200000001/";
+const ABOUT = "https://www.beispiel-stellen.de/company/inside-m2m/about/";
+const HOME = "https://www.beispiel-stellen.de/company/inside-m2m/";
 const SITE = "https://www.inside-m2m.de/";
 const LONG = "Wir entwickeln Lösungen für das Internet der Dinge und begleiten Kunden von der Idee bis zum Betrieb. ".repeat(6);
 
@@ -67,6 +68,8 @@ function build(pages, { website } = {}) {
         },
         fromHtml: (html, url) => pages[url]
     };
+    // Wie UrlImporter.load: mit HTML vom Lesezeichen daraus, sonst Abruf
+    tab.urlImporter.load = async (url, html) => (html ? tab.urlImporter.fromHtml(html, url) : tab.urlImporter.fetch(url));
 
     return { tab, app, events, texts, toasts, button, element, overlapped: () => overlap };
 }

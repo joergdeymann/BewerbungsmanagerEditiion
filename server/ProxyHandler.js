@@ -3,11 +3,13 @@ import { Logger } from "./Logger.js";
 import { SafeFetch, SafeFetchError } from "./SafeFetch.js";
 import { RateLimiter } from "./RateLimiter.js";
 import { AccessControl } from "./AccessControl.js";
+import { JobBoardConstants } from "../shared/JobBoardConstants.js";
 
 /**
  * Route /api/fetch-url?url=...: lädt eine fremde Seite für den Import, beschränkt auf das Nötigste:
  * nur öffentliche http/https-Adressen (auch nach Weiterleitungen), nur HTML/Text, Zeit- und Größengrenze,
- * begrenzte Anzahl Anfragen je Nutzer, nur von der eigenen Seite aus.
+ * begrenzte Anzahl Anfragen je Nutzer, nur von der eigenen Seite aus. Keine Jobbörsen, die automatisches Auslesen
+ * untersagen (shared/JobBoardConstants.js) - die nur über das Lesezeichen.
  */
 export class ProxyHandler {
     /**
@@ -32,6 +34,13 @@ export class ProxyHandler {
         const target = url.searchParams.get("url");
         if (!target) {
             this.sendError(res, 400, "Ungültige oder fehlende URL.");
+            return;
+        }
+
+        // Jobbörsen, deren Nutzungsbedingungen automatisches Auslesen untersagen: nur über das Lesezeichen
+        const board = JobBoardConstants.find(target);
+        if (board?.serverFetch === false) {
+            this.sendError(res, 403, JobBoardConstants.bookmarkletOnly(board.name));
             return;
         }
 

@@ -208,6 +208,9 @@ export class ImportConstants {
     static TITLE_LINE_MAX_CHARS = 100;
 
     /** Trennt im Seitentitel (<title>) den Stellentitel von Firma und Jobbörse: "Titel | Firma | LinkedIn". */
+    /** Liefert die Seite weniger als diesen Anteil des Textes der strukturierten Stellendaten, gilt deren Text. */
+    static STRUCTURED_MIN_SHARE = 0.5;
+
     static TITLE_SEPARATOR_REGEX = /\s[|–—-]\s/;
 
     /** Weiterleitungs-Links (z. B. LinkedIn "Bewerben"): der echte Link steckt im Parameter "url". */

@@ -2,6 +2,8 @@ import { ImportConstants } from "../constants/ImportConstants.js";
 import { ParserConstants } from "../constants/ParserConstants.js";
 import { SectionParser } from "../analysis/parser/SectionParser.js";
 import { ImageCollector } from "./ImageCollector.js";
+import { JobPostingData } from "./JobPostingData.js";
+import { JobBoardConstants } from "../../shared/JobBoardConstants.js";
 
 const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
 
@@ -30,6 +32,11 @@ export class ImportJobPage {
     extract(html, pageUrl) {
         const doc = new DOMParser().parseFromString(html, "text/html");
         const fullLines = this.jobPostingLines(doc);
+        // Strukturierte Stellendaten (schema.org JobPosting), die fast alle Jobbörsen und Karriereseiten für die
+        // Google-Jobsuche mitliefern: Titel, Firma, Ort, Anstellungsart, Gehalt
+        const posting = JobPostingData.find(doc);
+        const facts = posting ? JobPostingData.headerLines(posting) : [];
+        const board = JobBoardConstants.find(pageUrl);
         const slug = this.companySlug(doc, pageUrl);
         ImageCollector.unwrapNoscript(doc);
         doc.querySelectorAll(`${ImportConstants.REMOVE_TAGS.join(",")},${ImportConstants.HIDDEN_SELECTOR}`).forEach(node => node.remove());
@@ -40,15 +47,41 @@ export class ImportJobPage {
         const { container, source } = this.findContainer(doc, pageUrl);
 
         const rawLines = this.dropJunk(this.toLines(container));
-        const lines = this.cutIgnored([...this.headerLines(doc, rawLines), ...this.repairTruncated(rawLines, fullLines)]);
+        let lines = this.cutIgnored([...this.headerLines(doc, rawLines, facts), ...this.repairTruncated(rawLines, fullLines)]);
+        let origin = source;
+        // Seite liefert kaum Text (z. B. Anzeige wird erst nachgeladen), die strukturierten Daten den vollen: die nehmen
+        const pageChars = lines.join("").length;
+        const dataChars = fullLines.join("").length;
+        if (facts.length && dataChars > 0 && pageChars < dataChars * ImportConstants.STRUCTURED_MIN_SHARE) {
+            lines = [...facts, ...fullLines];
+            origin = "Strukturierte Stellendaten (JobPosting)";
+        } else if (facts.length) {
+            lines = this.addFacts(lines, facts);
+        }
         const links = this.collectLinks(container, pageUrl);
         const images = ImageCollector.collect(container, pageUrl);
         return {
-            url: pageUrl, source, lines, text: lines.join("\n"), links, images,
+            url: pageUrl, source: origin, lines, text: lines.join("\n"), links, images,
+            board: board?.id ?? "", posting: posting ? JobPostingData.summary(posting) : null,
             companyAboutUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_ABOUT_SUFFIX : "",
             companyUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_HOME_SUFFIX : "",
             blocked: this.isWall(lines)
         };
+    }
+
+    /**
+     * Ergänzt Angaben aus den strukturierten Daten (Firma, Ort, Anstellungsart, Gehalt), die im Kopf der Seite fehlen:
+     * direkt hinter die Titelzeile (oder an den Anfang, wenn kein Titel erkannt ist). Vorhandenes bleibt, wie es ist.
+     */
+    addFacts(lines, facts) {
+        const head = lines.slice(0, ImportConstants.HEADER_SCAN + 6).map(line => line.toLowerCase());
+        const [title, ...rest] = facts;
+        const missing = rest.filter(fact => !head.some(line => line.includes(fact.toLowerCase())));
+        if (!missing.length) return lines;
+        const titleIndex = lines.slice(0, ImportConstants.HEADER_SCAN).findIndex(line => line.trim().toLowerCase() === title.toLowerCase());
+        if (titleIndex >= 0) return [...lines.slice(0, titleIndex + 1), ...missing, ...lines.slice(titleIndex + 1)];
+        const hasTitle = head.some(line => line.includes(title.toLowerCase()));
+        return [...(hasTitle ? [] : [title]), ...missing, ...lines];
     }
 
     /** Entfernt Datenzeilen (JSON) und interne Kennungen, die eine Seite versteckt mitliefert. */
@@ -187,7 +220,7 @@ export class ImportJobPage {
      * @param {string[]} rawLines Zeilen des erkannten Bereichs.
      * @returns {string[]} Zeilen des Kopfbereichs (leer, wenn der Titel schon im Bereich steht).
      */
-    headerLines(doc, rawLines) {
+    headerLines(doc, rawLines, facts = []) {
         if (rawLines.length < 2) return [];
 
         const hints = this.titleHints(doc);
@@ -195,7 +228,8 @@ export class ImportJobPage {
 
         const all = this.dropJunk(this.toLines(doc.body));
         const start = all.findIndex((line, i) => line === rawLines[0] && all[i + 1] === rawLines[1]);
-        if (start <= 0) return this.titleFromDocument(hints);
+        // Ohne Kopfbereich vor dem Text: der Titel aus den strukturierten Daten (Firma, Ort usw. ergänzt addFacts)
+        if (start <= 0) return facts.length ? [facts[0]] : this.titleFromDocument(hints);
 
         // Erst sichere Treffer (h1, Seitentitel), dann "(m/w/d)": Karten anderer Stellen in einer Trefferliste haben meist nur Letzteres.
         for (const strict of [true, false]) {
@@ -203,7 +237,7 @@ export class ImportJobPage {
                 if (this.isTitleLine(all[i], hints, strict)) return all.slice(i, start).slice(0, ImportConstants.HEADER_MAX_LINES);
             }
         }
-        return this.titleFromDocument(hints);
+        return facts.length ? [facts[0]] : this.titleFromDocument(hints);
     }
 
     /** Titel-Hinweise der Seite: Text aller h1 und erster Teil des Seitentitels ("Titel | Firma | LinkedIn"). */

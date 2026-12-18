@@ -22,6 +22,7 @@ export class AdminHandler {
         // Server neu starten (Plesk/Passenger: tmp/restart.txt, dann Prozess beenden) - server.js
         this.restart = options.restart ?? null;
         this.restartPlanner = options.restartPlanner ?? null;
+        this.improvements = options.improvements ?? null;
         // Adminbereich → KI (Kosten je Anfrage, Aufladungen bei Mistral, Abfrage bei Mistral) - server/ai/AiAdmin.js
         this.ai = options.ai ?? null;
         this.getMailer = options.getMailer;
@@ -88,6 +89,7 @@ export class AdminHandler {
             if (route === "POST /cron-run" && this.cronRun) return send(200, await this.cronRun());
             if (route === "GET /einvoice-check") return send(200, this.getPayment().eInvoiceCheck());
             if (this.ai && (route === "GET /ai" || route === "GET /ai/mistral")) return send(200, await this.ai.handle(route));
+            if (route === "GET /improvements") return send(200, this.improvements ? await this.improvements.list() : { boards: [], items: [] });
             if (route === "GET /restart-plan") {
                 return send(200, this.restartPlanner ? await this.restartPlanner.status() : { plan: null, news: [], accounts: 0 });
             }

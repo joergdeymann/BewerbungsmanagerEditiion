@@ -23,13 +23,13 @@
     "test:passkeyclient": "node testdata/run-passkeyclient-test.mjs",
     "test:payment": "node testdata/run-payment-test.mjs",
     "test:admin": "node testdata/run-admin-test.mjs",
+    "test:jobboard": "node testdata/run-jobboard-test.mjs",
     "test:hosting": "node testdata/run-hosting-test.mjs",
     "test:cancel": "node testdata/run-cancel-test.mjs",
     "test:accountui": "node testdata/run-accountui-test.mjs",
     "test:calendar": "node testdata/run-calendar-test.mjs",
     "test:coverletter": "node testdata/run-coverletter-test.mjs",
-    "test:credit": "node testdata/run-credit-test.mjs",
-    "browser:check": "node server/BrowserCheck.js"
+    "test:credit": "node testdata/run-credit-test.mjs"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.6"

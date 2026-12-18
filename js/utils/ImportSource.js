@@ -1,3 +1,5 @@
+import { JobBoardConstants } from "../../shared/JobBoardConstants.js";
+
 /**
  * Kurzbezeichnung der Quelle eines übernommenen Textes und Wortsuche darüber (Bearbeiten → Import).
  * Reine Funktionen (auch in Node testbar).
@@ -5,7 +7,7 @@
 export class ImportSource {
     /**
      * @param {{url?: string, supplement?: boolean}} entry Übernommener Text.
-     * @returns {string} z.B. "LinkedIn · Stelle", "LinkedIn · Firma", "get-in-it.de", "gs-it-group.com · Firmenwebsite", "eingefügt".
+     * @returns {string} z.B. "LinkedIn · Stelle", "LinkedIn · Firma", "StepStone · Stelle", "Personio · Karriereseite", "gs-it-group.com · Firmenwebsite", "eingefügt".
      */
     static label(entry) {
         let url;
@@ -23,6 +25,8 @@ export class ImportSource {
             if (path.startsWith("/in/")) return "LinkedIn · Profil";
             return "LinkedIn";
         }
+        const board = JobBoardConstants.find(url.href);
+        if (board) return board.kind === "ats" ? `${board.name} · Karriereseite` : `${board.name} · Stelle`;
         return entry?.supplement ? `${host} · Firmenwebsite` : host;
     }
 

@@ -8,6 +8,10 @@ Stand: 2026-12-10
 
 ## Firmenseite mit dem Chrome des Servers laden (Rückfall für Seiten mit JavaScript)
 
+> Hinweis 2026-12-18: Das Server-Chrome (`/api/browser-fetch`, `BrowserSession`) ist entfernt (LinkedIn nur noch
+> über das Lesezeichen). Diese Idee bräuchte also einen neuen, eigenen Abruf mit Chrome - nur für Firmen-Websites,
+> nie für Jobbörsen (`shared/JobBoardConstants.js`).
+
 **Ziel:** Fotos der Ansprechpartner und weitere Angaben von Firmenseiten, deren Inhalt erst im Browser
 entsteht (nachgeladene Galerien, Karussells, Seiten, die nur mit JavaScript Text zeigen).
 

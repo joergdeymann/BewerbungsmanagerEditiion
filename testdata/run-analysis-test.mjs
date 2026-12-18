@@ -565,7 +565,7 @@ for (const [label, ok] of benefitChecks) {
         ["Quelle: LinkedIn Firma/Stelle, Jobbörse, Firmenwebsite, eingefügt",
             ImportSource.label({ url: "https://www.linkedin.com/company/gs-it-group/about/" }) === "LinkedIn · Firma"
             && ImportSource.label({ url: "https://www.linkedin.com/jobs/view/123" }) === "LinkedIn · Stelle"
-            && ImportSource.label({ url: "https://www.get-in-it.de/jobsuche/p1" }) === "get-in-it.de"
+            && ImportSource.label({ url: "https://www.get-in-it.de/jobsuche/p1" }) === "get in IT · Stelle"
             && ImportSource.label({ url: "https://www.gs-it-group.com/de/karriere", supplement: true }) === "gs-it-group.com · Firmenwebsite"
             && ImportSource.label({ url: "" }) === "eingefügt"],
         ["Wortsuche: Anzahl, Ausschnitt, Groß-/Kleinschreibung egal", (() => {

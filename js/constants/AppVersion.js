@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0089";
+    static VERSION = "1.00.0092";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,24 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0092", date: "2026-12-18", changes: [
+                "LinkedIn nur noch über das Lesezeichen \"Stelle importieren\" (Anzeige und Info-Seite der Firma); der Abruf über ein ferngesteuertes Chrome ist entfernt. Firmen-Website mit Kontakt und Impressum wird weiter automatisch gelesen"
+            ]
+        },
+        {
+            version: "1.00.0091", date: "2026-12-18", changes: [
+                "Adminbereich: neuer Reiter \"Verbesserungen\" - offene Punkte mit Stand und Anleitung, je Jobbörse der Weg der Übernahme und die Zahl der Beispielseiten"
+            ]
+        },
+        {
+            version: "1.00.0090", date: "2026-12-18", changes: [
+                "Import von Jobbörsen und Karriereseiten: Titel, Firma, Ort, Anstellungsart, Remote und Gehalt kommen aus den Stellendaten, die fast alle Portale mitliefern - auch wenn die Seite den Text erst nachlädt",
+                "Arbeitsagentur: Anzeigen werden direkt über die Jobsuche der Arbeitsagentur übernommen (Webadresse einfügen oder Lesezeichen)",
+                "StepStone, Indeed, XING und andere Jobbörsen, die automatisches Auslesen nicht erlauben: Übernahme über das Lesezeichen \"Stelle importieren\" mit klarem Hinweis",
+                "Übernommene Texte zeigen das Portal als Quelle, z.B. \"StepStone · Stelle\" oder \"Personio · Karriereseite\""
+            ]
+        },
         {
             version: "1.00.0089", date: "2026-12-18", changes: [
                 "E-Mails: auf dem Handy über die ganze Breite, Link zum Abbestellen heißt nur \"Abbestellen\", Firmenangaben unten brechen nur zwischen den Abschnitten um"
