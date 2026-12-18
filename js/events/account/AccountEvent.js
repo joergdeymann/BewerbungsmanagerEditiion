@@ -112,6 +112,29 @@ export class AccountEvent {
                 await view.showLoggedIn({ message: input.checked ? `"${label}" kommt wieder per E-Mail.` : `"${label}" abbestellt.`, messageType: "ok" });
             });
         });
+        // Testmodus für Bewerbungs-Mails
+        this.form("#accountMailTestForm", async () => {
+            const result = await this.controller.mailTestStart(root.querySelector("#accountMailTestEmail").value);
+            await view.showLoggedIn({
+                message: result.mailTest?.pendingEmail ? `Code an ${result.mailTest.pendingEmail} geschickt - bitte unten eingeben.` : "Test-Adresse eingetragen. Testmodus jetzt einschalten?",
+                messageType: "ok"
+            });
+        });
+        this.form("#accountMailTestVerifyForm", async () => {
+            await this.controller.mailTestVerify(root.querySelector("#accountMailTestCode").value);
+            await view.showLoggedIn({ message: "Test-Adresse bestätigt - der Testmodus ist an.", messageType: "ok" });
+        });
+        const mailTestEnabled = root.querySelector("#accountMailTestEnabled");
+        if (mailTestEnabled) {
+            mailTestEnabled.onchange = () => this.run(async () => {
+                await this.controller.mailTestSet({ enabled: mailTestEnabled.checked });
+                await view.showLoggedIn({ message: mailTestEnabled.checked ? "Testmodus an: Bewerbungs-Mails gehen an deine Test-Adresse." : "Testmodus aus: Bewerbungs-Mails gehen wieder an die Firma.", messageType: "ok" });
+            });
+        }
+        this.click("#accountMailTestRemove", async () => {
+            await this.controller.mailTestSet({ remove: true });
+            await view.showLoggedIn({ message: "Test-Adresse entfernt, Testmodus aus.", messageType: "ok" });
+        });
         this.click("#accountNewCodes", async () => {
             const result = await this.controller.newRecoveryCodes();
             view.setState({ name: "codes", codes: result.recoveryCodes, email: view.me?.email });

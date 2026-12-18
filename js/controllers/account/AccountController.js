@@ -97,6 +97,19 @@ export class AccountController {
         return this.api.mailSettings(topics);
     }
 
+    /** Testmodus für Bewerbungs-Mails: Test-Adresse eintragen (Code per Mail), bestätigen, an/aus, entfernen. */
+    mailTestStart(email) {
+        return this.api.mailTestStart(email);
+    }
+
+    mailTestVerify(code) {
+        return this.api.mailTestVerify(code);
+    }
+
+    mailTestSet(change) {
+        return this.api.mailTestSet(change);
+    }
+
     newRecoveryCodes() {
         return this.api.newRecoveryCodes();
     }

@@ -156,7 +156,7 @@ export class DetailView {
         const template =
             this.templates[section] || this.templates.company;
 
-        if (section === "requirements") {
+        if (section === "requirements" || section === "job") {
             return template.render(application, this.skillCache.getAll());
         }            
 

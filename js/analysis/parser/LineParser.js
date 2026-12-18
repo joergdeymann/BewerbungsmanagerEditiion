@@ -20,12 +20,22 @@ export class LineParser {
     }
 
     getTags() {
-        const known = LineParser.TAG_PATTERNS
+        const found = LineParser.TAG_PATTERNS
             .filter(([, pattern]) => pattern.test(this.lineLower))
             .map(([tag]) => tag);
+        // Teil eines längeren Treffers derselben Zeile entfällt: "Oracle SQL" statt "Oracle", "SQL", "Oracle SQL";
+        // "KORDOBA Core24" statt "KORDOBA", "Core24"
+        const known = found.filter(tag => !found.some(other => other !== tag && LineParser.containsWord(other, tag)));
         // Unbekannte Abkürzungen, die der Text selbst erklärt: "Enterprise Information Management (EIM)" -> EIM
         const explained = this.explainedAcronyms().filter(acronym => !known.includes(acronym.toLowerCase()));
         return [...new Set([...known, ...explained])];
+    }
+
+    /** Steht "part" als ganzes Wort (bzw. Wortteil vor/nach Bindestrich) im längeren Begriff "whole"? */
+    static containsWord(whole, part) {
+        if (whole.length <= part.length) return false;
+        const escaped = part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(`(?:^|[\\s/-])${escaped}(?:$|[\\s/-])`, "u").test(whole);
     }
 
     /**

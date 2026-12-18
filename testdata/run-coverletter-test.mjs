@@ -744,5 +744,24 @@ check("Status meldet eigenen Prüf-Server", new AiHandler({ accounts: store, env
     check("Rechtschreibung: Grammatik-Hinweise bleiben", SpellCheck.ignoreNames([grammar], text).length === 1);
 }
 
+// Testmodus für Bewerbungs-Mails: Empfänger ersetzt, Betreff/Text bleiben, Hinweis vor dem Versand
+{
+    const { MailTestMode } = await import("../js/store/MailTestMode.js");
+    const link = "mailto:jochen.vos@olb.de?subject=Bewerbung%20als%20Koch&body=Hallo";
+    MailTestMode.update(null);
+    const off = MailTestMode.rewrite(link);
+    let asked = "";
+    const offGo = await MailTestMode.confirm("jochen.vos@olb.de", async text => { asked = text; return false; });
+    MailTestMode.update({ enabled: true, email: "test@meine-mail.de" });
+    const on = MailTestMode.rewrite(link);
+    const onGo = await MailTestMode.confirm(on.real, async text => { asked = text; return true; });
+    MailTestMode.update({ enabled: false, email: "test@meine-mail.de" });
+    const disabled = MailTestMode.rewrite(link);
+    check("Testmodus aus: Link unverändert, kein Hinweis", off.href === link && offGo === true && !asked.startsWith("x") && disabled.href === link);
+    check("Testmodus an: an die Test-Adresse, Betreff und Text bleiben, Hinweis nennt beide Adressen",
+        on.href === "mailto:test@meine-mail.de?subject=Bewerbung%20als%20Koch&body=Hallo" && on.real === "jochen.vos@olb.de"
+        && onGo === true && asked.includes("test@meine-mail.de") && asked.includes("jochen.vos@olb.de"));
+}
+
 console.log(`${passed} OK, ${failed} Fehler`);
 process.exit(failed ? 1 : 0);

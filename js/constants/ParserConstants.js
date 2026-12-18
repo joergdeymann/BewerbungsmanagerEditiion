@@ -102,6 +102,11 @@ export class ParserConstants {
             "haben folgenden abschluss",
             "haben folgende karrierestufe",
             "haben folgende berufserfahrung",
+            // LinkedIn-Premium-Einblicke: "Einstellungsanalysen von VRG GmbH freischalten",
+            // "Bewerber:innen mit Karrierestufe Berufseinsteiger"
+            "einstellungsanalysen",
+            "mit karrierestufe",
+            "assoziierte mitglieder",
         ],
 
         allOf: [
@@ -116,7 +121,7 @@ export class ParserConstants {
             "bewerben",
             "speichern",
             "nachricht",
-            "Info",
+            "info",
             "start",
             "beiträge",
             "jobs",
@@ -132,6 +137,19 @@ export class ParserConstants {
     // ("Personalentwicklung") gehört dazu und entfällt mit (höchstens PERCENT_LABEL_WORDS Wörter, ohne Satzzeichen).
     static PERCENT_LINE_REGEX = /^[<>~≈]?\s*\d{1,3}(?:[.,]\d+)?\s?%$/u;
     static PERCENT_LABEL_WORDS = 3;
+
+    // Aufforderung zur Bewerbung am Ende der Anzeige - kein Inhalt (Benefits, Aufgaben, Anforderungen, Sonstiges).
+    // Links zerlegen den Satz oft in Stücke: "Bewirb" / "dich und lerne uns kennen!" / "Noch mehr Infos findest du ->" / "hier"
+    static CALL_TO_ACTION_REGEX = new RegExp([
+        "^(?:neugierig|interessiert|interesse geweckt|haben wir (?:dein|ihr) interesse geweckt|lust bekommen|klingt (?:gut|spannend)|bist du dabei|überzeugt|bereit)\\s*[?!.]*$",
+        "^(?:jetzt\\s+)?bewirb(?:\\s+dich)?(?:\\s+jetzt)?\\s*[!.]*$",
+        "^(?:jetzt\\s+)?bewerben\\s*[!.]*$",
+        "^(?:dich|sie)\\s+und\\s+lern(?:e|en sie)\\s+uns\\s+kennen",
+        "^(?:noch\\s+)?mehr\\s+infos?(?:rmationen)?\\s+(?:findest du|finden sie|gibt es)",
+        "^hier\\s*[.!]?$",
+        "^(?:->|→|»)\\s*$",
+        "\\s(?:->|→)\\s*$"
+    ].join("|"), "iu");
 
     // Zeilen in Anforderungen/Aufgaben, die eigentlich Benefits sind ("Benefits darüber hinaus: Hansefit, ...").
     static BENEFIT_LINE_REGEX = /^(?:benefits?|vorteile|zusatzleistungen|extras|goodies|wir bieten|unser angebot|das bieten wir|darüber hinaus bieten wir)\b/iu;
@@ -227,6 +245,7 @@ export class ParserConstants {
                 "im fokus",
                 "deine vorteile bei uns",
                 "wir bieten",
+                "was wir bieten",
                 "das bieten wir",
                 "deine benefits",
                 "unsere benefits",
@@ -674,6 +693,7 @@ export class ParserConstants {
             "LLMs", "Prompt Engineering", "NLP", "Data Science", "Data Engineering", "Data Warehouse", "Business Intelligence", "Power BI",
             "Cloud", "Cloud Computing", "Automatisierung", "RPA",
             "COBOL", "PL/I", "JCL", "Mainframe", "z/OS", "Kernbanksysteme", "Kernbanksystem",
+            "SEPA", "SEPA-Zahlungsverkehr", "Zahlungsverkehr", "KORDOBA", "KORDOBA Core24", "Core24",
             "Oracle", "Oracle SQL", "PL/SQL", "DB2", "MS SQL", "SQL Server", "MySQL", "MariaDB", "PostgreSQL", "MongoDB",
             "Unix", "Bash", "PowerShell", "Windows Server",
             "Python", "Golang", "Rust", "Kotlin", "Scala", ".NET", "ASP.NET", "Spring", "Spring Boot", "Angular", "React", "TypeScript", "Node.js",

@@ -588,3 +588,13 @@
    gap: 8px;
    flex-wrap: wrap;
 }
+
+/* Testmodus für Bewerbungs-Mails */
+.account-mail-test-form {
+   max-width: 520px;
+}
+
+.account-mail-test-form input {
+   flex: 1;
+   min-width: 0;
+}

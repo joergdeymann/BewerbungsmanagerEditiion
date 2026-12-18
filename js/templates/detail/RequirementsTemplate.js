@@ -1,6 +1,4 @@
 import { DetailBaseTemplate } from "./DetailBaseTemplate.js";
-import { HtmlUtils } from "../../utils/HtmlUtils.js";
-import { SkillConstants } from "../../constants/SkillConstants.js";
 
 export class RequirementsTemplate extends DetailBaseTemplate {
 
@@ -38,21 +36,5 @@ export class RequirementsTemplate extends DetailBaseTemplate {
                 </section>
             </section>    
         `;
-    }
-
-    skillBadges(items, skills) {
-
-        if (!items?.length) {
-            return "—";
-        }
-
-        return items
-            .map(item => {
-                const skill = skills.find(skill => skill.matches(item));
-                const levelClass = skill ? SkillConstants.getClass(skill.level) : "";
-
-                return `<span class="tag-badge ${levelClass}">${HtmlUtils.escape(item)}</span>`;
-            })
-            .join(" ");
     }
 }

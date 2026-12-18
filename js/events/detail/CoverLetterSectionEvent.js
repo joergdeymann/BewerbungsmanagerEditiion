@@ -4,6 +4,7 @@ import { CoverLetterTemplate } from "../../templates/detail/CoverLetterTemplate.
 import { CoverLetterHtml } from "../../ui/coverletter/CoverLetterHtml.js";
 import { InfoPrompt } from "../../views/windows/InfoPrompt.js";
 import { VerifyPrompt } from "../../views/windows/VerifyPrompt.js";
+import { MailTestMode } from "../../store/MailTestMode.js";
 import { Toast } from "../../views/windows/Toast.js";
 import { FormatUtils } from "../../utils/FormatUtils.js";
 import { SpellCheck } from "../../ui/coverletter/SpellCheck.js";
@@ -126,6 +127,7 @@ export class CoverLetterSectionEvent {
             activeSources: this.controller.activeSources(this.application, this.profile),
             openTexts: this.openTexts,
             emailTo: this.controller.emailRecipient(this.application),
+            mailTest: MailTestMode.active ? MailTestMode.state.email : "",
             check: this.check,
             promptText: task.full,
             promptLength: task.full.length,
@@ -534,10 +536,17 @@ export class CoverLetterSectionEvent {
                 }
                 break;
             }
-            case "email-open":
+            case "email-open": {
                 await this.flush();
-                location.href = this.controller.mailto(this.application, this.profile, this.draft);
+                // Testmodus: an die Test-Adresse, vorher Hinweis (MailTestMode)
+                const { href, real } = MailTestMode.rewrite(this.controller.mailto(this.application, this.profile, this.draft));
+                const go = await MailTestMode.confirm(real, (text, title) => new VerifyPrompt().show(text, title, {
+                    cancel: { class: "secondary", value: "Abbrechen" },
+                    confirm: { class: "primary", value: "An Test-Adresse senden" }
+                }));
+                if (go) location.href = href;
                 break;
+            }
             case "spellcheck":
                 await this.runCheck();
                 break;

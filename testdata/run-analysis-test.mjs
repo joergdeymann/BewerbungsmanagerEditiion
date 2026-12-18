@@ -718,5 +718,33 @@ for (const [label, ok] of benefitChecks) {
     }
 }
 
+// Testdaten (Testdaten-Repository, LinkedIn VRG/OLB): Firmenkasten am Ende, Premium-Einblicke, Bewerbungsaufforderung
+{
+    const silent = fn => { const log = console.log; console.log = () => {}; try { return fn(); } finally { console.log = log; } };
+    const fs = await import("node:fs");
+    const vrg = silent(() => new Analyzer().analyze(fs.readFileSync(new URL("./linkedin-vrg-sample.txt", import.meta.url), "utf8")));
+    const olb = silent(() => new Analyzer().analyze("Softwareentwickler (m/w/d)\nOldenburgische Landesbank AG\nDein Profil\nKenntnisse in Oracle SQL und COBOL\nErfahrung im SEPA-Zahlungsverkehr und KORDOBA Core24\nWas wir bieten\n30 Tage Urlaub\nNeugierig?\nBewirb\ndich und lerne uns kennen!\nNoch mehr Infos findest du ->\nhier\nAnsprechpartner (#gerneperdu) Jochen Vos, Gruppenleiter Kernbanksysteme, E-Mail: jochen.vos@olb.de"));
+    const boxWords = ["VRG GmbH", "Folgen", "Website", "Telefon", "Branche", "Hauptsitz", "Gegründet", "Spezialgebiete", "Wegbeschreibung", "Orte", "Primär", "1965"];
+    const sampleChecks = [
+        ["Firmenkasten (LinkedIn) nicht bei den Benefits, sondern in den Firmendaten (Website, Telefon, Branche, Größe, Gegründet)",
+            !vrg.benefits.content.some(line => boxWords.includes(line)) && vrg.benefits.content.length === 3
+            && vrg.company.website === "http://www.vrg.de" && vrg.company.phone === "+4944139070" && vrg.company.industry === "IT-Dienstleistungen und IT-Beratung"
+            && vrg.company.size === "201-500" && vrg.company.founded === "1965"],
+        ["Spezialgebiete als Spezialisierungen der Firma, letztes \"und\" getrennt",
+            vrg.company.specialties.length === 10 && vrg.company.specialties.includes("EDI") && vrg.company.specialties.at(-1) === "EU-Entsenderichtlinie"],
+        ["LinkedIn-Einblicke (Einstellungsanalysen, Karrierestufe) nicht bei den Aufgaben",
+            !JSON.stringify(vrg).includes("Einstellungsanalysen") && !JSON.stringify(vrg).includes("Karrierestufe") && vrg.job.tasks.length === 2],
+        ["Bewerbungsaufforderung (Neugierig? / Bewirb / dich und lerne uns kennen! / Infos -> / hier) nicht bei den Benefits, Ansprechpartner bleibt",
+            JSON.stringify(olb.benefits.content) === '["30 Tage Urlaub"]' && olb.contacts[0]?.email === "jochen.vos@olb.de"],
+        ["Tags: SEPA-Zahlungsverkehr und KORDOBA Core24, Teilbegriffe nicht doppelt (Oracle SQL statt Oracle + SQL)",
+            ["sepa-zahlungsverkehr", "kordoba core24", "oracle sql", "cobol"].every(tag => olb.qualifications.required.tags.includes(tag))
+            && !["sepa", "kordoba", "core24", "oracle", "sql"].some(tag => olb.qualifications.required.tags.includes(tag))]
+    ];
+    for (const [label, ok] of sampleChecks) {
+        console.log(`${ok ? "OK    " : "FEHLER"} | ${label}`);
+        if (!ok) failed++;
+    }
+}
+
 console.log("\n" + (failed === 0 ? "=== ALLE TESTS OK ===" : `=== ${failed} FEHLER ===`));
 process.exit(failed === 0 ? 0 : 1);
