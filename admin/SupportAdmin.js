@@ -11,7 +11,8 @@ import { AdminConfirm } from "./AdminConfirm.js";
  * fragt sie alle 4 Sekunden nach - für ein schnelles Hin und Her ("Live"); der Benutzer sieht "Support ist online".
  */
 export class SupportAdmin {
-    static INTERVAL_MS = 60 * 1000;
+    /** Glocke: alle 15 Sekunden nachfragen (bei sichtbarem Tab), sofort beim Zurückkehren in den Tab. */
+    static INTERVAL_MS = 15 * 1000;
     static LIVE_MS = 4 * 1000;
     static LABELS = {
         urgent: { text: "Dringend", order: 0 },
@@ -25,10 +26,13 @@ export class SupportAdmin {
         const admin = new SupportAdmin(container);
         admin.mountBell();
         admin.check();
-        setInterval(() => admin.check(), SupportAdmin.INTERVAL_MS);
+        setInterval(() => {
+            if (document.visibilityState === "visible") admin.check();
+        }, SupportAdmin.INTERVAL_MS);
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "visible") admin.check();
         });
+        window.addEventListener("focus", () => admin.check());
         return admin;
     }
 
@@ -73,7 +77,11 @@ export class SupportAdmin {
         const count = this.bell.querySelector(".support-bell__count");
         count.hidden = !open;
         count.textContent = String(open);
-        this.bell.classList.toggle("support-bell--new", open > 0);
+        this.bell.classList.toggle("support-bell--new", open > 0 && open > (this.lastCount ?? 0));
+        this.lastCount = open;
+        // Auch im Tab-Titel sichtbar, wenn der Adminbereich im Hintergrund offen ist
+        this.baseTitle ??= document.title.replace(/^\(\d+\)\s*/, "");
+        document.title = open ? `(${open}) ${this.baseTitle}` : this.baseTitle;
         const label = open ? `Support: ${open} Anfrage${open === 1 ? "" : "n"} warte${open === 1 ? "t" : "n"} auf Antwort` : "Support-Anfragen (keine offen)";
         this.bell.title = label;
         this.bell.setAttribute("aria-label", label);
