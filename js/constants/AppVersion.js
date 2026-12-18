@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0119";
+    static VERSION = "1.00.0120";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,12 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0120", date: "2026-12-18", changes: [
+                "Support-Fenster: \"Zurück\" statt \"Alle Anfragen\"",
+                "Adminbereich: Glocke fragt alle 15 Sekunden (statt jede Minute) und beim Zurückkehren in den Tab; Anzahl auch im Tab-Titel, z.B. \"(1) Admin\""
+            ]
+        },
         {
             version: "1.00.0119", date: "2026-12-18", changes: [
                 "Support live: Admin sieht je Anfrage, ob der Benutzer gerade online ist (und das Support-Fenster offen hat); Benutzer sieht \"Support ist gerade online\"",

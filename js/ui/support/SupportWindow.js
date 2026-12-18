@@ -234,7 +234,7 @@ export class SupportWindow {
                     <textarea name="text" rows="4" maxlength="4000" required placeholder="${this.data.supportOnline ? "Der Support ist gerade da - Enter sendet, Umschalt+Enter für eine neue Zeile." : ""}"></textarea>
                 </label>
                 <div class="support-actions">
-                    <button type="button" class="secondary" data-action="back">Alle Anfragen</button>
+                    <button type="button" class="secondary" data-action="back" title="Zurück zu meinen Anfragen">Zurück</button>
                     <button type="button" class="secondary" data-action="${closed ? "reopen" : "close"}">${closed ? "Wieder öffnen" : "Als erledigt markieren"}</button>
                     <button type="submit" class="primary">Senden</button>
                 </div>
