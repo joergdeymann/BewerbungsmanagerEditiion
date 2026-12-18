@@ -416,10 +416,11 @@ export class AccountTemplate {
         const test = me.mailTest ?? {};
         const badge = test.enabled ? ["warn", "Testmodus an"] : test.email ? ["neutral", "Aus"] : ["neutral", "Nicht eingerichtet"];
         const addressForm = `
-            <p class="account-card-text">${test.email ? "Andere Test-Adresse eintragen:" : "Test-Adresse eintragen (z.B. deine eigene):"}</p>
+            <p class="account-card-text">${test.email ? "Andere Test-Adresse eintragen:" : "Test-Adresse eintragen:"}</p>
             <form id="accountMailTestForm" class="url-input-row account-mail-test-form">
-                <input type="email" id="accountMailTestEmail" required placeholder="${esc(me.email ?? "test@beispiel.de")}" value="${esc(test.pendingEmail || "")}" aria-label="Test-Adresse">
-                <button type="submit" class="secondary">Eintragen</button>
+                <input type="email" id="accountMailTestEmail" required placeholder="max.mustermann@beispiel.de" value="${esc(test.pendingEmail || "")}" aria-label="Test-Adresse">
+                ${me.email ? `<button type="button" class="secondary" id="accountMailTestOwn" data-email="${esc(me.email)}">Eigene E-Mail-Adresse verwenden</button>` : ""}
+                <button type="submit" class="primary">Eintragen</button>
             </form>`;
         const codeForm = test.pendingEmail ? `
             <p class="account-card-text">Code aus der E-Mail an <strong>${esc(test.pendingEmail)}</strong>:</p>

@@ -120,6 +120,12 @@ export class AccountEvent {
                 messageType: "ok"
             });
         });
+        const ownMail = root.querySelector("#accountMailTestOwn");
+        if (ownMail) ownMail.onclick = () => {
+            const input = root.querySelector("#accountMailTestEmail");
+            input.value = ownMail.dataset.email ?? "";
+            input.focus();
+        };
         this.form("#accountMailTestVerifyForm", async () => {
             await this.controller.mailTestVerify(root.querySelector("#accountMailTestCode").value);
             await view.showLoggedIn({ message: "Test-Adresse bestätigt - der Testmodus ist an.", messageType: "ok" });

@@ -247,7 +247,8 @@ const server = http.createServer(async (req, res) => {
         // Hinweis für alle, die die App offen haben (z.B. geplanter Neustart) - öffentlich, ohne Daten
         if (pathname === "/api/notice" && method === "GET") {
             res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-            res.end(JSON.stringify({ notice: await restartPlanner.notice() }));
+            // app: Version der App-Dateien auf dem Server - weicht sie von der geladenen ab, bietet die App "Neu laden" an
+            res.end(JSON.stringify({ notice: await restartPlanner.notice(), app: await ServerVersion.fileVersion(path.join(__dirname, "js", "constants", "AppVersion.js")) }));
             return;
         }
 

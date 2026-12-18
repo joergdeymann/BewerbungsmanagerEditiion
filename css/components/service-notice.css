@@ -66,3 +66,18 @@
 .service-countdown__icon {
    flex: none;
 }
+
+/* Neue Version auf dem Server: Zeile im Kopf mit "Jetzt neu laden" */
+.service-update {
+   cursor: default;
+   border-color: var(--primary, #4f46e5);
+   background: #eef2ff;
+}
+
+.service-update .service-countdown__text {
+   flex: 1;
+}
+
+.service-update button {
+   flex: none;
+}

@@ -86,7 +86,23 @@ export class CompanyExtractor {
         if (found) return found;
 
         const headquarters = this.extractInfoValue("headquarters");
-        return headquarters ? new LocationExtractor([headquarters]).extractByHeaderLine() : null;
+        if (!headquarters) return null;
+        return new LocationExtractor([headquarters]).extractByHeaderLine() ?? CompanyExtractor.headquartersCity(headquarters);
+    }
+
+    /**
+     * LinkedIn "Hauptsitz" ohne Land: "Oldenburg, Oldenburg, Lower Saxony" -> Ort Oldenburg (erster Teil, kein
+     * Bundesland); ein Bundesland (LocationConstants.REGIONS) bestätigt das Land.
+     * @param {string} value Wert hinter "Hauptsitz".
+     * @returns {{country: string, zip: null, city: string}|null}
+     */
+    static headquartersCity(value) {
+        const parts = String(value ?? "").split(",").map(part => part.trim()).filter(Boolean);
+        const city = parts[0] ?? "";
+        if (!/^[\p{Lu}][\p{L}ß.\- ]{1,40}$/u.test(city) || LocationConstants.isRegion(city)) return null;
+        const regionCountry = parts.slice(1).some(part => LocationConstants.isRegion(part));
+        if (parts.length > 1 && !regionCountry) return null;
+        return { country: LocationConstants.DEFAULT_COUNTRY, zip: null, city: LocationConstants.germanName(city) };
     }
 
     /**

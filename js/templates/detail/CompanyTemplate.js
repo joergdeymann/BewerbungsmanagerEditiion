@@ -55,6 +55,14 @@ export class CompanyTemplate extends DetailBaseTemplate {
                             )}
                         </p>
                     </div>
+                    <div class="field">
+                        <label>Telefon</label>
+                        <p>${application.company?.phone ? `<a href="tel:${HtmlUtils.escape(String(application.company.phone).replace(/[^+\d]/g, ""))}">${HtmlUtils.escape(application.company.phone)}</a>` : "—"}</p>
+                    </div>
+                    <div class="field">
+                        <label>E-Mail</label>
+                        <p>${application.company?.email ? `<a href="mailto:${HtmlUtils.escape(application.company.email)}">${HtmlUtils.escape(application.company.email)}</a>` : "—"}</p>
+                    </div>
                     <div class="field field-ultra-wide">
                         <label>Webseite</label>
                         <p>${this.link(application.company?.website)}</p>

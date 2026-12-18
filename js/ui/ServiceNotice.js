@@ -1,3 +1,5 @@
+import { AppVersion } from "../constants/AppVersion.js";
+
 /**
  * Hinweis des Betreibers für alle, die die App offen haben (z.B. geplanter Neustart des Servers), aus /api/notice:
  * - einmal als Meldung zum Wegklicken ("Verstanden", gemerkt je Hinweis in localStorage)
@@ -63,7 +65,9 @@ export class ServiceNotice {
         try {
             const response = await fetch("/api/notice", { cache: "no-store" });
             if (!response.ok) return; // Server startet gerade neu: Zeile bleibt stehen
-            notice = (await response.json())?.notice ?? null;
+            const data = await response.json();
+            notice = data?.notice ?? null;
+            this.showUpdate(data?.app);
         } catch {
             return;
         }
@@ -146,6 +150,45 @@ export class ServiceNotice {
         update();
         clearInterval(this.tick);
         this.tick = setInterval(update, ServiceNotice.TICK_MS);
+    }
+
+    /**
+     * Neue Version auf dem Server (nach einem Push), dieser Tab läuft aber noch mit der alten: Zeile im Kopf mit
+     * "Jetzt neu laden". Kein automatisches Neuladen - es könnten gerade Eingaben offen sein.
+     * @param {string} [serverVersion] Version der App-Dateien auf dem Server.
+     */
+    showUpdate(serverVersion) {
+        const outdated = ServiceNotice.isNewer(serverVersion, AppVersion.VERSION);
+        if (!outdated) {
+            this.updateLine?.remove();
+            this.updateLine = null;
+            return;
+        }
+        const header = document.querySelector(".app-header.main-header");
+        if (!header || this.updateLine?.isConnected) return;
+        const line = document.createElement("div");
+        line.className = "service-countdown service-update";
+        line.setAttribute("role", "status");
+        const text = Object.assign(document.createElement("span"), { className: "service-countdown__text", textContent: `Neue Version ${serverVersion} ist da (geladen: ${AppVersion.VERSION}) - bitte neu laden, damit die Verbesserungen gelten.` });
+        const button = Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: "Jetzt neu laden" });
+        button.onclick = event => {
+            event.stopPropagation();
+            location.reload();
+        };
+        line.append(Object.assign(document.createElement("span"), { className: "service-countdown__icon", textContent: "⬆", ariaHidden: "true" }), text, button);
+        header.append(line);
+        this.updateLine = line;
+    }
+
+    /** "1.00.0108" neuer als "1.00.0107"? (Zahlen je Teil) */
+    static isNewer(candidate, current) {
+        if (!candidate || !current || candidate === current) return false;
+        const a = String(candidate).split(".").map(Number);
+        const b = String(current).split(".").map(Number);
+        for (let index = 0; index < Math.max(a.length, b.length); index++) {
+            if ((a[index] ?? 0) !== (b[index] ?? 0)) return (a[index] ?? 0) > (b[index] ?? 0);
+        }
+        return false;
     }
 
     showBanner(notice) {

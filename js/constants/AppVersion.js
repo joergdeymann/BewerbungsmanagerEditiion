@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0106";
+    static VERSION = "1.00.0107";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,14 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0107", date: "2026-12-18", changes: [
+                "Testmodus: Test-Adresse mit erfundener Beispieladresse als Platzhalter und Knopf \"Eigene E-Mail-Adresse verwenden\" (füllt die Konto-Adresse ein)",
+                "Firma: Telefon und E-Mail werden in den Firmendaten angezeigt",
+                "LinkedIn: Hauptsitz ohne Land (\"Oldenburg, Oldenburg, Lower Saxony\") ergibt den Ort der Firma",
+                "Neue Version auf dem Server (nach einem Push): offene App zeigt oben \"Neue Version ... ist da\" mit \"Jetzt neu laden\" - vorher lief ein offener Tab mit dem alten Stand weiter"
+            ]
+        },
         {
             version: "1.00.0106", date: "2026-12-18", changes: [
                 "Testmodus: Im Hinweis vor dem Versand und beim Anschreiben führt ein Link direkt zu Einstellungen → Konto → E-Mails (schließt den Hinweis)",
