@@ -93,7 +93,7 @@ export class AdminHandler {
             if (route === "GET /improvements") return send(200, this.improvements ? await this.improvements.list() : { boards: [], items: [] });
             // Beispielseiten der Jobbörsen (beim eigenen Import gesammelt, server/admin/SampleStore.js)
             if (this.samples && route === "GET /jobboard-samples/state") return send(200, { enabled: await this.samples.enabled() });
-            if (this.samples && route === "GET /jobboard-samples") return send(200, { samples: await this.samples.list(), enabled: await this.samples.enabled() });
+            if (this.samples && route === "GET /jobboard-samples") return send(200, { samples: await this.samples.list(), ...(await this.samples.state()) });
             if (this.samples && route === "GET /jobboard-samples/file") {
                 const params = new URL(req.url, "http://localhost").searchParams;
                 const content = await this.samples.file(params.get("board"), params.get("name"));
@@ -151,7 +151,13 @@ export class AdminHandler {
                 await this.restartPlanner.setDeploy(body);
                 return send(200, { ok: true, ...(await this.restartPlanner.status()) });
             }
-            if (this.samples && route === "POST /jobboard-samples/state") return send(200, { enabled: await this.samples.setEnabled(body.enabled) });
+            if (this.samples && route === "POST /jobboard-samples/state") {
+                if ("enabled" in body) await this.samples.setEnabled(body.enabled);
+                if ("uploadEnabled" in body) await this.samples.setUploadEnabled(body.uploadEnabled);
+                return send(200, await this.samples.state());
+            }
+            // Noch nicht übertragene Seiten ins Testdaten-Repository (TestdataUploader)
+            if (this.samples && route === "POST /jobboard-samples/upload-pending") return send(200, await this.samples.uploadPending());
             if (this.samples && route === "POST /jobboard-samples/delete") {
                 await this.samples.remove(String(body.board ?? ""), String(body.name ?? ""));
                 return send(200, { ok: true });
@@ -280,6 +286,10 @@ export class AdminHandler {
      * Verbindung zu PayPal bzw. Stripe prüfen - beide Sätze Zugangsdaten (Test und Live), der aktive ist markiert.
      */
     async check(target) {
+        if (target === "testdata") {
+            const uploader = this.samples?.uploader;
+            return uploader ? await uploader.check() : { ok: false, message: "Nicht verfügbar." };
+        }
         const env = this.settings.env;
         const { paypalModes, stripeModes, paypal, stripe } = PaymentModule.providerConfig(env);
         if (target === "paypal") {

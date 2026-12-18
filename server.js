@@ -27,6 +27,7 @@ import { CronHandler } from "./server/CronHandler.js";
 import { AiUsageLog } from "./server/ai/AiUsageLog.js";
 import { AiAdmin } from "./server/ai/AiAdmin.js";
 import { AiPrices } from "./server/ai/AiPrices.js";
+import { TestdataUploader } from "./server/admin/TestdataUploader.js";
 import { SampleStore } from "./server/admin/SampleStore.js";
 import { Improvements } from "./server/admin/Improvements.js";
 import { ImportInboxHandler } from "./server/ImportInboxHandler.js";
@@ -77,7 +78,7 @@ let paymentModule = buildPaymentModule();
 // Geplanter Neustart mit Hinweis in der App und Mail an die Kunden (Adminbereich → Version)
 const jobBoardHandler = new JobBoardHandler({ dataDir: path.join(__dirname, "data") });
 // Beispielseiten der Jobbörsen, beim Import des Admins gesammelt (Adminbereich → Verbesserungen)
-const sampleStore = new SampleStore({ dataDir: path.join(__dirname, "data") });
+const sampleStore = new SampleStore({ dataDir: path.join(__dirname, "data"), uploader: new TestdataUploader() });
 // Übergabe vom Lesezeichen an ein neues App-Fenster (POST vom Tab der Anzeige, GET von der App)
 const importInboxHandler = new ImportInboxHandler({ dataDir: path.join(__dirname, "data") });
 

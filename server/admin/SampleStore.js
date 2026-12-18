@@ -19,31 +19,99 @@ export class SampleStore {
     static MAX_HTML = 3 * 1024 * 1024;
     static NAME = /^[a-z0-9][a-z0-9-]{0,80}$/;
 
-    constructor({ dataDir, now = Date.now }) {
+    /**
+     * @param {{dataDir: string, now?: Function, uploader?: import("./TestdataUploader.js").TestdataUploader}} options
+     *        uploader: überträgt neue Seiten ins private Testdaten-Repository (wenn eingerichtet und eingeschaltet).
+     */
+    constructor({ dataDir, now = Date.now, uploader = null }) {
         this.dir = path.join(path.resolve(dataDir), "jobboard-samples");
         this.settingsFile = path.join(this.dir, "settings.json");
         this.now = now;
+        this.uploader = uploader;
+        this.uploading = Promise.resolve();
     }
 
-    async enabled() {
+    async settings() {
         try {
-            return JSON.parse(await fs.readFile(this.settingsFile, "utf8")).enabled !== false;
+            return JSON.parse(await fs.readFile(this.settingsFile, "utf8"));
         } catch {
-            return true;
+            return {};
         }
     }
 
-    async setEnabled(enabled) {
+    async enabled() {
+        return (await this.settings()).enabled !== false;
+    }
+
+    /** Übertragung ins Testdaten-Repository: eingerichtet (Schlüssel da) und nicht abgeschaltet. */
+    async uploadActive() {
+        return Boolean(this.uploader?.configured) && (await this.settings()).uploadEnabled !== false;
+    }
+
+    async writeSettings(change) {
         await fs.mkdir(this.dir, { recursive: true });
-        await fs.writeFile(this.settingsFile, JSON.stringify({ enabled: Boolean(enabled) }), "utf8");
+        const next = { ...(await this.settings()), ...change };
+        await fs.writeFile(this.settingsFile, JSON.stringify(next), "utf8");
+        return next;
+    }
+
+    async setEnabled(enabled) {
+        await this.writeSettings({ enabled: Boolean(enabled) });
         return Boolean(enabled);
+    }
+
+    async setUploadEnabled(enabled) {
+        await this.writeSettings({ uploadEnabled: Boolean(enabled) });
+        return Boolean(enabled);
+    }
+
+    /** Stand für den Adminbereich. */
+    async state() {
+        const settings = await this.settings();
+        return {
+            enabled: settings.enabled !== false,
+            upload: { ...(this.uploader?.info() ?? { configured: false }), enabled: settings.uploadEnabled !== false }
+        };
+    }
+
+    /** Eine Seite übertragen und das Ergebnis in ihrer .json vermerken. */
+    async uploadOne(board, name) {
+        const metaFile = path.join(this.boardDir(board), `${name}.json`);
+        const meta = JSON.parse(await fs.readFile(metaFile, "utf8"));
+        const { upload: _old, ...plain } = meta;
+        try {
+            const html = await fs.readFile(path.join(this.boardDir(board), `${name}.html`));
+            const target = await this.uploader.upload(board, name, html, plain);
+            meta.upload = { at: new Date(this.now()).toISOString(), path: target };
+        } catch (error) {
+            meta.upload = { error: String(error.message ?? error).slice(0, 200), triedAt: new Date(this.now()).toISOString() };
+        }
+        await fs.writeFile(metaFile, JSON.stringify(meta, null, 2), "utf8");
+        return meta.upload;
+    }
+
+    /** Alle noch nicht übertragenen Seiten übertragen (nacheinander). */
+    async uploadPending() {
+        if (!(await this.uploadActive())) return { uploaded: 0, failed: 0, skipped: true };
+        let uploaded = 0;
+        let failed = 0;
+        for (const [board, entries] of Object.entries(await this.list())) {
+            for (const entry of entries.filter(item => !item.upload?.at)) {
+                const result = await this.uploadOne(board, entry.name);
+                if (result.at) uploaded++;
+                else failed++;
+            }
+        }
+        return { uploaded, failed };
     }
 
     static slug(url) {
         try {
             const parsed = new URL(url);
-            const part = `${parsed.pathname} ${parsed.search}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-            return part.slice(-40).replace(/^-+/, "") || "seite";
+            // letzter Teil der Adresse, sonst Suchteil ("stellenangebote--koch-osnabrueck--77-inline")
+            const last = parsed.pathname.split("/").filter(Boolean).pop() ?? "";
+            const part = (last || parsed.search).toLowerCase().replace(/\.html?$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+            return part.slice(0, 50).replace(/-+$/, "") || "seite";
         } catch {
             return "seite";
         }
@@ -114,6 +182,10 @@ export class SampleStore {
         await fs.writeFile(path.join(dir, `${name}.json`), JSON.stringify(meta, null, 2), "utf8");
         const all = (await this.list())[board.id] ?? [];
         for (const entry of all.slice(SampleStore.MAX_PER_BOARD)) await this.remove(board.id, entry.name);
+        // Im Hintergrund ins Testdaten-Repository (nacheinander, Fehler stehen in der .json)
+        if (await this.uploadActive()) {
+            this.uploading = this.uploading.then(() => this.uploadOne(board.id, name)).catch(() => {});
+        }
         return { board: board.id, name };
     }
 

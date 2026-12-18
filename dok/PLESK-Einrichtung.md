@@ -33,3 +33,10 @@ Updates: Git → Pull/Bereitstellen. Bereitstellungsaktion in Plesk (Git → Zus
 Adminbereich unter Version → "Nach einem Push". Ohne diese Aktion: im Adminbereich unter Version neu starten oder
 Node.js → "App neu starten".
 Nicht verfügbar: Chrome auf dem Server (LinkedIn) – Bookmarklet nutzen.
+
+Optional - **Testdaten-Repository** (gesammelte Beispielseiten der Jobbörsen automatisch ins private Repository
+`joergdeymann/BewerbungsmanagerTestdata`): GitHub → Profilbild → Settings → Developer settings → Fine-grained tokens,
+nur dieses Repository, "Contents: Read and write", mit Ablaufdatum. In Plesk bei Node.js als Umgebungsvariable
+`TESTDATA_GITHUB_TOKEN` eintragen (GitHub-"Secrets" sieht der Server nicht), optional `TESTDATA_GITHUB_REPO`
+(Standard `joergdeymann/BewerbungsmanagerTestdata`) und `TESTDATA_GITHUB_BRANCH` (Standard `main`), App neu starten.
+Ausführlich mit Prüfknopf: Adminbereich → Einrichtung → "Testdaten-Repository".
