@@ -90,7 +90,8 @@ export class AiAdmin {
         }
         const limitText = fill.dailyLimit === null ? `${fill.defaultDailyLimit} (Standard)` : String(fill.dailyLimit);
         box.innerHTML = `
-            ${fill.configured ? "" : `<p class="admin-warning">Kein Claude-Schlüssel eingetragen (Einrichtung → KI → Claude: API-Schlüssel) - der Knopf ist für niemanden sichtbar.</p>`}
+            ${fill.claudeKeyInMistral ? `<p class="admin-warning"><strong>Der Claude-Schlüssel steht im Feld "Mistral: API-Schlüssel"</strong> (KI für Anschreiben). Dort wird er nicht verwendet - Claude dient nur zum Ergänzen fehlender Felder. Bitte beim Mistral-Feld auf "Entfernen" klicken (oder den Mistral-Schlüssel eintragen) und den Claude-Schlüssel bei "Claude: API-Schlüssel" eintragen. <a href="#reiter=einrichtung&amp;schritt=ai&amp;feld=AI_API_KEY">Zum Mistral-Feld</a> · <a href="#reiter=einrichtung&amp;schritt=ai&amp;feld=ANTHROPIC_API_KEY">Zum Claude-Feld</a></p>` : ""}
+            ${fill.configured ? "" : `<p class="admin-warning">Kein Claude-Schlüssel eingetragen - der Knopf ist für niemanden sichtbar. <a href="#reiter=einrichtung&amp;schritt=ai&amp;feld=ANTHROPIC_API_KEY">Jetzt eintragen: Einrichtung → KI → Claude: API-Schlüssel</a></p>`}
             <label class="admin-restart-check"><input type="checkbox" data-fill-enabled ${fill.enabled ? "checked" : ""}> <strong>KI-Ergänzung für Benutzer eingeschaltet</strong> (aus: der Knopf "Fehlende Felder mit KI ergänzen" verschwindet; du als Admin kannst weiter testen)</label>
             <div class="admin-ai-tiles">
                 <div><span>Heute genutzt (alle)</span><strong>${AiAdmin.number(fill.usedToday)}${fill.totalDailyLimit ? ` / ${AiAdmin.number(fill.totalDailyLimit)}` : ""}</strong></div>

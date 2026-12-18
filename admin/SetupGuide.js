@@ -91,6 +91,28 @@ export class SetupGuide {
                 </section>
             </div>`;
         this.bind();
+        this.focusField();
+    }
+
+    /**
+     * Verweis auf ein bestimmtes Feld (#reiter=einrichtung&schritt=ai&feld=ANTHROPIC_API_KEY): hinscrollen, Fokus,
+     * kurz hervorheben. Nur einmal je Verweis.
+     */
+    focusField() {
+        const key = new URLSearchParams(location.hash.slice(1)).get("feld");
+        // Gleicher Verweis: nur in den ersten Sekunden erneut (die Seite wird beim Öffnen evtl. zweimal gezeichnet)
+        if (!key || (this.focused === location.hash && Date.now() - this.focusedAt > 3000)) return;
+        const input = this.container.querySelector(`[name="${CSS.escape(key)}"]`);
+        if (!input) return;
+        if (this.focused !== location.hash) this.focusedAt = Date.now();
+        this.focused = location.hash;
+        const row = input.closest(".setup-field, label, div") ?? input;
+        requestAnimationFrame(() => {
+            row.scrollIntoView({ block: "center" });
+            input.focus({ preventScroll: true });
+            row.classList.add("setup-field--highlight");
+            setTimeout(() => row.classList.remove("setup-field--highlight"), 2500);
+        });
     }
 
     runtimeHtml() {
@@ -122,6 +144,7 @@ export class SetupGuide {
                 <div class="setup-field">
                     <label for="${id}">${esc(setting.label)}${setting.required ? ' <span class="setup-required" title="Pflichtangabe">*</span>' : ""} ${source}</label>
                     ${input}
+                    ${setting.warning ? `<p class="admin-warning">${esc(setting.warning)}</p>` : ""}
                     ${setting.help ? `<small>${esc(setting.help)}</small>` : ""}
                     ${setting.key === "AI_PRICE_CENTS" ? `<div data-ai-profit>${AiProfit.html(setting.value || setting.placeholder, this.vatRate())}</div>` : ""}
                 </div>`;

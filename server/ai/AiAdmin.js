@@ -48,6 +48,8 @@ export class AiAdmin {
         const envLimit = Number(this.env.AI_FILL_DAILY_LIMIT);
         return {
             configured: Boolean(String(this.env.ANTHROPIC_API_KEY ?? "").trim()),
+            // Claude-Schlüssel versehentlich bei Mistral (Anschreiben) eingetragen?
+            claudeKeyInMistral: /^sk-ant-/i.test(String(this.env.AI_API_KEY ?? "").trim()),
             model: String(this.env.ANTHROPIC_MODEL ?? "").trim() || "claude-haiku-5-5",
             enabled: settings.enabled,
             dailyLimit: settings.dailyLimit,

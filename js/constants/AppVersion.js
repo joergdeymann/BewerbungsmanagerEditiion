@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0121";
+    static VERSION = "1.00.0123";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,17 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0123", date: "2026-12-19", changes: [
+                "Einrichtung → KI: Claude- und Mistral-Schlüssel nicht verwechselbar - ein Claude-Schlüssel im Mistral-Feld (Anschreiben) wird abgelehnt bzw. nie genutzt, mit Hinweis direkt am Feld und im Adminbereich → KI"
+            ]
+        },
+        {
+            version: "1.00.0122", date: "2026-12-19", changes: [
+                "Adminbereich → KI: Hinweis \"Kein Claude-Schlüssel\" ist ein Link direkt zum Feld in der Einrichtung (scrollt hin, setzt den Cursor, hebt es kurz hervor)",
+                "Einrichtung → KI: Anleitung für den Claude-Schlüssel (Claude Console, Guthaben, Hinweis: Claude Pro enthält keine API)"
+            ]
+        },
         {
             version: "1.00.0121", date: "2026-12-18", changes: [
                 "Mail bei einer Antwort des Supports ist abbestellbar: neue Art \"Antworten des Supports\" unter Mein Konto → E-Mails, Abbestell-Link in jeder Mail (auch ohne Konto)",

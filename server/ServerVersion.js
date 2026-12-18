@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0030";
+    static VERSION = "1.00.0031";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,11 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0031", date: "2026-12-19", changes: [
+                "Claude-Schlüssel (sk-ant-) wird nur für \"Fehlende Felder ergänzen\" genutzt: im Feld AI_API_KEY abgelehnt (SettingsStore.validate) bzw. ignoriert (AiHandler.serviceKey/serviceFromEnv); Warnung am Feld (SettingsStore.wrongKey) und in /api/admin/ai/fill (claudeKeyInMistral)"
+            ]
+        },
         {
             version: "1.00.0030", date: "2026-12-18", changes: [
                 "Mail-Art \"support\" (AccountConstants.MAIL_TOPICS): Antwort-Mails mit Abbestell-Link und List-Unsubscribe; ohne Konto eigener Schlüssel je Anfrage (SupportStore.mailKey, AccountHandler.extraUnsubscribe)",
