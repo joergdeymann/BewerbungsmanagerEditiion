@@ -23,6 +23,15 @@ export class SupportBell {
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "visible" && bell.known()) bell.check();
         });
+        // Moderation angenommen/abgegeben oder neue Zahl aus der Moderation
+        document.addEventListener("bm-support-changed", event => {
+            if (Number.isFinite(event.detail?.open) && bell.moderator) {
+                bell.moderator.open = event.detail.open;
+                bell.renderModeration();
+            } else {
+                bell.check();
+            }
+        });
         return bell;
     }
 
@@ -30,7 +39,7 @@ export class SupportBell {
     schedule() {
         clearTimeout(this.timer);
         const window = Boolean(SupportWindow.current);
-        const active = this.tickets?.some(ticket => ticket.status !== "closed");
+        const active = this.tickets?.some(ticket => ticket.status !== "closed") || (this.moderator?.accepted && this.moderator.secured);
         const delay = window ? SupportBell.WINDOW_MS : active ? SupportBell.ACTIVE_MS : SupportBell.INTERVAL_MS;
         this.timer = setTimeout(() => {
             if (document.visibilityState === "hidden" || (!window && !this.known())) return this.schedule();
@@ -40,7 +49,7 @@ export class SupportBell {
 
     known() {
         try {
-            return localStorage.getItem(SupportBell.STORAGE) === "1" || this.count > 0 || this.hasTickets;
+            return localStorage.getItem(SupportBell.STORAGE) === "1" || this.count > 0 || this.hasTickets || Boolean(this.moderator);
         } catch {
             return Boolean(this.hasTickets);
         }
@@ -86,9 +95,38 @@ export class SupportBell {
         if (window) data.unread = data.tickets.filter(ticket => ticket.unread).length;
         this.hasTickets = data.tickets.length > 0;
         this.count = data.unread;
-        this.remember(this.hasTickets);
+        this.moderator = data.moderator ?? null;
+        this.remember(this.hasTickets || Boolean(this.moderator));
+        this.renderModeration();
         this.render();
         this.schedule();
+    }
+
+    /** Knopf "Moderation" im Kopf für Moderatoren: Zahl der Anfragen, die auf eine Antwort warten; Einladung offen: "!". */
+    renderModeration() {
+        const nav = document.querySelector(".app-header.main-header nav");
+        if (!nav) return;
+        const state = this.moderator;
+        if (!state) {
+            this.modButton?.remove();
+            this.modButton = null;
+            return;
+        }
+        if (!this.modButton?.isConnected) {
+            this.modButton = Object.assign(document.createElement("button"), { type: "button", className: "support-bell support-moderation" });
+            this.modButton.innerHTML = `<span aria-hidden="true">🛟</span> Moderation<span class="support-bell__count" hidden></span>`;
+            this.modButton.onclick = () => { location.hash = "#/moderation"; };
+            const settings = nav.querySelector(".nav-settings");
+            if (settings) settings.before(this.modButton);
+            else nav.append(this.modButton);
+        }
+        const count = this.modButton.querySelector(".support-bell__count");
+        const pending = !state.accepted || !state.secured;
+        count.hidden = !pending && !state.open;
+        count.textContent = pending ? "!" : String(state.open);
+        const label = !state.accepted ? "Moderation: Einladung annehmen" : !state.secured ? "Moderation: Passkey oder Code-App einrichten" : state.open ? `Moderation: ${state.open} Anfrage${state.open === 1 ? "" : "n"} warte${state.open === 1 ? "t" : "n"} auf Antwort` : "Moderation: keine offenen Anfragen";
+        this.modButton.title = label;
+        this.modButton.setAttribute("aria-label", label);
     }
 
     render() {

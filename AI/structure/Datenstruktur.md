@@ -304,4 +304,9 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 `{ tickets: [{ id, owner: "a:<Konto-ID>"|"u:<Browser-ID>", email, subject, status: "open"|"answered"|"closed", label: "urgent"|"unanswered"|"open"|"done", createdAt, updatedAt, userUnread, adminUnread, appVersion, messages: [{ from: "user"|"admin", text, at }] }] }` - Löschung 12 Monate nach updatedAt.
 
 ## data/support-presence.json (Server 1.00.0029, server/support/SupportPresence.js)
-`{ owners: { "<a:Konto-ID|u:Browser-ID>": { at, window } }, admin: "<Zeitpunkt>" }` - online = höchstens 45 s (Admin 30 s) her; Einträge nach 30 Tagen entfernt.
+`{ owners: { "<a:Konto-ID|u:Browser-ID>": { at, window } }, staff: { "<admin|Konto-ID>": { at, name, ticket } } }` (ab Server 1.00.0030 staff statt admin) - online = höchstens 45 s (Admin 30 s) her; Einträge nach 30 Tagen entfernt.
+
+## Support ab Server 1.00.0030
+- data/support.json: je Anfrage zusätzlich `mailKey` (Abbestell-Schlüssel ohne Konto, Link "<id>.<mailKey>"), `mailOff`; Nachrichten des Supports mit `by: { id: "admin"|<Konto-ID>, name }` (nur Admin/Moderatoren sehen es).
+- data/support-moderators.json: `{ moderators: [{ accountId, email, name, invitedAt, acceptedAt, notify, answers, lastAnswerAt }] }`.
+- Konto: Mail-Art "support" in `mailOptOut` möglich.

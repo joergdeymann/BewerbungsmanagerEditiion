@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0029";
+    static VERSION = "1.00.0030";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,13 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0030", date: "2026-12-18", changes: [
+                "Mail-Art \"support\" (AccountConstants.MAIL_TOPICS): Antwort-Mails mit Abbestell-Link und List-Unsubscribe; ohne Konto eigener Schlüssel je Anfrage (SupportStore.mailKey, AccountHandler.extraUnsubscribe)",
+                "Moderatoren (server/support/SupportModerators.js, data/support-moderators.json): Routen /api/moderator (me, accept, leave, notify, support/...), Admin: /api/admin/support/moderators (Liste, add, remove), Einladungs-Mail; Zugriff nur nach Zustimmung und mit Passkey/Code-App; ohne Kunden-E-Mail, ohne Löschen",
+                "Support-Anwesenheit für Admin und Moderatoren mit gerade geöffneter Anfrage; Benachrichtigungs-Mails auch an Moderatoren (abschaltbar), nicht wenn jemand vom Support online ist"
+            ]
+        },
         {
             version: "1.00.0029", date: "2026-12-18", changes: [
                 "Support: Online-Anzeige (server/support/SupportPresence.js, data/support-presence.json - nur letzter Zeitpunkt je Benutzer bzw. Admin); Live-Sitzung (beide online): keine Grenze für Nachrichten (Obergrenze 2000 je Anfrage), keine Benachrichtigungs-Mails; Admin-Antworten ohne Grenze"

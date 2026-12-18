@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0120";
+    static VERSION = "1.00.0121";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,14 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0121", date: "2026-12-18", changes: [
+                "Mail bei einer Antwort des Supports ist abbestellbar: neue Art \"Antworten des Supports\" unter Mein Konto → E-Mails, Abbestell-Link in jeder Mail (auch ohne Konto)",
+                "Moderation: eingeladene Konten beantworten Support-Anfragen unter #/moderation (Knopf \"Moderation\" im Kopf mit Zahl offener Anfragen); Einladung annehmen mit Hinweis auf Vertraulichkeit, nur mit Passkey oder Code-App, ohne E-Mail-Adressen der Kunden, ohne Löschen; Mail bei neuen Anfragen abschaltbar, Rolle abgeben",
+                "Support-Liste für Admin und Moderatoren: wer vom Support online ist, wer eine Anfrage gerade auch offen hat (Hinweis gegen doppelte Antworten), Absender im Verlauf mit Namen (Kunden sehen nur \"Support\")",
+                "Adminbereich: Moderatoren einladen und entfernen, mit Stand und Anzahl der Antworten"
+            ]
+        },
         {
             version: "1.00.0120", date: "2026-12-18", changes: [
                 "Support-Fenster: \"Zurück\" statt \"Alle Anfragen\"",

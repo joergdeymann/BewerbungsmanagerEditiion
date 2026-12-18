@@ -64,11 +64,12 @@ export class SupportStore {
         return Array.isArray(data.tickets) ? data.tickets : [];
     }
 
-    /** Ansicht für den Benutzer (ohne Besitzerkennung). */
+    /** Ansicht für den Benutzer (ohne Besitzerkennung, ohne Namen der Moderatoren - für ihn schreibt "Support"). */
     static forUser(ticket) {
         return {
             id: ticket.id, subject: ticket.subject, status: ticket.status, createdAt: ticket.createdAt, updatedAt: ticket.updatedAt,
-            unread: Boolean(ticket.userUnread), email: ticket.email || "", messages: ticket.messages
+            unread: Boolean(ticket.userUnread), email: ticket.email || "", mailOff: Boolean(ticket.mailOff),
+            messages: ticket.messages.map(({ from, text, at }) => ({ from, text, at }))
         };
     }
 
@@ -76,7 +77,7 @@ export class SupportStore {
         return {
             owner: ticket.owner,
             id: ticket.id, subject: ticket.subject, status: ticket.status, createdAt: ticket.createdAt, updatedAt: ticket.updatedAt,
-            unread: Boolean(ticket.adminUnread), email: ticket.email || "", account: ticket.owner.startsWith("a:"),
+            unread: Boolean(ticket.adminUnread), email: ticket.email || "", mailOff: Boolean(ticket.mailOff), account: ticket.owner.startsWith("a:"),
             label: SupportStore.label(ticket), waiting: ticket.status !== "closed" && ticket.messages?.at(-1)?.from === "user",
             appVersion: ticket.appVersion || "", messages: ticket.messages
         };
@@ -132,7 +133,9 @@ export class SupportStore {
             if (data.tickets.length >= SupportStore.MAX_TICKETS) throw SupportStore.error(503, "Der Support nimmt gerade keine neuen Anfragen an. Bitte später noch einmal versuchen.");
             const at = this.stamp();
             const ticket = {
-                id: crypto.randomUUID(), owner, email: cleanEmail, subject: cleanSubject, status: "open", label: "unanswered",
+                id: crypto.randomUUID(), owner, email: cleanEmail,
+                // Abbestell-Link für die Benachrichtigung ohne Konto (Konto: MailPreferences am Konto)
+                mailKey: cleanEmail ? crypto.randomBytes(24).toString("base64url") : "", mailOff: false, subject: cleanSubject, status: "open", label: "unanswered",
                 createdAt: at, updatedAt: at, userUnread: false, adminUnread: true,
                 appVersion: String(appVersion ?? "").replace(/[^0-9.]/g, "").slice(0, 20),
                 messages: [{ from: "user", text: cleanText, at }]
@@ -149,14 +152,18 @@ export class SupportStore {
      * @param {string} text Text.
      * @param {string|null} owner Besitzer (Benutzer); null = Admin.
      */
-    async reply(id, from, text, owner = null, { live = false } = {}) {
+    /**
+     * @param {{live?: boolean, by?: {id: string, name: string}}} [options] by: wer vom Support geantwortet hat
+     *   (Admin oder Moderator) - sehen nur Admin und Moderatoren.
+     */
+    async reply(id, from, text, owner = null, { live = false, by = null } = {}) {
         const cleanText = SupportStore.clean(text, SupportStore.MAX_TEXT, from === "admin" ? "eine Antwort" : "eine Nachricht");
         return this.store.update(data => {
             const ticket = (data.tickets ?? []).find(item => item.id === id && (owner === null || item.owner === owner));
             if (!ticket) throw SupportStore.error(404, "Anfrage nicht gefunden.");
             if (ticket.messages.length >= (live ? SupportStore.MAX_MESSAGES_LIVE : SupportStore.MAX_MESSAGES)) throw SupportStore.error(400, "Diese Anfrage ist sehr lang geworden - bitte eine neue Anfrage stellen.");
             const at = this.stamp();
-            ticket.messages.push({ from, text: cleanText, at });
+            ticket.messages.push(from === "admin" && by ? { from, text: cleanText, at, by: { id: String(by.id), name: String(by.name ?? "").slice(0, 60) } } : { from, text: cleanText, at });
             ticket.updatedAt = at;
             const urgent = SupportStore.label(ticket) === "urgent";
             if (from === "admin") {
@@ -197,6 +204,29 @@ export class SupportStore {
                 ticket.label = ticket.messages.at(-1)?.from === "admin" ? "open" : "unanswered";
             }
             ticket.updatedAt = this.stamp();
+            return true;
+        });
+    }
+
+    /** Anfrage zum Abbestell-Schlüssel "<Anfrage-Id>.<mailKey>" (ohne Konto) oder null. */
+    async byMailKey(value) {
+        const match = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{20,64})$/.exec(String(value ?? ""));
+        if (!match) return null;
+        const ticket = (await this.all()).find(item => item.id === match[1]);
+        if (!ticket?.mailKey) return null;
+        const a = Buffer.from(ticket.mailKey);
+        const b = Buffer.from(match[2]);
+        return a.length === b.length && crypto.timingSafeEqual(a, b) ? ticket : null;
+    }
+
+    /** Benachrichtigung ab-/anbestellen: für alle Anfragen desselben Benutzers mit derselben Adresse. */
+    async setMailOff(ticketId, off) {
+        return this.store.update(data => {
+            const ticket = (data.tickets ?? []).find(item => item.id === ticketId);
+            if (!ticket) throw SupportStore.error(404, "Anfrage nicht gefunden.");
+            for (const item of data.tickets) {
+                if (item.owner === ticket.owner && item.email === ticket.email) item.mailOff = Boolean(off);
+            }
             return true;
         });
     }

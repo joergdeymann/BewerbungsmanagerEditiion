@@ -92,6 +92,8 @@ const importInboxHandler = new ImportInboxHandler({ dataDir: path.join(__dirname
 
 // Support: Anfragen der Benutzer (Footer "Support"), Antworten im Adminbereich (Glocke)
 const supportHandler = new SupportHandler({ dataDir: path.join(__dirname, "data"), getMailer: () => accountHandler.mailer, accounts: accountHandler.accounts });
+// Abbestellen der Support-Benachrichtigung ohne Konto (Schlüssel der Anfrage)
+accountHandler.extraUnsubscribe = (topic, key, action) => supportHandler.unsubscribe(topic, key, action);
 
 const restartPlanner = new RestartPlanner({
     dataDir: path.join(__dirname, "data"),

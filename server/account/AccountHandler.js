@@ -864,6 +864,11 @@ export class AccountHandler {
     async unsubscribe(body) {
         const account = await MailPreferences.resolve(this.accounts, body?.key);
         const topic = MailPreferences.topic(String(body?.topic ?? ""));
+        // Ohne Konto (z.B. Support-Anfrage mit E-Mail-Adresse): eigener Schlüssel (server.js: extraUnsubscribe)
+        if (!account && topic && this.extraUnsubscribe) {
+            const result = await this.extraUnsubscribe(topic.id, String(body?.key ?? ""), body?.action).catch(() => null);
+            if (result) return { ...result, topic: { id: topic.id, label: topic.label, text: topic.text } };
+        }
         if (!account || !topic) throw new AccountError(404, "Der Link ist nicht (mehr) gültig. Abbestellen geht auch nach dem Anmelden unter Mein Konto → E-Mails.");
         if (body.action === "off" || body.action === "on") {
             await MailPreferences.set(this.accounts, account.id, { [topic.id]: body.action === "on" });
@@ -892,6 +897,10 @@ export class AccountHandler {
         }
         for await (const chunk of req) { if (chunk.length > 4096) break; } // Inhalt (List-Unsubscribe=One-Click) wird nicht gebraucht
         const account = await MailPreferences.resolve(this.accounts, key).catch(() => null);
+        if (!account && MailPreferences.topic(topic) && this.extraUnsubscribe && await this.extraUnsubscribe(topic, key, "off").catch(() => null)) {
+            this.send(res, 200, { ok: true });
+            return true;
+        }
         if (!account || !MailPreferences.topic(topic)) {
             this.send(res, 404, { error: "Link ungültig." });
             return true;

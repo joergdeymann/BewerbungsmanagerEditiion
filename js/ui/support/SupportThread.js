@@ -25,11 +25,13 @@ export class SupportThread {
      * @param {object} ticket Anfrage mit messages [{from, text, at}].
      * @param {{admin?: boolean}} options admin: Sicht des Supports ("Benutzer" / "Du (Support)").
      */
-    static messages(ticket, { admin = false } = {}) {
+    static messages(ticket, { admin = false, meId = "" } = {}) {
         const esc = SupportThread.esc;
         return `<div class="support-thread">${(ticket.messages ?? []).map(message => {
             const mine = admin ? message.from === "admin" : message.from === "user";
-            const who = message.from === "admin" ? (admin ? "Du (Support)" : "Support") : (admin ? "Benutzer" : "Du");
+            // Support-Sicht: wer geantwortet hat (Admin oder Moderator); der Benutzer sieht nur "Support"
+            const staff = message.by?.id && message.by.id !== meId ? `Support - ${message.by.name}` : "Du (Support)";
+            const who = message.from === "admin" ? (admin ? staff : "Support") : (admin ? "Benutzer" : "Du");
             return `<div class="support-message support-message--${mine ? "mine" : "other"}">
                 <div class="support-message__meta">${esc(who)} · ${esc(SupportThread.date(message.at))}</div>
                 <div class="support-message__text">${esc(message.text)}</div>
