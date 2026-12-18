@@ -30,8 +30,9 @@ export class OverviewTemplate {
                 <div class="overview-select-bar" id="selectBar" hidden>
                     <span id="selectCount">Bewerbungen anklicken, um sie auszuwählen</span>
                     <button type="button" class="secondary" id="selectAll">Alle auswählen</button>
+                    <button type="button" class="secondary" id="selectNone" disabled>Keine auswählen</button>
                     <button type="button" class="danger" id="selectDelete" disabled>In den Papierkorb</button>
-                    <button type="button" class="secondary" id="selectDone">Fertig</button>
+                    <button type="button" class="secondary" id="selectDone">Abbrechen</button>
                 </div>
 
                 <div style="flex-basis: 100%;height:0;"></div>

@@ -74,7 +74,8 @@ export class OverviewView {
         const count = this.selected.size;
         bar.querySelector("#selectCount").textContent = count ? `${count} ausgewählt` : "Bewerbungen anklicken, um sie auszuwählen";
         bar.querySelector("#selectDelete").disabled = !count;
-        bar.querySelector("#selectAll").textContent = this.visibleIds?.length && this.visibleIds.every(id => this.selected.has(id)) ? "Auswahl aufheben" : "Alle auswählen";
+        bar.querySelector("#selectAll").disabled = !this.visibleIds?.length || this.visibleIds.every(id => this.selected.has(id));
+        bar.querySelector("#selectNone").disabled = !count;
     }
 
     getStatus(application) {

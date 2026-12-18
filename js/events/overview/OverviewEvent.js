@@ -21,9 +21,12 @@ export class OverviewEvent {
         };
         const all = root.querySelector("#selectAll");
         if (all) all.onclick = () => {
-            const ids = view.visibleIds ?? [];
-            const allSelected = ids.length && ids.every(id => view.selected.has(id));
-            ids.forEach(id => (allSelected ? view.selected.delete(id) : view.selected.add(id)));
+            (view.visibleIds ?? []).forEach(id => view.selected.add(id));
+            view.draw(root);
+        };
+        const none = root.querySelector("#selectNone");
+        if (none) none.onclick = () => {
+            view.selected.clear();
             view.draw(root);
         };
         const remove = root.querySelector("#selectDelete");
