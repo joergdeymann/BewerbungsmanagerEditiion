@@ -132,6 +132,8 @@ export class AiSettingsView {
             this.profile.activeTemplate[target.dataset.templateField] = target.dataset.templateField === "fontSize" ? Number(target.value) : target.value;
         } else if (target.name === "coverLetterMode") {
             this.profile.aiMode = target.value;
+        } else if (target.matches("[data-ai-share]")) {
+            this.profile.aiShareSamples = target.checked;
         } else if (target.dataset.aiSource) {
             this.profile.aiSources[target.dataset.aiSource] = target.checked;
             await this.save();

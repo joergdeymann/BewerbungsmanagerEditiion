@@ -36,6 +36,11 @@ export class EditController {
         application.createDate = existing.createDate;
         application.application = existing.application;
         application.actionHistory = existing.actionHistory ?? [];
+        // Schon mit KI ergänzt? Dann gilt das auch für die zusammengeführte Bewerbung
+        if (existing.aiFilledAt) {
+            application.aiFillKey = existing.aiFillKey;
+            application.aiFilledAt = existing.aiFilledAt;
+        }
         const contactKey = contact => String(contact.email || contact.name?.full || `${contact.name?.firstname ?? ""} ${contact.name?.lastname ?? ""}`).trim().toLowerCase();
         const known = new Set(application.contacts.map(contactKey));
         application.contacts = [...application.contacts, ...(existing.contacts ?? []).filter(contact => !known.has(contactKey(contact)))];

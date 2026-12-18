@@ -24,6 +24,7 @@ export class AdminHandler {
         this.restartPlanner = options.restartPlanner ?? null;
         this.improvements = options.improvements ?? null;
         this.samples = options.samples ?? null;
+        this.fillSamples = options.fillSamples ?? null;
         // Adminbereich → KI (Kosten je Anfrage, Aufladungen bei Mistral, Abfrage bei Mistral) - server/ai/AiAdmin.js
         this.ai = options.ai ?? null;
         this.getMailer = options.getMailer;
@@ -89,9 +90,15 @@ export class AdminHandler {
             if (route === "GET /mail-log") return send(200, { entries: await MailLog.read() });
             if (route === "POST /cron-run" && this.cronRun) return send(200, await this.cronRun());
             if (route === "GET /einvoice-check") return send(200, this.getPayment().eInvoiceCheck());
-            if (this.ai && (route === "GET /ai" || route === "GET /ai/mistral")) return send(200, await this.ai.handle(route));
+            if (this.ai && (route === "GET /ai" || route === "GET /ai/mistral" || route === "GET /ai/fill")) return send(200, await this.ai.handle(route));
             if (route === "GET /improvements") return send(200, this.improvements ? await this.improvements.list() : { boards: [], items: [] });
             // Beispielseiten der Jobbörsen (beim eigenen Import gesammelt, server/admin/SampleStore.js)
+            // KI-Ergänzungen (ohne Konto) - Liste und einzelne Datei
+            if (this.fillSamples && route === "GET /ai-fill-samples") return send(200, await this.fillSamples.list());
+            if (this.fillSamples && route === "GET /ai-fill-samples/file") {
+                const sample = await this.fillSamples.read(new URL(req.url, "http://localhost").searchParams.get("name")).catch(() => null);
+                return sample ? send(200, sample) : send(404, { error: "Nicht gefunden." });
+            }
             if (this.samples && route === "GET /jobboard-samples/state") return send(200, { enabled: await this.samples.enabled() });
             if (this.samples && route === "GET /jobboard-samples") return send(200, { samples: await this.samples.list(), ...(await this.samples.state()) });
             if (this.samples && route === "GET /jobboard-samples/file") {

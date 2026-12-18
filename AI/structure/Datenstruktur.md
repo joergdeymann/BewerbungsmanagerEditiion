@@ -291,3 +291,11 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   (E-Mail nur aus dem Impressum; wird beim Ändern der E-Mail von Hand false).
 - Ab App 1.00.0112: Bewerbung zusätzlich `trashedAt` (ISO-Zeitpunkt; gesetzt = im Papierkorb, nach 30 Tagen endgültig
   gelöscht - AppCache.purgeTrash beim Start). Wird wie jede Änderung abgeglichen.
+- Ab App 1.00.0114 / Server 1.00.0024: Meine Angaben zusätzlich `aiShareSamples` (true = Anzeigen bei KI-Ergänzung ohne Konto
+  teilen). Konto zusätzlich `aiFill: { day, count }` (Tagesgrenze). Neu data/ai-fill-samples/<stamp>-<id>.json
+  { at, url (ohne Such-/Sitzungsparameter), board, text, missing, values } - ohne Konto, 90 Tage; Testdaten-Repository ki/<portal>/.
+  Felder: shared/AiFieldConstants.js. Umgebung: ANTHROPIC_API_KEY, ANTHROPIC_MODEL, AI_FILL_DAILY_LIMIT, ANTHROPIC_COST_INPUT/OUTPUT.
+- Ab App 1.00.0115 / Server 1.00.0025: Bewerbung zusätzlich `aiFillKey` (Kennung für "je Bewerbung einmal") und `aiFilledAt`.
+  Konto `aiFill.apps` (ergänzte Bewerbungen, höchstens 2000). Neu data/ai-fill-settings.json { enabled, dailyLimit, totalDailyLimit,
+  blocked: [{ id, email, at, note }], usage: { day, total } }.
+- Ab Server 1.00.0026: Einträge in ai-fill-settings.json `blocked` zusätzlich `auto` (true = vom Missbrauchsschutz gesperrt, Begründung in `note`).

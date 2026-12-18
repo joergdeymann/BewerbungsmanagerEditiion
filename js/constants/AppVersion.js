@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0113";
+    static VERSION = "1.00.0116";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,24 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0116", date: "2026-12-18", changes: [
+                "KI-Ergänzung: Nach Tagesgrenze, \"schon ergänzt\" oder Sperre wird der Knopf gesperrt (mit Begründung), damit kein versehentliches Wiederholen zur Sperre führt"
+            ]
+        },
+        {
+            version: "1.00.0115", date: "2026-12-18", changes: [
+                "KI-Ergänzung beim Import: je Bewerbung nur einmal (außer für den Admin); Knopf danach gesperrt mit Hinweis",
+                "Gesperrte Konten sehen statt des Knopfs einen Hinweis"
+            ]
+        },
+        {
+            version: "1.00.0114", date: "2026-12-18", changes: [
+                "Import: Knopf \"Fehlende Felder mit KI ergänzen\" (angemeldet, wenn eingerichtet) - Claude liest die übernommenen Texte ohne deine eigenen Angaben und füllt nur leere Felder (Firma, Anschrift, E-Mail, Telefon, Webseite, Karriereportal, Arbeitsort, Ansprechperson ...); Grenze je Tag",
+                "Die Anzeige wird dabei ohne Bezug zum Konto zur Verbesserung der Erkennung gespeichert (Text, fehlende Felder, Antwort der KI; höchstens 90 Tage) - abschaltbar unter Einstellungen → KI & Anschreiben",
+                "Datenschutzerklärung: Abschnitt zur KI-Ergänzung (Anthropic) und zur Verbesserung der Erkennung"
+            ]
+        },
         {
             version: "1.00.0113", date: "2026-12-18", changes: [
                 "\"Bewerbungen löschen\": Knopf \"Keine auswählen\" hebt die Auswahl auf, \"Abbrechen\" (statt \"Fertig\") beendet den Modus"

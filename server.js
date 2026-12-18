@@ -25,6 +25,8 @@ import { Mailer } from "./server/account/Mailer.js";
 import { AdminAuth } from "./server/admin/AdminAuth.js";
 import { CronHandler } from "./server/CronHandler.js";
 import { AiUsageLog } from "./server/ai/AiUsageLog.js";
+import { AiFillSamples } from "./server/ai/AiFillSamples.js";
+import { AiFillSettings } from "./server/ai/AiFillSettings.js";
 import { AiAdmin } from "./server/ai/AiAdmin.js";
 import { AiPrices } from "./server/ai/AiPrices.js";
 import { TestdataUploader } from "./server/admin/TestdataUploader.js";
@@ -67,7 +69,10 @@ accountHandler.legal = legalHandler; // AGB und Widerrufsbelehrung als Anhang de
 // KI für das Anschreiben (Mistral); Schlüssel des Betreibers AI_API_KEY im Adminbereich
 const aiUsageLog = new AiUsageLog(path.join(__dirname, "data"));
 const aiPrices = new AiPrices(path.join(__dirname, "data"));
-const aiHandler = new AiHandler({ accounts: accountHandler.accounts, usageLog: aiUsageLog, prices: aiPrices });
+const testdataUploader = new TestdataUploader();
+const aiFillSamples = new AiFillSamples({ dataDir: path.join(__dirname, "data"), uploader: testdataUploader });
+const aiFillSettings = new AiFillSettings({ dataDir: path.join(__dirname, "data") });
+const aiHandler = new AiHandler({ accounts: accountHandler.accounts, usageLog: aiUsageLog, prices: aiPrices, fillSamples: aiFillSamples, fillSettings: aiFillSettings });
 // Rechtschreibprüfung (LanguageTool; eigener Server über LANGUAGETOOL_URL)
 const spellCheckHandler = new SpellCheckHandler();
 
@@ -80,7 +85,7 @@ let paymentModule = buildPaymentModule();
 const jobBoardHandler = new JobBoardHandler({ dataDir: path.join(__dirname, "data") });
 const zipLookupHandler = new ZipLookupHandler();
 // Beispielseiten der Jobbörsen, beim Import des Admins gesammelt (Adminbereich → Verbesserungen)
-const sampleStore = new SampleStore({ dataDir: path.join(__dirname, "data"), uploader: new TestdataUploader() });
+const sampleStore = new SampleStore({ dataDir: path.join(__dirname, "data"), uploader: testdataUploader });
 // Übergabe vom Lesezeichen an ein neues App-Fenster (POST vom Tab der Anzeige, GET von der App)
 const importInboxHandler = new ImportInboxHandler({ dataDir: path.join(__dirname, "data") });
 
@@ -103,7 +108,7 @@ const adminHandler = new AdminHandler({
     settings,
     getMailer: () => accountHandler.mailer,
     getPayment: () => paymentModule,
-    ai: new AiAdmin({ usageLog: aiUsageLog, accounts: accountHandler.accounts, prices: aiPrices }),
+    ai: new AiAdmin({ usageLog: aiUsageLog, accounts: accountHandler.accounts, prices: aiPrices, fillSettings: aiFillSettings }),
     onChange: async () => rebuildFromSettings(),
     hosted: HOSTED,
     cronUrl: async req => `${AccessControl.appOrigin(req).origin}${CronHandler.PATH}?key=${await cron.key()}`,
@@ -114,6 +119,7 @@ const adminHandler = new AdminHandler({
     // Adminbereich → Verbesserungen (Beispielseiten der Jobbörsen, Stand der Arbeitsagentur-Schnittstelle)
     improvements: new Improvements({ rootDir: __dirname, jobBoardStatus: () => jobBoardHandler.status(), samples: sampleStore }),
     samples: sampleStore,
+    fillSamples: aiFillSamples,
     // Für die Erklärung im Adminbereich: Fristen des Aufräumens (immer aus den echten Einstellungen)
     documentsCrypto: () => ({ algorithm: "AES-256-GCM, eigener Schlüssel je Benutzer", keySource: userStore.crypto.source }),
     cronRules: () => ({

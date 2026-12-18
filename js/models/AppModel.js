@@ -15,6 +15,9 @@ export class AppModel {
         this.updatedAt = "";
         // Papierkorb: Zeitpunkt des Löschens (leer = aktiv); nach AppCache.TRASH_DAYS endgültig gelöscht
         this.trashedAt = "";
+        // KI-Ergänzung beim Import: Kennung für "je Bewerbung nur einmal" (auch vor dem ersten Speichern) und Zeitpunkt
+        this.aiFillKey = "";
+        this.aiFilledAt = "";
         this.job = new JobModel();
         this.company = new CompanyModel();
 
@@ -36,6 +39,8 @@ export class AppModel {
             status: this.status,
             updatedAt: this.updatedAt,
             trashedAt: this.trashedAt,
+            aiFillKey: this.aiFillKey,
+            aiFilledAt: this.aiFilledAt,
             job: this.job.data,
             company: this.company.data,
             contacts: this.contacts.map(contact => contact.data),
@@ -56,6 +61,8 @@ export class AppModel {
         this.status = raw.status ?? this.status;
         this.updatedAt = raw.updatedAt ?? this.updatedAt;
         this.trashedAt = raw.trashedAt ?? this.trashedAt;
+        this.aiFillKey = raw.aiFillKey ?? this.aiFillKey;
+        this.aiFilledAt = raw.aiFilledAt ?? this.aiFilledAt;
         this.actionHistory = raw.actionHistory ?? this.actionHistory;
 
         if (raw.job) {

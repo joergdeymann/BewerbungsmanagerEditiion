@@ -56,6 +56,12 @@ export const SETTINGS = [
     { key: "AI_COST_INPUT", group: "ai", label: "Mistral-Preis Eingabe (€ je 1 Mio. Tokens, optional)", type: "text", placeholder: "automatisch", help: "Leer lassen = automatisch: der Server holt die Preise des Modells monatlich (Preisliste von LiteLLM, umgerechnet mit dem EZB-Kurs) - Stand im Adminbereich → KI. Nur eintragen, wenn du einen festen Preis vorgeben willst." },
     { key: "AI_COST_OUTPUT", group: "ai", label: "Mistral-Preis Ausgabe (€ je 1 Mio. Tokens, optional)", type: "text", placeholder: "automatisch", help: "Leer lassen = automatisch (monatlich)." },
 
+    { key: "ANTHROPIC_API_KEY", group: "ai", label: "Claude: API-Schlüssel (fehlende Felder beim Import)", type: "secret", help: "console.anthropic.com → API Keys → Create Key. Damit erscheint beim Import der Knopf \"Fehlende Felder mit KI ergänzen\" für angemeldete Benutzer (kostenlos für sie, die Kosten trägst du; Grenze je Konto und Tag unten). Leer = Knopf nicht sichtbar." },
+    { key: "ANTHROPIC_MODEL", group: "ai", label: "Claude: Modell", type: "text", placeholder: "claude-haiku-5-5", help: "Leer = claude-haiku-5-5 (schnell und günstig, reicht zum Auslesen von Feldern)." },
+    { key: "AI_FILL_DAILY_LIMIT", group: "ai", label: "KI-Ergänzungen je Konto und Tag", type: "number", placeholder: "30", help: "Schützt vor Missbrauch und hält die Kosten planbar. 0 = keine." },
+    { key: "ANTHROPIC_COST_INPUT", group: "ai", label: "Claude-Preis Eingabe (€ je 1 Mio. Tokens, optional)", type: "text", placeholder: "wie Mistral", help: "Nur für die Kostenübersicht im Adminbereich → KI. Den aktuellen Preis des Modells bei Anthropic nachsehen." },
+    { key: "ANTHROPIC_COST_OUTPUT", group: "ai", label: "Claude-Preis Ausgabe (€ je 1 Mio. Tokens, optional)", type: "text", placeholder: "wie Mistral", help: "Nur für die Kostenübersicht." },
+
     { key: "LANGUAGETOOL_URL", group: "ai", label: "Eigener LanguageTool-Server (optional)", type: "url", placeholder: "http://127.0.0.1:8081", help: "Für die Rechtschreibprüfung im Anschreiben. Leer = kostenlose öffentliche Prüfung von LanguageTool (nur auf Knopfdruck, max. 20 je Minute). Mit eigenem Server (z.B. Docker auf einem VPS, nicht auf Webhosting) prüft die App auch automatisch." },
 
     { key: "BANK_HOLDER", group: "bank", label: "Kontoinhaber", type: "text", required: true },

@@ -91,9 +91,31 @@ export class ImprovementsPanel {
                 <td>${esc(board.access)}</td>
                 <td>${board.samples ? `<strong>${esc(board.samples)}</strong>${board.collected ? ` <small class="muted">(${esc(board.collected)} gesammelt)</small>` : ""}` : '<span class="muted">0</span>'}</td>
             </tr>`).join("");
+        // KI-Ergänzungen der Benutzer (ohne Konto): Anzeige, was fehlte, was die KI fand
+        let fill = { count: 0, entries: [] };
+        try {
+            const response = await fetch("/api/admin/ai-fill-samples", { cache: "no-store" });
+            if (response.ok) fill = await response.json();
+        } catch {
+            // ohne KI-Beispiele weiter
+        }
+        const fillRows = fill.entries.map(entry => `
+            <tr>
+                <td>${esc(names[entry.board] ?? entry.board)}</td>
+                <td>${entry.url ? `<a href="${esc(entry.url)}" target="_blank" rel="noopener">${esc(entry.url.replace(/^https?:\/\//, "").slice(0, 60))}</a>` : "-"}<br><small class="muted">${esc(new Date(entry.at).toLocaleString("de-DE"))}</small></td>
+                <td><small>fehlte: ${esc((entry.missing ?? []).join(", ") || "-")}</small><br><small class="muted">KI fand: ${esc((entry.found ?? []).join(", ") || "nichts")}</small></td>
+                <td><a class="admin-link" download="${esc(entry.name)}.json" href="/api/admin/ai-fill-samples/file?name=${encodeURIComponent(entry.name)}">JSON ↓</a></td>
+            </tr>`).join("");
+        const fillHtml = `
+            <div class="admin-card">
+                <h3>KI-Ergänzungen der Benutzer (${fill.count})</h3>
+                <p class="muted">Wenn Benutzer "Fehlende Felder mit KI ergänzen" nutzen, wird die Anzeige ohne Bezug zum Konto gespeichert - mit den Feldern, die die Erkennung nicht gefunden hat, und dem, was die KI dafür geliefert hat (data/ai-fill-samples, höchstens 90 Tage; bei eingerichtetem Testdaten-Repository zusätzlich unter <code>ki/&lt;portal&gt;/</code>). Benutzer können das in den KI-Einstellungen abschalten.</p>
+                ${fill.entries.length ? `<table class="admin-table"><thead><tr><th>Portal</th><th>Anzeige</th><th>Felder</th><th></th></tr></thead><tbody>${fillRows}</tbody></table>` : `<p class="muted">Noch keine.</p>`}
+            </div>`;
         this.container.innerHTML = `
             ${items}
             ${samplesHtml}
+            ${fillHtml}
             <div class="admin-card">
                 <h3>Jobbörsen und Karriereseiten</h3>
                 <p class="muted">Kennung = Ordnername für Beispielseiten (<code>testdata/jobboards/&lt;kennung&gt;/</code>). Gezählt werden die Dateien, die auf diesem Server liegen.</p>
