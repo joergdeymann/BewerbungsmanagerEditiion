@@ -21,8 +21,9 @@ export class AiAdmin {
     /**
      * @param {{usageLog: AiUsageLog, accounts: object, env?: object, fetch?: Function}} options
      */
-    constructor({ usageLog, accounts, prices = null, env = process.env, fetch: fetchImpl = globalThis.fetch }) {
+    constructor({ usageLog, accounts, prices = null, fillSettings = null, env = process.env, fetch: fetchImpl = globalThis.fetch }) {
         this.usageLog = usageLog;
+        this.fillSettings = fillSettings;
         this.prices = prices;
         this.accounts = accounts;
         this.env = env;
@@ -37,7 +38,51 @@ export class AiAdmin {
         return (String(this.env.AI_BASE_URL ?? "").trim() || "https://api.mistral.ai/v1").replace(/\/+$/, "");
     }
 
+    /**
+     * KI-Ergänzung beim Import: Stand (ein/aus, Grenzen, heute verbraucht, gesperrte Konten).
+     * GET /ai/fill · POST /ai/fill { enabled?, dailyLimit?, totalDailyLimit? } · POST /ai/fill-block { email, note }
+     * · POST /ai/fill-unblock { id }
+     */
+    fillState() {
+        const settings = this.fillSettings.current;
+        const envLimit = Number(this.env.AI_FILL_DAILY_LIMIT);
+        return {
+            configured: Boolean(String(this.env.ANTHROPIC_API_KEY ?? "").trim()),
+            model: String(this.env.ANTHROPIC_MODEL ?? "").trim() || "claude-haiku-5-5",
+            enabled: settings.enabled,
+            dailyLimit: settings.dailyLimit,
+            defaultDailyLimit: Number.isFinite(envLimit) && envLimit >= 0 ? envLimit : 30,
+            totalDailyLimit: settings.totalDailyLimit,
+            usedToday: this.fillSettings.usedToday,
+            blocked: settings.blocked
+        };
+    }
+
+    async handleFill(route, body) {
+        if (route === "GET /ai/fill") return this.fillState();
+        if (route === "POST /ai/fill") {
+            await this.fillSettings.update(body ?? {});
+            return { ok: true, ...this.fillState() };
+        }
+        if (route === "POST /ai/fill-block") {
+            const email = String(body?.email ?? "").trim().toLowerCase();
+            const account = email ? await this.accounts.findByEmail(email) : null;
+            if (!account) throw Object.assign(new Error("Kein Konto mit dieser E-Mail-Adresse."), { status: 404 });
+            await this.fillSettings.block(account, body?.note);
+            return { ok: true, ...this.fillState() };
+        }
+        if (route === "POST /ai/fill-unblock") {
+            await this.fillSettings.unblock(String(body?.id ?? ""));
+            return { ok: true, ...this.fillState() };
+        }
+        return null;
+    }
+
     async handle(route, body) {
+        if (this.fillSettings && /^(?:GET|POST) \/ai\/fill/.test(route)) {
+            const result = await this.handleFill(route, body);
+            if (result) return result;
+        }
         if (route === "GET /ai") return this.overview();
         if (route === "GET /ai/mistral") return this.mistral();
         if (route === "POST /ai/topup") {

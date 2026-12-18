@@ -86,6 +86,8 @@ export class ProfileModel {
         this.aiMode = "chat";
         // Welche Bereiche die KI lesen darf (Einstellungen → KI & Anschreiben); standardmäßig alle
         this.aiSources = { company: true, job: true, requirements: true, benefits: true, documents: true, skills: true };
+        // "Fehlende Felder mit KI ergänzen": Anzeige ohne Bezug zum Konto zur Verbesserung der Erkennung speichern
+        this.aiShareSamples = true;
     }
 
     /** Aktive Vorlage (immer vorhanden). */
@@ -141,7 +143,8 @@ export class ProfileModel {
             activeTemplateId: this.activeTemplateId,
             documentTexts: this.documentTexts.map(entry => ({ ...entry })),
             aiMode: this.aiMode,
-            aiSources: { ...this.aiSources }
+            aiSources: { ...this.aiSources },
+            aiShareSamples: this.aiShareSamples
         };
     }
 
@@ -157,6 +160,7 @@ export class ProfileModel {
             this.templates = ProfileModel.defaultTemplates();
             this.templates[0].rules = raw.rules;
         }
+        if (typeof raw.aiShareSamples === "boolean") this.aiShareSamples = raw.aiShareSamples;
         if (raw.aiSources && typeof raw.aiSources === "object") {
             Object.keys(this.aiSources).forEach(key => {
                 if (typeof raw.aiSources[key] === "boolean") this.aiSources[key] = raw.aiSources[key];

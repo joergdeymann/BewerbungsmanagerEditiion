@@ -11,8 +11,10 @@ export class ImportEditTemplate {
                         <button type="button" id="clearOriginalText" class="danger">Text löschen</button>
                         <button type="button" id="openLinkedIn" title="Öffnet LinkedIn in einem eigenen Tab, der mit der App verbunden bleibt">LinkedIn öffnen</button>
                         <button type="button" id="fetchUrl" class="success">Webadresse der Stellenanzeige</button>
+                        <button type="button" id="aiFillFields" class="primary" hidden title="Felder, die die Erkennung nicht gefunden hat, aus den übernommenen Texten ergänzen">✨ Fehlende Felder mit KI ergänzen</button>
                     </span>
                 </div>
+                <p class="muted import-ai-note" id="aiFillNote" hidden></p>
 
                 <p class="muted bookmarklet-hint">
                     Tipp: Ziehe diesen Link in deine Lesezeichen-Leiste – auf der Stellenanzeige

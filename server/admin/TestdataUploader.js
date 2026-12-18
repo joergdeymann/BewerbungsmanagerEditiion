@@ -156,6 +156,19 @@ export class TestdataUploader {
      * Eine Beispielseite übertragen: .html und .json.
      * @returns {Promise<string>} Pfad im Repository.
      */
+    /**
+     * Eine JSON-Datei unter ki/<portal>/<name>.json (KI-Ergänzungen, server/ai/AiFillSamples.js).
+     * @param {string} filePath ki/<portal>/<name>.json
+     */
+    async putJson(filePath, data, message) {
+        if (!this.configured) return;
+        const [folder, board, file, ...rest] = String(filePath ?? "").split("/");
+        if (folder !== "ki" || rest.length || !TestdataUploader.PATH_PART.test(board ?? "") || !/^[0-9a-z-]{1,80}\.json$/.test(file ?? "")) {
+            throw new Error("Ungültiger Dateiname.");
+        }
+        await this.put(filePath, `${JSON.stringify(data, null, 2)}\n`, message);
+    }
+
     async upload(board, name, html, meta) {
         if (!this.configured) throw new Error("Nicht eingerichtet (TESTDATA_GITHUB_TOKEN fehlt).");
         if (!TestdataUploader.PATH_PART.test(board) || !TestdataUploader.PATH_PART.test(name)) throw new Error("Ungültiger Dateiname.");

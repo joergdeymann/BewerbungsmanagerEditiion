@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0023";
+    static VERSION = "1.00.0026";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,24 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0026", date: "2026-12-18", changes: [
+                "Missbrauchsschutz der KI-Ergänzung (server/ai/AiFillGuard.js): sofortige Sperre mit Begründung bei Anweisungen an die KI im Text, mehr als 6 Anfragen in 2 Minuten, derselben Anzeige 3-mal mit neuer Kennung oder 5 abgelehnten Anfragen in einer Stunde; Admin ausgenommen; Sperre im Adminbereich als \"automatisch\" markiert, Begründung auch beim Benutzer"
+            ]
+        },
+        {
+            version: "1.00.0025", date: "2026-12-18", changes: [
+                "Adminbereich → KI → \"KI-Ergänzung beim Import\": ein/aus für Benutzer, Grenze je Konto und Tag, Grenze aller zusammen je Tag, heute genutzt, Konten sperren/entsperren (data/ai-fill-settings.json, server/ai/AiFillSettings.js)",
+                "POST /api/ai/fill-fields: je Bewerbung nur einmal (appId, am Konto gemerkt), Admin ohne Grenzen und auch bei abgeschalteter Ergänzung; Fehler der KI zählen nicht"
+            ]
+        },
+        {
+            version: "1.00.0024", date: "2026-12-18", changes: [
+                "POST /api/ai/fill-fields: fehlende Felder mit Claude (ANTHROPIC_API_KEY, ANTHROPIC_MODEL, Standard claude-haiku-5-5) über ein Werkzeug mit fester Antwortform; Prüfung der Antwort (shared/AiFieldConstants.js); nur angemeldet, AI_FILL_DAILY_LIMIT je Konto und Tag; Verbrauch im KI-Protokoll (ohne Inhalt)",
+                "server/ai/AiFillSamples.js: Beispiele ohne Konto (data/ai-fill-samples, 90 Tage, höchstens 500; Testdaten-Repository ki/<portal>/); Adminbereich → Verbesserungen zeigt sie (GET /api/admin/ai-fill-samples)",
+                "Einstellungen → KI: Claude-Schlüssel, Modell, Tagesgrenze, Preise"
+            ]
+        },
         {
             version: "1.00.0023", date: "2026-12-18", changes: [
                 "GET /api/geo/city?zip= (Orte zur PLZ) und /api/geo/check?zip=&city=&street= (passen Ort und Straße?) über OpenPLZ API"

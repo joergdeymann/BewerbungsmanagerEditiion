@@ -65,6 +65,81 @@ export class AiAdmin {
         }
         this.draw();
         this.loadMistral();
+        this.loadFill();
+    }
+
+    // ---------- KI-Ergänzung beim Import (Claude): ein/aus, Grenzen, gesperrte Konten ----------
+
+    async loadFill() {
+        try {
+            this.fill = await this.request("/ai/fill");
+        } catch (error) {
+            this.fill = { error: error.message };
+        }
+        this.drawFill();
+    }
+
+    drawFill() {
+        const box = this.container.querySelector("#aiFill");
+        if (!box || !this.fill) return;
+        const esc = AiAdmin.esc;
+        const fill = this.fill;
+        if (fill.error) {
+            box.innerHTML = `<p class="admin-warning">${esc(fill.error)}</p>`;
+            return;
+        }
+        const limitText = fill.dailyLimit === null ? `${fill.defaultDailyLimit} (Standard)` : String(fill.dailyLimit);
+        box.innerHTML = `
+            ${fill.configured ? "" : `<p class="admin-warning">Kein Claude-Schlüssel eingetragen (Einrichtung → KI → Claude: API-Schlüssel) - der Knopf ist für niemanden sichtbar.</p>`}
+            <label class="admin-restart-check"><input type="checkbox" data-fill-enabled ${fill.enabled ? "checked" : ""}> <strong>KI-Ergänzung für Benutzer eingeschaltet</strong> (aus: der Knopf "Fehlende Felder mit KI ergänzen" verschwindet; du als Admin kannst weiter testen)</label>
+            <div class="admin-ai-tiles">
+                <div><span>Heute genutzt (alle)</span><strong>${AiAdmin.number(fill.usedToday)}${fill.totalDailyLimit ? ` / ${AiAdmin.number(fill.totalDailyLimit)}` : ""}</strong></div>
+                <div><span>Je Konto und Tag</span><strong>${esc(limitText)}</strong></div>
+                <div><span>Modell</span><strong>${esc(fill.model)}</strong></div>
+            </div>
+            <form class="admin-row admin-ai-topup" data-fill-limits>
+                <label>Je Konto und Tag <input type="number" min="0" max="10000" name="dailyLimit" value="${fill.dailyLimit ?? ""}" placeholder="${esc(fill.defaultDailyLimit)}"></label>
+                <label>Alle zusammen je Tag (0 = ohne Grenze) <input type="number" min="0" max="10000" name="totalDailyLimit" value="${fill.totalDailyLimit || 0}"></label>
+                <button type="submit" class="secondary">Grenzen speichern</button>
+            </form>
+            <p class="muted"><strong>Missbrauchsschutz:</strong> Konten werden sofort automatisch gesperrt (mit Begründung hier in der Liste), wenn der Text Anweisungen an die KI enthält, mehr als 6 Anfragen in 2 Minuten kommen, dieselbe Anzeige 3-mal mit neuer Kennung geschickt wird oder 5 Anfragen in einer Stunde an der Grenze bzw. an "schon ergänzt" scheitern. Für dich als Admin gilt das nicht.</p>
+            <p class="muted">Je Bewerbung geht die Ergänzung nur einmal (für dich als Admin ohne Grenze). Die Kosten je Anfrage stehen unten bei den Anfragen. Leeres Feld bei "Je Konto und Tag" = Wert aus der Einrichtung (AI_FILL_DAILY_LIMIT).</p>
+            <h4>Gesperrte Konten (${fill.blocked.length})</h4>
+            ${fill.blocked.length ? `<table class="admin-table"><thead><tr><th>Konto</th><th>Gesperrt am</th><th>Grund</th><th></th></tr></thead><tbody>${fill.blocked.map(entry => `
+                <tr><td>${esc(entry.email)}${entry.auto ? ` <span class="admin-improvement-state admin-improvement-state--warn">automatisch</span>` : ""}</td><td>${esc(AiAdmin.date(entry.at))}</td><td>${esc(entry.note)}</td>
+                <td><button type="button" class="secondary" data-fill-unblock="${esc(entry.id)}">Entsperren</button></td></tr>`).join("")}</tbody></table>` : `<p class="muted">Keine.</p>`}
+            <form class="admin-row admin-ai-topup" data-fill-block>
+                <label>E-Mail des Kontos <input type="email" name="email" required placeholder="kunde@beispiel.de"></label>
+                <label>Grund (optional) <input type="text" name="note" maxlength="200" placeholder="z.B. sehr viele Anfragen"></label>
+                <button type="submit" class="danger">KI-Ergänzung sperren</button>
+            </form>
+            ${this.fillMessage ? `<p class="${this.fillMessageError ? "admin-warning" : "muted"}">${esc(this.fillMessage)}</p>` : ""}`;
+        const save = async (path, body, message) => {
+            try {
+                this.fill = await this.request(path, body);
+                this.fillMessage = message;
+                this.fillMessageError = false;
+            } catch (error) {
+                this.fillMessage = error.message;
+                this.fillMessageError = true;
+            }
+            this.drawFill();
+        };
+        box.querySelector("[data-fill-enabled]").onchange = event => save("/ai/fill", { enabled: event.target.checked }, event.target.checked ? "KI-Ergänzung eingeschaltet." : "KI-Ergänzung abgeschaltet.");
+        box.querySelector("[data-fill-limits]").onsubmit = event => {
+            event.preventDefault();
+            const form = new FormData(event.target);
+            const daily = String(form.get("dailyLimit") ?? "").trim();
+            save("/ai/fill", { dailyLimit: daily === "" ? null : Number(daily), totalDailyLimit: Number(form.get("totalDailyLimit") || 0) }, "Grenzen gespeichert.");
+        };
+        box.querySelector("[data-fill-block]").onsubmit = event => {
+            event.preventDefault();
+            const form = new FormData(event.target);
+            save("/ai/fill-block", { email: form.get("email"), note: form.get("note") }, "Konto gesperrt.");
+        };
+        box.querySelectorAll("[data-fill-unblock]").forEach(button => {
+            button.onclick = () => save("/ai/fill-unblock", { id: button.dataset.fillUnblock }, "Konto entsperrt.");
+        });
     }
 
     async loadMistral() {
@@ -87,6 +162,11 @@ export class AiAdmin {
         const requests = this.showAllRequests ? data.recent : data.recent.slice(0, 20);
         this.container.innerHTML = `
             ${data.configured ? "" : `<p class="admin-warning">Die KI des Bewerbungsmanagers ist nicht eingerichtet (Einrichtung → KI für Anschreiben → Mistral: API-Schlüssel). Es fallen keine Kosten an.</p>`}
+            <div class="admin-card">
+                <h3>KI-Ergänzung beim Import (Claude)</h3>
+                <div id="aiFill"></div>
+            </div>
+
             <div class="admin-card">
                 <h3>Mistral: Budget und Guthaben</h3>
                 <div id="aiMistral"></div>
@@ -173,6 +253,7 @@ export class AiAdmin {
                 </table>` : `<p class="muted">Noch keine Käufe.</p>`}
             </div>`;
         this.drawMistral();
+        this.drawFill();
         this.bind();
     }
 

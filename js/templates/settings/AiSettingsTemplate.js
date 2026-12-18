@@ -251,6 +251,11 @@ export class AiSettingsTemplate {
             </label>`).join("");
         return this.step("sources", "Was darf die KI lesen?", `${count} von ${CoverLetterSources.AREAS.length} Bereichen`, `
             <p class="cover-letter__hint">Nur angehakte Bereiche werden für die KI aufbereitet. Persönliche Angaben (Namen und Kontaktdaten der Ansprechpartner, deine Anschrift, Telefon, E-Mail, Geburtsdatum ...) werden in jedem Fall vorher herausgefiltert. Ansprechpartner und Anschrift setzt die App erst nach der KI selbst ein. Je Bewerbung kannst du unter \"KI-Dokumente anpassen\" einzelne Texte zusätzlich abwählen.</p>
-            <div class="cover-letter__areas">${rows}</div>`, state);
+            <div class="cover-letter__areas">${rows}</div>
+            <h4>Fehlende Felder mit KI ergänzen (beim Import)</h4>
+            <label class="cover-letter__check cover-letter__check--area">
+                <input type="checkbox" data-ai-share ${state.profile.aiShareSamples !== false ? "checked" : ""}>
+                <span><strong>Anzeigen zur Verbesserung der Erkennung teilen</strong> <small>Nutzt du beim Import "Fehlende Felder mit KI ergänzen", wird der Text der Anzeige ohne Bezug zu dir gespeichert - mit den Feldern, die nicht erkannt wurden, und dem, was die KI gefunden hat. So lernt die automatische Erkennung dazu. Deine eigenen Angaben und Unterlagen werden nie geteilt.</small></span>
+            </label>`, state);
     }
 }

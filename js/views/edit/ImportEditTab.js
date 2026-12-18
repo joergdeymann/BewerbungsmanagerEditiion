@@ -1,3 +1,6 @@
+import { AiApi } from "../../api/AiApi.js";
+import { AiFieldFill } from "../../ui/edit/AiFieldFill.js";
+import { ProfileStore } from "../../store/ProfileStore.js";
 import { ImportSource } from "../../utils/ImportSource.js";
 import { BaseEditTab } from "./BaseEditTab.js";
 import { ImportEditTemplate } from "../../templates/edit/ImportEditTemplate.js";
@@ -49,6 +52,7 @@ export class ImportEditTab extends BaseEditTab {
         input.onblur = () => this.commitIfChanged();
         this.root.querySelector("#fetchUrl").onclick = () => this.fetchFromUrl();
         this.root.querySelector("#openLinkedIn").onclick = () => this.openLinkedIn();
+        this.initAiFill();
 
         const search = this.root.querySelector("#importHistorySearch");
         if (search) search.oninput = () => {
@@ -280,6 +284,131 @@ export class ImportEditTab extends BaseEditTab {
             this.notifyBusy();
             button.disabled = false;
             button.textContent = "Webadresse der Stellenanzeige";
+        }
+    }
+
+    /**
+     * Knopf "Fehlende Felder mit KI ergänzen": sichtbar, wenn der Betreiber die KI-Ergänzung eingerichtet hat und
+     * der Benutzer angemeldet ist (AiApi.status: fillAvailable, loggedIn).
+     */
+    async initAiFill() {
+        const button = this.root.querySelector("#aiFillFields");
+        const note = this.root.querySelector("#aiFillNote");
+        if (!button) return;
+        let status = null;
+        try {
+            status = await AiApi.status();
+        } catch {
+            return;
+        }
+        if (!status?.fillAvailable) return;
+        this.aiFillStatus = status;
+        if (status.fillBlocked) {
+            // Gesperrt (Adminbereich → KI): Knopf nicht anbieten, kurzer Hinweis
+            if (note) {
+                note.hidden = false;
+                note.textContent = `KI-Ergänzung: Für dein Konto ist sie gesperrt. ${status.fillBlockedReason ?? ""} Bei Fragen bitte an den Betreiber wenden.`.replace(/\s+/g, " ");
+            }
+            return;
+        }
+        button.hidden = false;
+        button.onclick = () => this.aiFill(button);
+        this.updateAiFill();
+    }
+
+    /** Knopf und Hinweis nach Stand: schon ergänzt (je Bewerbung einmal, außer Admin), frei heute, angemeldet. */
+    updateAiFill() {
+        const status = this.aiFillStatus;
+        const button = this.root.querySelector("#aiFillFields");
+        const note = this.root.querySelector("#aiFillNote");
+        if (!status || !button) return;
+        const done = Boolean(this.application.aiFilledAt) && !status.fillAdmin;
+        // Ohne freie Ergänzungen heute nicht erneut anbieten (wiederholte Ablehnungen sperren sonst das Konto)
+        const empty = !status.fillAdmin && status.loggedIn && status.fillLeft === 0;
+        button.disabled = done || empty || Boolean(status.fillBlocked);
+        button.title = done ? "Diese Bewerbung wurde schon einmal mit KI ergänzt - je Bewerbung geht das nur einmal." : "Felder, die die Erkennung nicht gefunden hat, aus den übernommenen Texten ergänzen";
+        if (!note) return;
+        note.hidden = false;
+        if (!status.loggedIn) {
+            note.textContent = "KI-Ergänzung: Bitte anmelden, um fehlende Felder mit KI zu ergänzen.";
+            return;
+        }
+        const left = status.fillAdmin ? "Als Admin ohne Grenze." : `Je Bewerbung einmal, heute noch ${status.fillLeft} frei.`;
+        if (status.fillBlocked) {
+            note.textContent = `KI-Ergänzung: Für dein Konto ist sie gesperrt. ${status.fillBlockedReason ?? ""}`.trim();
+            return;
+        }
+        note.textContent = done
+            ? "KI-Ergänzung: Diese Bewerbung wurde schon mit KI ergänzt (je Bewerbung einmal)."
+            : empty ? "KI-Ergänzung: Für heute sind deine Ergänzungen aufgebraucht - morgen geht es wieder."
+            : `KI-Ergänzung: ${status.fillProvider} liest die übernommenen Texte (ohne deine eigenen Angaben) und füllt nur leere Felder - bitte prüfen. ${left} Die Anzeige wird ohne Bezug zu dir zur Verbesserung der Erkennung gespeichert (abschaltbar unter Einstellungen → KI & Anschreiben).`;
+    }
+
+    async aiFill(button) {
+        if (!this.aiFillStatus?.loggedIn) {
+            Toast.show("Bitte zuerst anmelden (Einstellungen → Konto).", "info");
+            return;
+        }
+        if (this.loading.size) {
+            Toast.show("Bitte warten, bis die Seiten geladen sind.", "info");
+            return;
+        }
+        const missing = AiFieldFill.missing(this.application);
+        if (!missing.length) {
+            Toast.show("Es fehlen keine Felder, die die KI ergänzen könnte.", "info");
+            return;
+        }
+        let profile = {};
+        try {
+            profile = (await new ProfileStore().get())?.data ?? {};
+        } catch {
+            // ohne eigene Angaben: nichts zu entfernen
+        }
+        const text = AiFieldFill.text(this.application, profile);
+        if (!text.trim()) {
+            Toast.show("Erst eine Anzeige übernehmen - die KI liest die übernommenen Texte.", "info");
+            return;
+        }
+        if (this.application.aiFilledAt && !this.aiFillStatus?.fillAdmin) {
+            Toast.show("Diese Bewerbung wurde schon einmal mit KI ergänzt - je Bewerbung geht das nur einmal.", "info");
+            return;
+        }
+        if (!this.application.aiFillKey) this.application.aiFillKey = crypto.randomUUID();
+        const label = button.textContent;
+        button.disabled = true;
+        button.textContent = "KI liest die Anzeige ...";
+        try {
+            const main = (this.application.importedRawData ?? []).find(entry => !entry.supplement && entry.url) ?? null;
+            const result = await AiApi.fillFields({
+                text,
+                fields: missing,
+                url: main?.url ?? "",
+                board: main?.url ? (JobBoardConstants.find(main.url)?.id ?? "") : "",
+                share: profile.aiShareSamples !== false,
+                appId: this.application.aiFillKey
+            });
+            this.application.aiFilledAt = new Date().toISOString();
+            const filled = AiFieldFill.apply(this.application, result.values);
+            if (this.aiFillStatus && result.left !== null && result.left !== undefined) this.aiFillStatus.fillLeft = result.left;
+            if (!filled.length) {
+                Toast.show("Die KI hat in den Texten keine weiteren Angaben gefunden.", "info");
+                return;
+            }
+            this.applyAnalysisToAllTabs?.(null, "refresh");
+            Toast.show(`Von der KI ergänzt (bitte prüfen): ${filled.join(", ")}`, "success", 8000);
+        } catch (error) {
+            // Stand übernehmen, damit nicht erneut geklickt wird: schon ergänzt / Grenze / gesperrt
+            if (error.status === 409) this.application.aiFilledAt = this.application.aiFilledAt || new Date().toISOString();
+            if (error.status === 429 && this.aiFillStatus) this.aiFillStatus.fillLeft = 0;
+            if (error.status === 403 && this.aiFillStatus) {
+                this.aiFillStatus.fillBlocked = true;
+                this.aiFillStatus.fillBlockedReason = "";
+            }
+            Toast.show(error.message || "Die KI-Ergänzung hat nicht geklappt.", "error", 10000);
+        } finally {
+            button.disabled = false;
+            button.textContent = label;
+            this.updateAiFill();
         }
     }
 

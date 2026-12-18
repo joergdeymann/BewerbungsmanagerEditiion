@@ -34,6 +34,15 @@ export class AiApi {
     }
 
     /**
+     * Fehlende Felder beim Import mit KI ergänzen (Claude, Schlüssel des Betreibers, angemeldet).
+     * @param {{text: string, fields: string[], url?: string, board?: string, share?: boolean}} payload
+     * @returns {Promise<{values: object, left: number}>}
+     */
+    static fillFields(payload) {
+        return AiApi.request("/api/ai/fill-fields", payload);
+    }
+
+    /**
      * @param {{system: string, prompt: string}} task Auftrag.
      * @param {"own"|"openrouter"|"service"} mode Weg.
      * @param {string} [key] Eigener Schlüssel (bei "own" und "openrouter").
