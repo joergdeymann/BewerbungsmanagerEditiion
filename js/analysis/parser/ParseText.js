@@ -81,6 +81,8 @@ export class ParseText {
     static COMPANY_BOX_WINDOW = 30;
     static COMPANY_BOX_MIN_LABELS = 3;
     static COMPANY_BOX_LEAD_LINES = 4;
+    static COMPANY_PROSE_MIN_WORDS = 12;
+    static COMPANY_PROSE_MAX_LINES = 8;
 
     /**
      * Firmenkasten am Ende einer Anzeige (LinkedIn: Name, Leitsatz, Größe, "Folgen", dann zweizeilig "Website",
@@ -110,6 +112,19 @@ export class ParseText {
                     || (/\.$/.test(text) && text.split(/\s+/).length <= 12 && !/\d/.test(text));
             };
             for (let lead = 0; lead < ParseText.COMPANY_BOX_LEAD_LINES && start > 0 && isLead(lines[start - 1]); lead++) start--;
+            // Davor oft der Firmentext mit Impressum-/Datenschutz-Link und Trennzeile ("--"): gehört auch dazu.
+            // Fließtext nur, wenn ein solcher Anker da ist (sonst könnten Benefits mitwandern).
+            let anchored = false;
+            while (start > 0 && (ParserConstants.LEGAL_LINK_REGEX.test(lines[start - 1].trim()) || ParserConstants.SEPARATOR_LINE_REGEX.test(lines[start - 1].trim()))) {
+                start--;
+                anchored = true;
+            }
+            const isProse = line => {
+                const text = String(line ?? "").trim();
+                return text.split(/\s+/).length >= ParseText.COMPANY_PROSE_MIN_WORDS && /[.!]$/.test(text)
+                    && !new SectionParser(ParserConstants.SECTION_HEADLINES).findSection(text);
+            };
+            for (let prose = 0; anchored && prose < ParseText.COMPANY_PROSE_MAX_LINES && start > 0 && isProse(lines[start - 1]); prose++) start--;
             const before = new SectionParser(ParserConstants.SECTION_HEADLINES).findSection(lines[start - 1] ?? "");
             if (before === "companyInformation") return lines;
             return [...lines.slice(0, start), ParseText.COMPANY_BOX_HEADING, ...lines.slice(start)];
@@ -123,9 +138,13 @@ export class ParseText {
      * @param {object} sections Abschnitte (werden angepasst).
      */
     static dropCallToAction(sections) {
-        for (const name of ["benefits", "tasks", "qualifications", "other", "intro", "personal"]) {
+        const junk = line => {
+            const text = String(line).trim();
+            return ParserConstants.CALL_TO_ACTION_REGEX.test(text) || ParserConstants.LEGAL_LINK_REGEX.test(text) || ParserConstants.SEPARATOR_LINE_REGEX.test(text);
+        };
+        for (const name of ["benefits", "tasks", "qualifications", "other", "intro", "personal", "companyInformation"]) {
             if (!sections[name]?.lines) continue;
-            sections[name].lines = sections[name].lines.filter(line => !ParserConstants.CALL_TO_ACTION_REGEX.test(String(line).trim()));
+            sections[name].lines = sections[name].lines.filter(line => !junk(line));
         }
     }
 

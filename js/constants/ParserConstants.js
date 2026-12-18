@@ -142,6 +142,12 @@ export class ParserConstants {
     // Links zerlegen den Satz oft in Stücke: "Bewirb" / "dich und lerne uns kennen!" / "Noch mehr Infos findest du ->" / "hier"
     static CALL_TO_ACTION_REGEX = new RegExp([
         "^(?:neugierig|interessiert|interesse geweckt|haben wir (?:dein|ihr) interesse geweckt|lust bekommen|klingt (?:gut|spannend)|bist du dabei|überzeugt|bereit)\\s*[?!.]*$",
+        // "Neugierig? Besuche uns auf ->" / "kununu" / "und schaue dir an, was unsere Mitarbeitenden über uns sagen!"
+        "^neugierig\\?",
+        "\\b(?:bist du|sind sie) dabei\\?\\s*$",
+        "^(?:besuche|besuchen sie) uns auf\\b",
+        "^(?:kununu|xing|linkedin|instagram|facebook|youtube)\\s*[.!]?$",
+        "was unsere mitarbeitenden über uns sagen",
         "^(?:jetzt\\s+)?bewirb(?:\\s+dich)?(?:\\s+jetzt)?\\s*[!.]*$",
         "^(?:jetzt\\s+)?bewerben\\s*[!.]*$",
         "^(?:dich|sie)\\s+und\\s+lern(?:e|en sie)\\s+uns\\s+kennen",
@@ -150,6 +156,11 @@ export class ParserConstants {
         "^(?:->|→|»)\\s*$",
         "\\s(?:->|→)\\s*$"
     ].join("|"), "iu");
+
+    // Rechtliche Links im Firmentext (LinkedIn-Info): "Impressum: https://...", "Unsere Datenschutzerklärung finden Sie hier: ..."
+    static LEGAL_LINK_REGEX = /^(?:impressum|datenschutz|unsere datenschutzerklärung|datenschutzerklärung|datenschutzhinweise)\b.*(?:https?:\/\/|www\.)/iu;
+    // Trennzeile ("--", "———")
+    static SEPARATOR_LINE_REGEX = /^[-–—_=*~]{2,}$/u;
 
     // Zeilen in Anforderungen/Aufgaben, die eigentlich Benefits sind ("Benefits darüber hinaus: Hansefit, ...").
     static BENEFIT_LINE_REGEX = /^(?:benefits?|vorteile|zusatzleistungen|extras|goodies|wir bieten|unser angebot|das bieten wir|darüber hinaus bieten wir)\b/iu;
@@ -445,6 +456,10 @@ export class ParserConstants {
                 "idealerweise",
                 "wünschenswert",
                 "von vorteil",
+                "ein plus",
+                "ein pluspunkt",
+                "gerne gesehen",
+                "wäre schön",
                 "nice to have",
                 "interesse",
                 "wahrscheinlich"

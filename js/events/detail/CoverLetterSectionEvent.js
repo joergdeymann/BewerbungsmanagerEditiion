@@ -138,9 +138,16 @@ export class CoverLetterSectionEvent {
         };
     }
 
+    /** Eigene Unterlagen für die KI vorhanden (hochgeladene Dokumente) oder schon ein Entwurf? Sonst Bereich ausblenden. */
+    hasDocuments() {
+        return (this.draft?.sources ?? []).some(source => source.kind === "user" && source.type === "upload") || Boolean(this.draft?.html);
+    }
+
     render() {
         const container = this.container;
         if (!container) return;
+        const block = container.closest("[data-cl-block]");
+        if (block) block.hidden = !this.hasDocuments();
         // Fokus im Editor oder einem Feld nicht durch Neuzeichnen verlieren: dann nur leicht aktualisieren
         if (container.contains(document.activeElement) && document.activeElement.matches("input[type=text], textarea, [contenteditable]")) {
             this.refreshLight();
