@@ -16,6 +16,10 @@
  * Die HTML-Fassung ist schlicht (eine Spalte, Inline-Styles, keine Bilder, keine externen Inhalte): Text-Absätze
  * laufen durch (Zeilenumbrüche des Textes werden zu Leerzeichen), Links klickbar, ausgerichtete Zeilen
  * ("Betrag:   6,00 €", z.B. Bankdaten, Bestellbestätigung) werden eine zweispaltige Tabelle.
+ * Links mit Beschriftung: eine Zeile "[Abbestellen](https://...)" wird im HTML ein Link "Abbestellen" (Adresse nicht
+ * sichtbar), im Text "Abbestellen: https://...". In der Fußzeile wird "Impressum: https://..." ebenso ein Link.
+ * Schmale Bildschirme (iPhone): Aufbau mit Tabellen über die volle Breite, lange Adressen brechen um, damit das
+ * Mailprogramm die Mail nicht verkleinert; Fußzeilen brechen nur an den Punkten (" · ") um.
  */
 export class MailLayout {
     static env(name) {
@@ -67,7 +71,7 @@ export class MailLayout {
         const blocks = audience === "owner"
             ? [["Hallo,"], body, ["--", "Automatische Nachricht des Bewerbungsmanagers"]]
             : [["Guten Tag,"], body, ["Mit freundlichen Grüßen", "", ...MailLayout.signature(origin)], ["--", ...MailLayout.footer(origin)]];
-        const text = blocks.map(block => block.join("\n")).join("\n\n");
+        const text = blocks.map(block => block.map(MailLayout.plainLinks).join("\n")).join("\n\n");
         return { text, html: MailLayout.html(blocks, audience) };
     }
 
@@ -75,8 +79,30 @@ export class MailLayout {
         return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
+    static LABELED_LINK = /\[([^\]]{1,60})\]\((https?:\/\/[^\s)]+)\)/g;
+
+    /** Text-Fassung: "[Abbestellen](url)" -> "Abbestellen: url" */
+    static plainLinks(line) {
+        return String(line).replace(MailLayout.LABELED_LINK, (match, label, url) => `${label}: ${url}`);
+    }
+
     static linkify(escaped) {
-        return escaped.replace(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]/g, url => `<a href="${url}" style="color:#1d4ed8">${url}</a>`);
+        const style = "color:#1d4ed8;word-break:break-all";
+        // Beschriftete Links zuerst (Adresse unsichtbar), dann freie Adressen
+        const parts = escaped.split(MailLayout.LABELED_LINK);
+        let html = "";
+        for (let i = 0; i < parts.length; i += 3) {
+            html += parts[i].replace(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]/g, url => `<a href="${url}" style="${style}">${url}</a>`);
+            if (i + 2 < parts.length) html += `<a href="${parts[i + 2]}" style="color:#1d4ed8;font-weight:bold">${parts[i + 1]}</a>`;
+        }
+        return html;
+    }
+
+    /** Fußzeile: "Impressum: url" als Link; Abschnitte zwischen " · " brechen nicht um. */
+    static footerLine(line) {
+        const impressum = /^Impressum: (https?:\/\/\S+)$/.exec(line);
+        if (impressum) return `<a href="${MailLayout.escape(impressum[1])}" style="color:#6b7280">Impressum</a>`;
+        return line.split(" · ").map(part => `<span style="white-space:nowrap">${MailLayout.linkify(MailLayout.escape(part))}</span>`).join(" · ");
     }
 
     static html(blocks, audience) {
@@ -95,7 +121,9 @@ export class MailLayout {
                 }).join("");
                 return `<table role="presentation" style="border-collapse:collapse;margin:0 0 14px;${font}">${rows}</table>`;
             }
-            return `<p style="margin:0 0 14px">${lines.map(html).join(keepBreaks ? "<br>" : " ")}</p>`;
+            // Aufzählungen ("• ...") und beschriftete Links ("[Abbestellen](...)") stehen je auf eigener Zeile
+            const breaks = keepBreaks || lines.some(line => /^\s*•|^\[[^\]]+\]\(https?:/.test(line.trim()));
+            return `<p style="margin:0 0 14px">${lines.map(html).join(breaks ? "<br>" : " ")}</p>`;
         };
         const split = lines => {
             const groups = [[]];
@@ -109,17 +137,20 @@ export class MailLayout {
             ...split(closing ?? []).filter(group => group[0] !== "--").map(group => paragraph(group, true))
         ];
         const foot = footer ? footer.filter(line => line !== "--") : closing?.[0] === "--" ? closing.slice(1) : [];
+        const wrap = "width:100%;border-collapse:collapse";
         return [
             "<!DOCTYPE html>",
-            "<html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head>",
-            `<body style="margin:0;padding:0;background:#f3f4f6">`,
-            `<div style="max-width:640px;margin:0 auto;padding:24px 16px">`,
-            `<div style="background:#ffffff;border-radius:8px;padding:24px 28px;${font}">`,
+            "<html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+            "<meta name=\"x-apple-disable-message-reformatting\"><meta name=\"format-detection\" content=\"telephone=no, address=no, email=no, date=no\"></head>",
+            `<body style="margin:0;padding:0;background:#f3f4f6;-webkit-text-size-adjust:100%;text-size-adjust:100%">`,
+            `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${wrap};background:#f3f4f6"><tr><td align="center" style="padding:16px 8px">`,
+            `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${wrap};max-width:640px"><tr><td style="background:#ffffff;border-radius:8px;padding:22px 20px;${font};word-wrap:break-word;overflow-wrap:break-word">`,
             audience === "customer" ? `<div style="font-size:18px;font-weight:bold;color:#1e3a8a;margin-bottom:18px">Bewerbungsmanager</div>` : "",
             ...parts,
-            "</div>",
-            foot.length ? `<div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;padding:12px 28px">${foot.map(line => MailLayout.linkify(MailLayout.escape(line))).join("<br>")}</div>` : "",
-            "</div></body></html>"
+            "</td></tr>",
+            foot.length ? `<tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#6b7280;padding:12px 20px">${foot.map(line => MailLayout.footerLine(line)).join("<br>")}</td></tr>` : "",
+            "</table>",
+            "</td></tr></table></body></html>"
         ].filter(Boolean).join("\n");
     }
 }
