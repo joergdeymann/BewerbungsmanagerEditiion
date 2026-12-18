@@ -4,6 +4,7 @@ Am sichersten rufst du sie pro Block auf, etwa this.splitBlocks(lines).map(b => 
 */
 
 import { ParserConstants } from "../../constants/ParserConstants.js";
+import { SectionParser } from "./SectionParser.js";
 export class TextCleaner {
 constructor(text) {
         this.text = text;
@@ -29,7 +30,7 @@ constructor(text) {
                     ParserConstants.APPLICANT_COUNT_REGEX.test(line) ||
                     ParserConstants.IGNORE_LINE_MARKERS.anyOf.some(marker => line.includes(marker)) ||
                     ParserConstants.IGNORE_LINE_MARKERS.allOf.some(markers => markers.every(marker => line.includes(marker))) ||
-                    ParserConstants.IGNORE_LINE_MARKERS.line.some(marker => line == marker)
+                    ParserConstants.IGNORE_LINE_MARKERS.line.some(marker => line == marker || line.replace(/[.:!?]+$/, "").trim() == marker)
                 );
             });
 
@@ -52,13 +53,21 @@ constructor(text) {
                 continue;
             }
             const next = (lines[index + 1] ?? "").trim();
+            // Eine Überschrift ("Über dieses Unternehmen") ist nie die Beschriftung - deren eigene Zeile kann schon
+            // vorher entfernt worden sein (IGNORE_LINE_MARKERS, z.B. "Bewerber:innen mit Karrierestufe ...")
             const isLabel = next
                 && !ParserConstants.PERCENT_LINE_REGEX.test(next)
+                && !TextCleaner.isHeading(next)
                 && next.split(/\s+/).length <= ParserConstants.PERCENT_LABEL_WORDS
                 && !/[.:!?]$/.test(next);
             if (isLabel) index++;
         }
         return result;
+    }
+
+    static isHeading(line) {
+        TextCleaner.headings ??= new SectionParser(ParserConstants.SECTION_HEADLINES);
+        return Boolean(TextCleaner.headings.findSection(line));
     }
 
     mergeDuplicates(values) {

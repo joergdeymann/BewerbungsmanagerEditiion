@@ -59,7 +59,7 @@ const checks = [
     // Info-Seite zusätzlich
     ["Info-Seite: Hauptsitz Berenbosteler Str. 76 B", both.company.street?.name === "Berenbosteler Str." && both.company.street?.houseNumber === "76 B"],
     ["Info-Seite: PLZ/Ort 30823 Garbsen", both.company.location?.zip === "30823" && both.company.location?.city === "Garbsen"],
-    ["Info-Seite: 3 Standorte mit Adresse", both.company.branches.count === 3 && both.company.branches.locations.every(x => /\d{5}$/.test(x))],
+    ["Info-Seite: 3 Standorte mit Adresse", both.company.branches.count === 3 && both.company.branches.locations.every(x => /\b\d{5} \p{L}/u.test(x))],
     ["Info-Seite: Telefon", both.company.phone === "0049 5137 90950-11"],
     ["Info-Seite: Website", both.company.website === "https://www.inside-m2m.de"],
     ["Info-Seite: Spezialgebiete als Liste", both.company.specialties.length >= 10],
@@ -70,7 +70,7 @@ const checks = [
     // Echte Info-Seite (sichtbarer Text wie vom Browser gelesen, mit Standortdaten als "Orte")
     ["Info-Seite live: Größe '51 bis 200 Beschäftigte' -> 51-200", live.size === "51-200"],
     ["Info-Seite live: 'Standorte (3)' und Adressen -> 3 Standorte", live.branches.count === 3 && live.branches.locations.length === 3],
-    ["Info-Seite live: Standort mit Name und Adresse", live.branches.locations.some(x => x.startsWith("Kohake Center") && x.endsWith("30823"))],
+    ["Info-Seite live: Standort mit Name und Adresse", live.branches.locations.some(x => x.startsWith("Kohake Center") && x.includes("30823 "))],
     ["Info-Seite live: Hauptsitz aus 'Primär' (Straße, PLZ, Ort)", live.street?.name === "Berenbosteler Str." && live.street?.houseNumber === "76 B" && live.location?.zip === "30823"],
     ["Info-Seite live: Branche, Gegründet, Telefon, Website", live.industry === "IT-Dienstleistungen und IT-Beratung" && live.founded === "2004" && live.phone === "0049 5137 90950-11" && live.website === "https://www.inside-m2m.de"],
     ["Info-Seite live: keine Karten-/Zählertexte in der Beschreibung", !/assoziierte|Vergrößern|Chart|Map of World|Arbeitsplatzregelung|Telefonnummer|Standorte \(3\)/.test(live.description)],

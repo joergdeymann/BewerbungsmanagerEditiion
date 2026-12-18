@@ -70,7 +70,9 @@ try {
     updateAccountNav(me);
     if (me.loggedIn) {
         sync.enable();
-        await sync.syncNow();
+        // Import vom Lesezeichen: App sofort zeigen, Abgleich im Hintergrund (Änderungen zeichnen die Übersicht neu)
+        if (importToken || importUrlParam) sync.syncNow().catch(() => {});
+        else await sync.syncNow();
     }
 } catch {
     // Server nicht erreichbar: ohne Konto weiterarbeiten

@@ -12,7 +12,7 @@ export class SectionSortConstants {
     // Hinweise je Gruppe (Kleinschreibung, Teil des Textes). Jeder Treffer zählt einen Punkt (Gewicht).
     static CUES = {
         intro: [
-            [/^als\s+\S+/, 4],                                  // "Als Softwareentwickler (m/w/d) entwickelst du ..."
+            [/^als\s+\S+(?!.*\b(?:wir|unser\w*)\b)/, 4],       // "Als Softwareentwickler (m/w/d) entwickelst du ..." (nicht "Als IoT Pioniere entwickeln wir ...")
             [/\b(?:du|dich|dir|dein\w*|sie erwartet|ihre rolle|deine rolle)\b/, 1],
             [/\b(?:stelle|position|rolle|team|bereich|abteilung|projekt\w*|aufgaben?)\b/, 1],
             [/\b(?:genau daran arbeiten|gemeinsam|freiraum|mitgestalten|verstärkung|suchen wir|wir suchen)\b/, 2],
@@ -20,7 +20,9 @@ export class SectionSortConstants {
         ],
         companyInformation: [
             [/\b(?:wir sind|unser unternehmen|das unternehmen|gegründet|seit \d{4}|mitarbeitende|mitarbeiter(?:innen)?|beschäftigte|standorte?|marktführer|familienunternehmen|konzern|tochter\w*|niederlassung\w*|umsatz|jahrhundert)\b/, 2],
-            [/\b(?:bank|versicherung|hersteller|dienstleister|anbieter)\b/, 1]
+            [/\b(?:bank|versicherung|hersteller|dienstleister|anbieter)\b/, 1],
+            // "... entwickeln wir mit über 40 Kollegen*innen", "Unsere Kompetenz liegt", "Aktuell sind weltweit über 750.000 Geräte"
+            [/\b(?:(?:entwickeln|bieten|betreiben|vernetzen|beraten|begleiten|betreuen|liefern|sind) wir|unsere (?:kompetenz|kunden|lösungen|produkte|erfahrung)|kolleg\w*|weltweit|pionier\w*|marken?|kundinnen und kunden|geschäftsfeld\w*|gehört (?:die|der|das|zur|zum)|bankengruppe\w*|unternehmensgruppe)\b/, 2]
         ],
         other: [
             [/\b(?:vergütung|eingruppierung|tarifgruppe|entgeltgruppe|gehaltsgruppe|außertariflich\w*|at-bereich|tarifbereich|gehälter|gehaltsband|gehaltsspanne|bruttojahresgehalt|jahresgehalt|bezahlung)\b/, 4],

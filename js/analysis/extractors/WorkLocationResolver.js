@@ -28,7 +28,7 @@ export class WorkLocationResolver {
 
         const entry = this.entryNear(base.city, branches);
         const locality = entry ? this.parse(entry)?.city : this.localityNear(base.city);
-        if (!locality) return base;
+        if (!locality) return this.withZip(base, branches);
 
         const match = entry ?? this.entryOf(locality, branches);
         const address = match ? this.parse(match) : null;
@@ -36,6 +36,21 @@ export class WorkLocationResolver {
         return address
             ? { ...base, ...address, country: address.country || base.country }
             : { ...base, city: locality };
+    }
+
+    /**
+     * Arbeitsort nur mit Ortsnamen ("Nürnberg"): Postleitzahl aus der Standortliste der Firma, wenn alle Standorte
+     * in diesem Ort dieselbe haben (Straße nur bei genau einem Standort dort).
+     * @param {object} base Arbeitsort.
+     * @param {string[]} branches Standortliste.
+     */
+    withZip(base, branches) {
+        const city = String(base.city ?? "").trim().toLowerCase();
+        const matches = (branches ?? []).map(entry => this.parse(entry)).filter(address => address?.zip && address.city?.toLowerCase() === city);
+        const zips = [...new Set(matches.map(address => address.zip))];
+        if (zips.length !== 1) return base;
+        if (matches.length === 1) return { ...base, street: matches[0].street, houseNumber: matches[0].houseNumber, zip: zips[0] };
+        return { ...base, zip: zips[0] };
     }
 
     /**

@@ -20,6 +20,17 @@ export class SectionSorter {
         return SectionSorter.words(line) >= SectionSortConstants.PROSE_MIN_WORDS;
     }
 
+    /**
+     * Stichpunkt statt Satz: endet ohne Satzzeichen mit einem klein geschriebenen Verb im Infinitiv
+     * ("... über den gesamten Entwicklungsprozess hinweg betreuen") - typisch für Aufgabenlisten.
+     */
+    static isListItem(line) {
+        const text = String(line ?? "").trim();
+        if (/[.!?:]$/.test(text)) return false;
+        const last = text.split(/\s+/).pop() ?? "";
+        return /^\p{Ll}[\p{L}-]*(?:en|ern|eln)$/u.test(last);
+    }
+
     /** Punkte je Gruppe für eine Zeile. */
     static scores(line) {
         const text = String(line ?? "").trim().toLowerCase();
@@ -40,10 +51,10 @@ export class SectionSorter {
         return sections[name];
     }
 
-    static move(sections, name, lines) {
+    static move(sections, name, lines, front = false) {
         if (!lines.length) return;
         const target = SectionSorter.ensure(sections, name);
-        target.lines = [...target.lines, ...lines];
+        target.lines = front ? [...lines, ...target.lines] : [...target.lines, ...lines];
     }
 
     /**
@@ -67,9 +78,10 @@ export class SectionSorter {
                 (group === "intro" ? intro : group === "companyInformation" ? company : other).push(line);
             });
             general.lines = keep;
-            SectionSorter.move(sections, "intro", intro);
-            SectionSorter.move(sections, "companyInformation", company);
-            SectionSorter.move(sections, "other", other);
+            // Der allgemeine Teil steht vorne in der Anzeige: seine Zeilen kommen vor die schon vorhandenen
+            SectionSorter.move(sections, "intro", intro, true);
+            SectionSorter.move(sections, "companyInformation", company, true);
+            SectionSorter.move(sections, "other", other, true);
         }
 
         // 2. Aufgaben und Anforderungen: Fließtext am Anfang (vor der ersten Aufzählung) und Vergütung/Bewerbung
@@ -86,7 +98,7 @@ export class SectionSorter {
                     moved.other.push(line);
                     continue;
                 }
-                if (!listStarted && SectionSorter.isProse(line)) {
+                if (!listStarted && SectionSorter.isProse(line) && !SectionSorter.isListItem(line)) {
                     const group = SectionSorter.best(line, [name, "intro", "companyInformation", "other"]);
                     if (group !== name) {
                         moved[group].push(line);

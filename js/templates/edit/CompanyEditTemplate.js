@@ -38,7 +38,7 @@ export class CompanyEditTemplate {
                     <div class="field field-wide"><label>Postfach</label><input id="postBox" placeholder="falls abweichend, z.B. Postfach 12 34"></div>
 
                     <div class="field"><label>Verifiziert am</label><input type="date" id="verifiedAt"></div>
-                    <div class="field field-ultra-wide"><label>Firmenbeschreibung</label><textarea id="companyDescription" rows="4"></textarea></div>
+                    <div class="field field-ultra-wide"><label>Firmenbeschreibung</label><textarea id="companyDescription" rows="8"></textarea></div>
                     <div class="field"><label>Anzahl Standorte</label><input type="number" min="0" id="branchCount" placeholder="z.B. 3"></div>
                     <div class="field field-ultra-wide"><label>Standorte (Zeilengetrennt)</label><textarea id="branchLocations" rows="4" placeholder="Name – Straße, Ort, PLZ"></textarea></div>
                     <div class="field field-ultra-wide"><label>Spezialgebiete (Zeilengetrennt)</label><textarea id="specialties" rows="4"></textarea></div>
