@@ -166,6 +166,35 @@ check("Testdaten-Repository: ohne Schlüssel aus; mit Schlüssel .html und .json
 check("Testdaten-Repository: Schlüssel nie im Stand, keine fremden Pfade, abschaltbar, Fehler verständlich vermerkt",
     !stateText.includes("geheim") && badName.includes("Ungültig") && offState.upload.enabled === false && callsAfterOff === callsBefore && failedUpload?.error?.includes("darf nicht schreiben") && !failedUpload.at);
 
+// Gelesene Zeilen mitspeichern, gleiche Anzeige ersetzen, Löschen auch im Repository
+const rmCalls = [];
+const rmFetch = async (url, options = {}) => {
+    const method = options.method ?? "GET";
+    rmCalls.push({ url, method, body: options.body ? JSON.parse(options.body) : null });
+    if (method === "GET") return { ok: true, status: 200, json: async () => ({ sha: "sha-1" }) };
+    return { ok: true, status: 200, json: async () => ({}) };
+};
+const rmDir = fs.mkdtempSync(path.join(os.tmpdir(), "bm-remove-"));
+const rmStore = new SampleStore({ dataDir: rmDir, uploader: new TestdataUploader({ env: { TESTDATA_GITHUB_TOKEN: "t" }, fetch: rmFetch }) });
+await rmStore.save({ url: "https://www.linkedin.com/jobs/search-results/?currentJobId=4498479270&eBP=AAA", board: "linkedin", html: "<html>1</html>", text: ["Softwareentwickler (m/w/d)", "Wir suchen dich."] });
+await rmStore.uploading;
+const firstName = (await rmStore.list()).linkedin[0].name;
+await rmStore.save({ url: "https://www.linkedin.com/jobs/search-results/?currentJobId=4498479270&eBP=BBB", board: "linkedin", html: "<html>2</html>", text: ["Softwareentwickler (m/w/d)"] });
+await rmStore.uploading;
+const afterReplace = (await rmStore.list()).linkedin;
+const deletes = rmCalls.filter(call => call.method === "DELETE");
+const storedMeta = JSON.parse(fs.readFileSync(path.join(rmDir, "jobboard-samples", "linkedin", `${afterReplace[0].name}.json`), "utf8"));
+await rmStore.remove("linkedin", afterReplace[0].name, { remote: true });
+await rmStore.uploading;
+const deletesAfter = rmCalls.filter(call => call.method === "DELETE").length;
+let badRemove = "";
+try { await new TestdataUploader({ env: { TESTDATA_GITHUB_TOKEN: "t" }, fetch: rmFetch }).remove("../geheim/x"); } catch (error) { badRemove = error.message; }
+fs.rmSync(rmDir, { recursive: true, force: true });
+check("Beispielseiten: gelesene Zeilen gespeichert, gleiche Anzeige (currentJobId) ersetzt - auch im Repository gelöscht, Löschen im Adminbereich ebenso",
+    firstName.endsWith("job-4498479270") && afterReplace.length === 1 && afterReplace[0].textLines === 1 && afterReplace[0].text === undefined
+    && storedMeta.text[0] === "Softwareentwickler (m/w/d)" && deletes.length === 2 && deletes.every(call => call.body.sha === "sha-1" && call.url.includes(`/jobboards/linkedin/${firstName}.`))
+    && deletesAfter === 4 && badRemove.includes("Ungültig"));
+
 // Verbindung prüfen (Einrichtung → Testdaten-Repository): nur lesen
 const checkFetch = (repo, branchOk) => async (url, options = {}) => {
     if ((options.method ?? "GET") !== "GET") throw new Error("darf nicht schreiben");
@@ -300,6 +329,8 @@ if (JSDOM) {
         <p>Sie haben Erfahrung mit Unix/Linux und arbeiten gerne im Team mit anderen Entwicklern.</p></div></div></div>
         <nav class="global-nav">Max Beispielnutzer</nav></body></html>`;
     const wrappedClean = SampleCollector.clean(wrapped, ["Softwareentwickler Kernbanksysteme (m/w/d)", jobText, "Sie haben Erfahrung mit Unix/Linux und arbeiten gerne im Team mit anderen Entwicklern."]);
+    check("Gelesene Zeilen fürs Repository ohne Profil-Hinweise",
+        JSON.stringify(SampleCollector.textLines(["Koch (m/w/d)", "Ihr Profil passt zu 8 von 10 Anforderungen", "", "Sehen Sie, wie Sie im Vergleich zu 11 Bewerber:innen abschneiden"])) === '["Koch (m/w/d)"]');
     check("Bereinigt: Anzeige bleibt auch, wenn die Seite in einer Hülle oder einem Dialog steckt (LinkedIn)",
         wrappedClean.includes(jobText) && wrappedClean.includes("Unix/Linux") && !/Premium testen/.test(wrappedClean));
 

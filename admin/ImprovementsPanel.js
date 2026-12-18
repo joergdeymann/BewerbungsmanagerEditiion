@@ -58,7 +58,7 @@ export class ImprovementsPanel {
                         ${samples.upload?.configured ? (entry.upload?.at ? '<br><small class="muted">↑ übertragen</small>' : entry.upload?.error ? `<br><small class="admin-warning-text" title="${esc(entry.upload.error)}">↑ Fehler</small>` : '<br><small class="muted">↑ wartet</small>') : ""}</td>
                     <td class="admin-improvement-actions">
                         <a class="admin-link" download href="/api/admin/jobboard-samples/file?board=${encodeURIComponent(board)}&name=${encodeURIComponent(entry.name)}">HTML ↓</a>
-                        <button type="button" class="secondary" data-sample-delete="${esc(board)}|${esc(entry.name)}">Löschen</button>
+                        <button type="button" class="secondary" data-sample-delete="${esc(board)}|${esc(entry.name)}"${entry.upload?.at ? ' title="Löscht die Seite auch im Testdaten-Repository"' : ""}>Löschen</button>
                     </td>
                 </tr>`;
         })).join("");

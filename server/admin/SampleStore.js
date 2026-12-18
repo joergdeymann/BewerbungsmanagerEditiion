@@ -17,6 +17,8 @@ import { ZipWriter } from "./ZipWriter.js";
 export class SampleStore {
     static MAX_PER_BOARD = 30;
     static MAX_HTML = 3 * 1024 * 1024;
+    static MAX_LINES = 600;
+    static MAX_LINE = 2000;
     static NAME = /^[a-z0-9][a-z0-9-]{0,80}$/;
 
     /**
@@ -138,7 +140,8 @@ export class SampleStore {
             for (const name of names) {
                 try {
                     const meta = JSON.parse(await fs.readFile(path.join(this.boardDir(board.id), name), "utf8"));
-                    entries.push({ name: name.slice(0, -5), ...meta });
+                    const { text: _text, ...rest } = meta;
+                    entries.push({ name: name.slice(0, -5), ...rest, textLines: Array.isArray(meta.text) ? meta.text.length : 0 });
                 } catch {
                     // defekte Beschreibung überspringen
                 }
@@ -167,9 +170,12 @@ export class SampleStore {
         const dir = this.boardDir(board.id);
         await fs.mkdir(dir, { recursive: true });
         const existing = (await this.list())[board.id] ?? [];
-        for (const entry of existing.filter(item => item.url === input.url)) await this.remove(board.id, entry.name);
+        // Dieselbe Anzeige noch einmal (auch über eine andere Suche, LinkedIn currentJobId): alte Fassung ersetzen
+        const slug = SampleStore.slug(input.url);
+        const same = item => item.url === input.url || (slug.startsWith("job-") && SampleStore.slug(item.url) === slug);
+        for (const entry of existing.filter(same)) await this.remove(board.id, entry.name, { remote: true });
         const stamp = new Date(this.now()).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
-        const name = `${stamp}-${SampleStore.slug(input.url)}`;
+        const name = `${stamp}-${slug}`;
         const recognized = input.recognized && typeof input.recognized === "object" ? input.recognized : {};
         const meta = {
             url: String(input.url).slice(0, 2000),
@@ -179,7 +185,13 @@ export class SampleStore {
                 company: String(recognized.company ?? "").slice(0, 200),
                 city: String(recognized.city ?? "").slice(0, 100),
                 lines: Number(recognized.lines) || 0
-            }
+            },
+            // Zeilen, wie die App sie gelesen hat (ohne Profil-Hinweise) - damit lässt sich die Erkennung auch
+            // ohne die Seite nachstellen
+            text: (Array.isArray(input.text) ? input.text : [])
+                .map(line => String(line ?? "").slice(0, SampleStore.MAX_LINE))
+                .filter(line => line.trim())
+                .slice(0, SampleStore.MAX_LINES)
         };
         await fs.writeFile(path.join(dir, `${name}.html`), html, "utf8");
         await fs.writeFile(path.join(dir, `${name}.json`), JSON.stringify(meta, null, 2), "utf8");
@@ -196,8 +208,16 @@ export class SampleStore {
         return JobBoardConstants.BOARDS.some(item => item.id === board) && SampleStore.NAME.test(String(name ?? ""));
     }
 
-    async remove(board, name) {
+    /**
+     * @param {{remote?: boolean}} [options] remote: auch im Testdaten-Repository löschen (wenn dorthin übertragen).
+     */
+    async remove(board, name, { remote = false } = {}) {
         if (!this.valid(board, name)) throw Object.assign(new Error("Ungültige Datei."), { status: 400 });
+        if (remote && this.uploader?.configured) {
+            const metaFile = path.join(this.boardDir(board), `${name}.json`);
+            const target = await fs.readFile(metaFile, "utf8").then(text => JSON.parse(text).upload?.path).catch(() => null);
+            if (target) this.uploading = this.uploading.then(() => this.uploader.remove(target)).catch(() => {});
+        }
         await fs.rm(path.join(this.boardDir(board), `${name}.html`), { force: true });
         await fs.rm(path.join(this.boardDir(board), `${name}.json`), { force: true });
     }

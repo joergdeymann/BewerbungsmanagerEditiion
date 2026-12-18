@@ -73,6 +73,11 @@ export class SampleCollector {
         return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;
     }
 
+    /** Gelesene Zeilen für das Testdaten-Repository - ohne Hinweise zu deinem Profil. */
+    static textLines(lines) {
+        return (lines ?? []).map(line => String(line ?? "")).filter(line => line.trim() && !SampleCollector.PERSONAL_TEXT.test(line));
+    }
+
     /** Stehen die beim Import gelesenen Zeilen (fast alle) noch in der bereinigten Seite? */
     static keeps(html, expectedLines) {
         const normalize = value => String(value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -109,6 +114,7 @@ export class SampleCollector {
             } finally {
                 console.log = log;
             }
+            const lines = result.lines ?? String(result.text ?? "").split("\n");
             const recognized = {
                 title: analysed?.job?.title ?? "",
                 company: analysed?.company?.name ?? "",
@@ -118,7 +124,7 @@ export class SampleCollector {
             await fetch("/api/admin/jobboard-samples", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ url, board: result.board, html: SampleCollector.clean(result.html, result.lines ?? String(result.text ?? "").split("\n")), recognized })
+                body: JSON.stringify({ url, board: result.board, html: SampleCollector.clean(result.html, lines), text: SampleCollector.textLines(lines), recognized })
             });
             console.info(`[Import] Beispielseite für den Adminbereich gespeichert (${result.board}).`);
         } catch (error) {

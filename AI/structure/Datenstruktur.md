@@ -283,3 +283,5 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Ab App 1.00.0101 / Server 1.00.0016: data/jobboard-samples/settings.json zusätzlich { uploadEnabled }; je Seite in der
   .json `upload: { at, path }` oder `{ error, triedAt }`. Testdaten-Repository (privat): joergdeymann/BewerbungsmanagerTestdata,
   Ablage jobboards/<portal>/<name>.html + .json. Umgebung: TESTDATA_GITHUB_TOKEN, TESTDATA_GITHUB_REPO, TESTDATA_GITHUB_BRANCH.
+- Ab App 1.00.0104 / Server 1.00.0019: .json einer Beispielseite zusätzlich `text` (gelesene Zeilen ohne Profil-Hinweise,
+  max. 600 Zeilen à 2000 Zeichen); GET /jobboard-samples liefert statt `text` nur `textLines` (Anzahl).
