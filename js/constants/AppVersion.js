@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0104";
+    static VERSION = "1.00.0106";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,21 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0106", date: "2026-12-18", changes: [
+                "Testmodus: Im Hinweis vor dem Versand und beim Anschreiben führt ein Link direkt zu Einstellungen → Konto → E-Mails (schließt den Hinweis)",
+                "Testmodus: Adressen im Hinweis werden sicher dargestellt (kein HTML aus Firmendaten)"
+            ]
+        },
+        {
+            version: "1.00.0105", date: "2026-12-18", changes: [
+                "Testmodus für Bewerbungs-Mails (Einstellungen → Konto → E-Mails): Mails an Firmen und Ansprechpartner gehen an eine bestätigte Test-Adresse, vor jedem Versand erscheint ein Hinweis",
+                "Badges der Kenntnisse (Anforderungen und Stelle) sind anklickbar und öffnen die Kenntnis in den Einstellungen zum Einstufen",
+                "LinkedIn: Firmenkasten am Ende (Website, Telefon, Branche, Größe, Gegründet, Spezialgebiete) landet in den Firmendaten statt bei den Benefits; Spezialgebiete als Spezialisierungen",
+                "LinkedIn-Einblicke (Einstellungsanalysen, Karrierestufe) und Bewerbungsaufforderungen (\"Neugierig? Bewirb dich ...\", \"Infos findest du -> hier\") werden herausgefiltert",
+                "Neue Tags: SEPA-Zahlungsverkehr, KORDOBA Core24 u.a.; Teilbegriffe nicht mehr doppelt (Oracle SQL statt Oracle + SQL + Oracle SQL); \"Was wir bieten\" als Benefits-Überschrift"
+            ]
+        },
         {
             version: "1.00.0104", date: "2026-12-18", changes: [
                 "Adminbereich → Einrichtung → Testdaten-Repository: ergänzt um Lesezugriff für Claude (GitHub verbinden), Kontrolle bei GitHub, Löschen und den Hinweis, wann der Knopf zum Übertragen erscheint",

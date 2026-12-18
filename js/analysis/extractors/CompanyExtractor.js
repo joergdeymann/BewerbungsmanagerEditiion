@@ -180,10 +180,10 @@ export class CompanyExtractor {
         const raw = this.extractInfoValue("specialties");
         if (!raw) return [];
 
-        return raw
-            .split(",")
-            .map(item => item.trim())
-            .filter(Boolean);
+        // LinkedIn verbindet die letzten beiden mit "und": "..., Reisekostenabrechnung und EU-Entsenderichtlinie"
+        const items = raw.split(",").map(item => item.trim()).filter(Boolean);
+        if (items.length > 1) items.push(...items.pop().split(/\s+(?:und|and|&)\s+/).map(item => item.trim()).filter(Boolean));
+        return items;
     }
 
     /**

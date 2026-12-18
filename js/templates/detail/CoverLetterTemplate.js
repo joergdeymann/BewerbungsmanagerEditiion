@@ -1,3 +1,4 @@
+import { MailTestMode } from "../../store/MailTestMode.js";
 import { HtmlUtils } from "../../utils/HtmlUtils.js";
 import { CoverLetterSources } from "../../ui/coverletter/CoverLetterSources.js";
 
@@ -279,6 +280,7 @@ export class CoverLetterTemplate {
                     <span>An ${state.emailTo ? "" : "(keine E-Mail-Adresse bei Firma oder Ansprechpartner)"}</span>
                     <input type="text" value="${HtmlUtils.escape(state.emailTo)}" readonly>
                 </label>
+                ${state.mailTest ? `<p class="cover-letter__hint cover-letter__hint--test">Testmodus ist an: "E-Mail öffnen" schreibt an deine Test-Adresse <strong>${HtmlUtils.escape(state.mailTest)}</strong> statt an die Firma (${MailTestMode.settingsLink()}).</p>` : ""}
                 <label class="cover-letter__field">
                     <span>Betreff</span>
                     <input type="text" data-draft-email="subject" value="${HtmlUtils.escape(email.subject ?? "")}" spellcheck="true" lang="de">

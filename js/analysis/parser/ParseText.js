@@ -34,12 +34,13 @@ export class ParseText {
 
     parse() {
         const sectionParser = new SectionParser(ParserConstants.SECTION_HEADLINES);
-        const sections = sectionParser.parse(this.lines);
+        const sections = sectionParser.parse(ParseText.markCompanyBox(this.lines));
         // Firmenabschnitte mit eigener Überschrift? (vor dem Umsortieren - danach kann es einen ohne Überschrift geben)
         const headedCompany = ["companyInformation", "contact", "team"].some(name => sections[name]?.lines?.length);
         const generalBefore = [...(sections["general"]?.lines ?? [])];
         // Fließtext in die richtige Gruppe: Jobvorstellung, Firma, Sonstiges (Vergütung) - SectionSorter
         SectionSorter.sort(sections, 0);
+        ParseText.dropCallToAction(sections);
 
         const qualificationLines = this.moveBenefits(sections, this.moveRequirements(sections));
 
@@ -74,6 +75,58 @@ export class ParseText {
             qualifications,
             benefits: this.benefitsWithOther(sections),
         };
+    }
+
+    static COMPANY_BOX_HEADING = "Über das Unternehmen";
+    static COMPANY_BOX_WINDOW = 30;
+    static COMPANY_BOX_MIN_LABELS = 3;
+    static COMPANY_BOX_LEAD_LINES = 4;
+
+    /**
+     * Firmenkasten am Ende einer Anzeige (LinkedIn: Name, Leitsatz, Größe, "Folgen", dann zweizeilig "Website",
+     * "Telefon", "Branche", "Größe", "Hauptsitz", "Gegründet", "Spezialgebiete" ...) hat keine Überschrift und
+     * landete sonst im Abschnitt davor (z.B. Benefits). Vor den Kasten kommt eine Überschrift der Firmeninfo.
+     * Erkannt an mindestens COMPANY_BOX_MIN_LABELS verschiedenen Labelzeilen (CompanyConstants.COMPANY_INFO_LABELS).
+     * @param {string[]} lines Bereinigte Zeilen.
+     * @returns {string[]} Zeilen mit eingefügter Überschrift (oder unverändert).
+     */
+    static markCompanyBox(lines) {
+        const labelKey = line => {
+            const lower = String(line ?? "").trim().toLowerCase();
+            return Object.entries(CompanyConstants.COMPANY_INFO_LABELS).find(([, labels]) => labels.includes(lower))?.[0] ?? null;
+        };
+        for (let index = 0; index < lines.length; index++) {
+            if (!labelKey(lines[index])) continue;
+            const keys = new Set(lines.slice(index, index + ParseText.COMPANY_BOX_WINDOW).map(labelKey).filter(Boolean));
+            if (keys.size < ParseText.COMPANY_BOX_MIN_LABELS) continue;
+            let start = index;
+            const follow = lines.slice(Math.max(0, index - 6), index).map(line => line.trim().toLowerCase()).lastIndexOf("folgen");
+            if (follow >= 0) start = Math.max(0, index - 6) + follow;
+            // Name, Leitsatz und Größe direkt davor gehören dazu
+            const isLead = line => {
+                const text = String(line ?? "").trim();
+                return CompanyConstants.SIZE_LINE_REGEX.test(text)
+                    || (CompanyConstants.COMPANY_TYPE_PATTERN.test(text) && text.split(/\s+/).length <= 6)
+                    || (/\.$/.test(text) && text.split(/\s+/).length <= 12 && !/\d/.test(text));
+            };
+            for (let lead = 0; lead < ParseText.COMPANY_BOX_LEAD_LINES && start > 0 && isLead(lines[start - 1]); lead++) start--;
+            const before = new SectionParser(ParserConstants.SECTION_HEADLINES).findSection(lines[start - 1] ?? "");
+            if (before === "companyInformation") return lines;
+            return [...lines.slice(0, start), ParseText.COMPANY_BOX_HEADING, ...lines.slice(start)];
+        }
+        return lines;
+    }
+
+    /**
+     * Aufforderung zur Bewerbung ("Neugierig?", "Bewirb dich ...", "Noch mehr Infos findest du -> hier") aus den
+     * Inhaltsabschnitten entfernen (ParserConstants.CALL_TO_ACTION_REGEX). Ansprechpartner bleiben unberührt.
+     * @param {object} sections Abschnitte (werden angepasst).
+     */
+    static dropCallToAction(sections) {
+        for (const name of ["benefits", "tasks", "qualifications", "other", "intro", "personal"]) {
+            if (!sections[name]?.lines) continue;
+            sections[name].lines = sections[name].lines.filter(line => !ParserConstants.CALL_TO_ACTION_REGEX.test(String(line).trim()));
+        }
     }
 
     /**

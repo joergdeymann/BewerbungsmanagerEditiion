@@ -1,3 +1,5 @@
+import { MailTestMode } from "./store/MailTestMode.js";
+import { VerifyPrompt } from "./views/windows/VerifyPrompt.js";
 import { Router } from "./core/Router.js";
 import { NavigationState } from "./core/NavigationState.js";
 import { AppCache } from "./store/AppCache.js";
@@ -58,6 +60,7 @@ const sync = new SyncService(appcache, skillCache);
 let loggedIn = false;
 function updateAccountNav(me) {
     loggedIn = Boolean(me?.loggedIn);
+    MailTestMode.update(me?.loggedIn ? me.mailTest : null);
     const button = document.querySelector('.settings-header [data-route="#/konto"]');
     if (button) button.textContent = loggedIn ? "Konto" : "Anmelden";
 }
@@ -82,6 +85,8 @@ const router = new Router(root, {
     // Einstellungen: gemeinsame Menüzeile (SettingsShellView), Seiten behalten ihre Adressen
     "/einstellungen": () => ({ render: () => { location.replace(SettingsShellView.last()); } }),
     "/skills": () => new SettingsShellView("#/skills", new SkillsView(skillCache), { loggedIn }),
+    // Klick auf eine Kenntnis (Badge) in einer Bewerbung: diese Kenntnis gleich ausgewählt
+    "/skills/:name": (params) => new SettingsShellView("#/skills", new SkillsView(skillCache, params.name), { loggedIn }),
     "/ki": () => new SettingsShellView("#/ki", new AiSettingsView(), { loggedIn }),
     "/data": () => new SettingsShellView("#/data", new DataView(appcache, skillCache), { loggedIn }),
     "/konto": () => new SettingsShellView("#/konto", new AccountView(accountController), { loggedIn }),
@@ -94,6 +99,22 @@ const router = new Router(root, {
     // Link am Ende abbestellbarer E-Mails (ohne Anmeldung)
     "/abbestellen/:topic/:key": (params) => new UnsubscribeView(params.topic, params.key)
 });
+
+// Link "Einstellungen → Konto → E-Mails" im Hinweis und beim Anschreiben
+MailTestMode.bindSettingsLink();
+
+// Testmodus für Bewerbungs-Mails: jeder Mail-Link an Firma/Ansprechpartner geht an die Test-Adresse - mit Hinweis
+document.addEventListener("click", event => {
+    const link = event.target.closest?.('a[href^="mailto:" i]');
+    if (!link || !MailTestMode.active || !MailTestMode.isApplicationLink(link)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { href, real } = MailTestMode.rewrite(link.getAttribute("href"));
+    MailTestMode.confirm(real, (text, title) => new VerifyPrompt().show(text, title, {
+        cancel: { class: "secondary", value: "Abbrechen" },
+        confirm: { class: "primary", value: "An Test-Adresse senden" }
+    })).then(go => { if (go) location.href = href; });
+}, true);
 
 document.addEventListener("click", event => {
     const button = event.target.closest("[data-route]");

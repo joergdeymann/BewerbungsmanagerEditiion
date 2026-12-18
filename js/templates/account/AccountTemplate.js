@@ -400,11 +400,45 @@ export class AccountTemplate {
                     </fieldset>`,
                 text: "Änderungen gelten sofort. Abbestellen geht auch über den Link am Ende jeder dieser E-Mails."
             })}
+            ${this.mailTestCard(me)}
             ${this.card({
                 title: "E-Mails, die immer kommen",
                 body: `<ul class="account-list">${AccountTemplate.REQUIRED_MAILS.map(item => `<li>${esc(item)}</li>`).join("")}</ul>`,
                 text: "Diese Nachrichten brauchst du für dein Konto und deinen Vertrag - sie lassen sich deshalb nicht abbestellen."
             })}`;
+    }
+
+    /**
+     * Testmodus für Bewerbungs-Mails: Mails an Firmen und Ansprechpartner gehen an eine bestätigte Test-Adresse.
+     * Eigene Konto-Adresse gilt sofort, jede andere bekommt einen Code.
+     */
+    mailTestCard(me) {
+        const test = me.mailTest ?? {};
+        const badge = test.enabled ? ["warn", "Testmodus an"] : test.email ? ["neutral", "Aus"] : ["neutral", "Nicht eingerichtet"];
+        const addressForm = `
+            <p class="account-card-text">${test.email ? "Andere Test-Adresse eintragen:" : "Test-Adresse eintragen (z.B. deine eigene):"}</p>
+            <form id="accountMailTestForm" class="url-input-row account-mail-test-form">
+                <input type="email" id="accountMailTestEmail" required placeholder="${esc(me.email ?? "test@beispiel.de")}" value="${esc(test.pendingEmail || "")}" aria-label="Test-Adresse">
+                <button type="submit" class="secondary">Eintragen</button>
+            </form>`;
+        const codeForm = test.pendingEmail ? `
+            <p class="account-card-text">Code aus der E-Mail an <strong>${esc(test.pendingEmail)}</strong>:</p>
+            <form id="accountMailTestVerifyForm" class="url-input-row account-inline-form">
+                <input id="accountMailTestCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" required aria-label="Code">
+                <button type="submit" class="primary">Bestätigen</button>
+            </form>` : "";
+        const current = test.email ? `
+            <label class="data-option account-check">
+                <input type="checkbox" id="accountMailTestEnabled" ${test.enabled ? "checked" : ""}>
+                <span><strong>Testmodus an</strong><small>Bewerbungs-Mails gehen an ${esc(test.email)} statt an die Firma</small></span>
+            </label>` : "";
+        return this.card({
+            title: "Testmodus für Bewerbungs-Mails",
+            badge,
+            body: `${current}${addressForm}${codeForm}`,
+            text: "Im Testmodus öffnen \"E-Mail öffnen\" beim Anschreiben und die Mail-Links bei Ansprechpartnern eine E-Mail an deine Test-Adresse statt an die Firma - so kannst du Text und Anhänge gefahrlos ausprobieren. Vor jedem Versand erscheint ein Hinweis. Deine Konto-Adresse gilt sofort als bestätigt, jede andere Adresse bekommt einen Code per E-Mail.",
+            actions: test.email ? `<button type="button" class="secondary" id="accountMailTestRemove">Test-Adresse entfernen</button>` : ""
+        });
     }
 
     /** Läuft gerade eine bezahlte, nicht gekündigte Zeit (dann kann gekündigt werden)? */

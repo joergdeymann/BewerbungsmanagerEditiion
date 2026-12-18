@@ -895,3 +895,11 @@ input.cover-letter__text-title:focus {
    display: block;
    color: var(--text-muted, #64748b);
 }
+
+/* Testmodus für Bewerbungs-Mails: Hinweis unter "An" */
+.cover-letter__hint--test {
+   padding: 6px 10px;
+   border-radius: 6px;
+   background: #fef3c7;
+   color: #92400e;
+}

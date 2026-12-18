@@ -48,6 +48,10 @@ export class AccountConstants {
     static MAIL_LIMIT_IP = 10;
     static MAIL_LIMIT_EMAIL = 5;
     static MAIL_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+
+    // Testmodus für Bewerbungs-Mails (Mein Konto → E-Mails): Bestätigungscode an die Test-Adresse
+    static MAIL_TEST_CODE_TTL_MS = 30 * 60 * 1000;
+    static MAIL_TEST_CODE_TRIES = 5;
     // Anmeldeversuche je IP
     static LOGIN_LIMIT_IP = 60;
     static LOGIN_LIMIT_WINDOW_MS = 15 * 60 * 1000;

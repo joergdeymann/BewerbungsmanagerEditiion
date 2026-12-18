@@ -5,7 +5,7 @@ import { FormatUtils } from "../../utils/FormatUtils.js";
 
 export class JobTemplate extends DetailBaseTemplate {
 
-    render(application) {
+    render(application, skills = []) {
 
         const workLocation = this.workLocationText(application);
 
@@ -80,7 +80,7 @@ export class JobTemplate extends DetailBaseTemplate {
                 <section class="section-body">
                     <div class="field field-ultra-wide">
                         <label>Badges</label>
-                        <p>${this.badges(application.job?.tags)}</p>
+                        <p>${this.skillBadges(application.job?.tags, skills)}</p>
                     </div>
                     ${application.job?.intro?.length ? `
                     <div class="field field-ultra-wide">

@@ -285,3 +285,5 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   Ablage jobboards/<portal>/<name>.html + .json. Umgebung: TESTDATA_GITHUB_TOKEN, TESTDATA_GITHUB_REPO, TESTDATA_GITHUB_BRANCH.
 - Ab App 1.00.0104 / Server 1.00.0019: .json einer Beispielseite zusätzlich `text` (gelesene Zeilen ohne Profil-Hinweise,
   max. 600 Zeilen à 2000 Zeichen); GET /jobboard-samples liefert statt `text` nur `textLines` (Anzahl).
+- Ab App 1.00.0105 / Server 1.00.0020: Konto (data/accounts) zusätzlich `mailTest: { enabled, email, pending?: { email, codeHash, expires, tries } }`
+  (Testmodus für Bewerbungs-Mails); /api/account/me liefert `mailTest: { enabled, email, pendingEmail }`. Im Browser: js/store/MailTestMode.js.

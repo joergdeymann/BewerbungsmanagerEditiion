@@ -55,3 +55,7 @@
 .tag-badge--slate { background: #e2e8f0; color: #334155; border-color: #cbd5e1; }
 .tag-badge--brown { background: #ede9fe; color: #78350f; border-color: #d6d3d3; }
 .tag-badge--neutral { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+
+/* Kenntnis als Link (Klick öffnet sie in Einstellungen → Kenntnisse) */
+a.tag-badge--link { text-decoration: none; cursor: pointer; }
+a.tag-badge--link:hover { border-color: currentColor; }

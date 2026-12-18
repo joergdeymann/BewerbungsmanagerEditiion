@@ -266,6 +266,37 @@ const oneClickPost = await fetch(`${base}/api/mail/unsubscribe?t=service&k=${enc
 const oneClickWrong = await fetch(`${base}/api/mail/unsubscribe?t=service&k=${encodeURIComponent(mailAccount.id + ".falsch-falsch-falsch-falsch")}`, { method: "POST", body: "List-Unsubscribe=One-Click" });
 const mailMeAfter = await phone.call("/api/account/me", null, "GET");
 
+// Testmodus für Bewerbungs-Mails: eigene Adresse sofort, fremde nur mit Code; Fehlversuche begrenzt
+// (Mail-Grenze je Adresse/IP hier nicht mitzählen - die folgenden Tests rechnen damit)
+const savedLimiters = [handler.mailIpLimiter, handler.mailLimiter];
+handler.mailIpLimiter = handler.mailLimiter = { allow: () => true };
+const testOwn = await phone.call("/api/account/mail-test/start", { email: "Joerg@Example.de" });
+const testOnWithout = await new Browser().call("/api/account/mail-test", { enabled: true });
+const testOn = await phone.call("/api/account/mail-test", { enabled: true });
+const mailsBeforeTest = mails.length;
+const testOther = await phone.call("/api/account/mail-test/start", { email: "test@firma-test.de" });
+const testMail = mails[mails.length - 1];
+const testCode = /Bestätigungscode: (\d{6})/.exec(testMail?.text ?? "")?.[1];
+const testWrong = await phone.call("/api/account/mail-test/verify", { code: testCode === "000000" ? "111111" : "000000" });
+const testMeMid = await phone.call("/api/account/me", null, "GET");
+const testOk = await phone.call("/api/account/mail-test/verify", { code: testCode });
+const testAgain = await phone.call("/api/account/mail-test/verify", { code: testCode });
+const testOff = await phone.call("/api/account/mail-test", { enabled: false });
+const testRemoved = await phone.call("/api/account/mail-test", { remove: true });
+const testOnNoAddress = await phone.call("/api/account/mail-test", { enabled: true });
+const mailTestOk = (testOwn.body.mailTest?.email === "joerg@example.de" && !testOwn.body.mailTest.enabled && testOnWithout.status === 401 && testOn.body.mailTest.enabled
+    && mails.length === mailsBeforeTest + 1 && testMail.to === "test@firma-test.de" && testCode && testOther.body.mailTest.pendingEmail === "test@firma-test.de"
+    && testOther.body.mailTest.email === "joerg@example.de" && testWrong.status === 400 && testMeMid.body.mailTest.email === "joerg@example.de"
+    && testOk.body.mailTest?.email === "test@firma-test.de" && testOk.body.mailTest.enabled && testAgain.status === 400
+    && !testOff.body.mailTest.enabled && testRemoved.body.mailTest.email === "" && testOnNoAddress.status === 400);
+let testLocked = null;
+await phone.call("/api/account/mail-test/start", { email: "test2@firma-test.de" });
+for (let i = 0; i < 6; i++) testLocked = await phone.call("/api/account/mail-test/verify", { code: "999999" });
+const mailTestLockOk = testLocked.status === 429;
+await phone.call("/api/account/mail-test", { remove: true });
+
+[handler.mailIpLimiter, handler.mailLimiter] = savedLimiters;
+
 // Anmelden per Link + Code-App (zweiter Faktor)
 await pc.call("/api/account/start", { email: "joerg@example.de" });
 const link2 = await pc.call("/api/account/link", { token: tokenFromMail() });
@@ -481,6 +512,8 @@ server.close();
 await fs.rm(tempDir, { recursive: true, force: true });
 
 const checks = [
+    ["Testmodus Bewerbungs-Mails: eigene Adresse ohne Code, fremde nur mit Code (falsch abgelehnt, nur einmal), an/aus/entfernen, nur angemeldet", mailTestOk],
+    ["Testmodus Bewerbungs-Mails: nach 5 Fehlversuchen gesperrt", mailTestLockOk],
     ["Admin: Löschung am folgt Bezahlt bis (+60 Tage), leer bei leerem Bezahlt bis", plannedOk],
     ["Freigabe: Admin ändert nur mit Erlaubnis des Benutzers (Felder, höchstens 30 Tage), Mail an alte und neue Adresse, zurückziehen sperrt wieder", consentOk],
     ["CBOR: Map, Liste, negative Zahlen, Bytes, true", cborOk],

@@ -75,7 +75,7 @@ AI/
     │   ├── edit/         # EditNavigationEvent.js
     │   ├── overview/     # OverviewEvent.js, OverviewFilterEvent.js, OverviewListEvent.js
     │   └── skills/       # SkillsEvent.js
-    ├── store/             # Caching und IndexedDB-Wrapper (AppDB, AppCache, LocalDB, SkillDB, SkillCache),
+    ├── store/             # Caching und IndexedDB-Wrapper (AppDB, AppCache, LocalDB, SkillDB, SkillCache), MailTestMode (Testmodus Bewerbungs-Mails),
     │                      #   StoreEvents.js (Änderungen melden, gelöschte Ids merken), SyncService.js (Abgleich)
     ├── io/               # Seitenimport: ImportJobPage.js (Anzeigenbereich, Rohzeilen, Links), ImportInbox.js (Übergabe Bookmarklet -> Import-Reiter), CompanySubpages.js (Links zu Kontakt, Team, Karriere, Impressum auf der Firmenseite), ImageCollector.js (Bilder einer Seite), ContactImageMatcher.js (Bilder den Ansprechpartnern zuordnen), BookmarkletBuilder.js (Lesezeichen-Link), BackupFile.js (Format der Datensicherung)
     ├── models/           # Datenmodelle (Application-, App-, Branch-, Company-, Contact-, Skill-, Wage-, WorkModel, WorkDayModel …)

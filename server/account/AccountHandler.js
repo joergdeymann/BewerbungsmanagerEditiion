@@ -688,6 +688,9 @@ export class AccountHandler {
             "POST /api/account/admin-access": body => this.grantAdminAccess(req, body),
             "POST /api/account/admin-access/revoke": () => this.revokeAdminAccess(req),
             "POST /api/account/mail-settings": body => this.mailSettings(req, body),
+            "POST /api/account/mail-test/start": body => this.mailTestStart(req, body),
+            "POST /api/account/mail-test/verify": body => this.mailTestVerify(req, body),
+            "POST /api/account/mail-test": body => this.mailTestSet(req, body),
             "POST /api/account/mail/unsubscribe": body => this.unsubscribe(body)
         };
 
@@ -754,7 +757,8 @@ export class AccountHandler {
                 ? { at: account.cancelled.at, deleteData: account.cancelled.deleteData } : null,
             adminAccess: this.activeAdminAccess(account),
             adminChanges: (account.adminChanges ?? []).slice(0, 5),
-            mailTopics: MailPreferences.topics(account)
+            mailTopics: MailPreferences.topics(account),
+            mailTest: AccountHandler.mailTestState(account, this.now())
         };
     }
 
@@ -766,6 +770,91 @@ export class AccountHandler {
         const topics = body?.topics && typeof body.topics === "object" ? body.topics : {};
         const changes = Object.fromEntries(Object.entries(topics).map(([id, enabled]) => [String(id), Boolean(enabled)]));
         return { mailTopics: await MailPreferences.set(this.accounts, account.id, changes) };
+    }
+
+    // ---------- Testmodus für Bewerbungs-Mails (Mein Konto → E-Mails) ----------
+    //
+    // Am Konto: mailTest = { enabled, email (bestätigte Test-Adresse), pending: { email, codeHash, expires, tries } }.
+    // Ist er an, öffnet die App Bewerbungs-Mails ("E-Mail öffnen", Mail an Ansprechpartner) an die Test-Adresse statt
+    // an die Firma - mit Hinweis vor jedem Versand. Die eigene Konto-Adresse gilt als bestätigt, jede andere bekommt
+    // einen Code (so lässt sich keine fremde Adresse eintragen).
+
+    static mailTestState(account, now = Date.now()) {
+        const test = account?.mailTest ?? {};
+        const pending = test.pending && test.pending.expires > now ? test.pending.email : "";
+        return { enabled: Boolean(test.enabled && test.email), email: test.email ?? "", pendingEmail: pending };
+    }
+
+    async mailTestStart(req, body) {
+        const account = this.requireAccount(req);
+        const email = AccountStore.normalizeEmail(body?.email);
+        if (!email) throw new AccountError(400, "Bitte eine gültige E-Mail-Adresse eingeben.");
+        if (email === account.email) {
+            await this.accounts.update(account.id, data => { data.mailTest = { enabled: data.mailTest?.enabled ?? false, email }; });
+            return { mailTest: AccountHandler.mailTestState(await this.accounts.get(account.id), this.now()) };
+        }
+        if (!this.mailIpLimiter.allow(AccessControl.clientIp(req)) || !this.mailLimiter.allow(email)) {
+            throw new AccountError(429, "Zu viele E-Mails angefordert. Bitte später erneut versuchen.");
+        }
+        const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+        await this.accounts.update(account.id, data => {
+            data.mailTest = {
+                enabled: data.mailTest?.enabled ?? false,
+                email: data.mailTest?.email ?? "",
+                pending: { email, codeHash: AccountStore.hash(code), expires: this.now() + AccountConstants.MAIL_TEST_CODE_TTL_MS, tries: 0 }
+            };
+        });
+        const { origin } = AccessControl.appOrigin(req);
+        const minutes = Math.round(AccountConstants.MAIL_TEST_CODE_TTL_MS / 60000);
+        await this.mailer.send({
+            to: email,
+            subject: "Test-Adresse bestätigen - Bewerbungsmanager",
+            ...MailLayout.compose({
+                origin,
+                lines: [
+                    `${account.email} möchte diese Adresse im Bewerbungsmanager als Test-Adresse eintragen: Im Testmodus gehen Bewerbungs-Mails an diese Adresse statt an die Firma.`,
+                    "",
+                    `Bestätigungscode: ${code}`,
+                    "",
+                    `Der Code ist ${minutes} Minuten gültig. Falls du das nicht angefordert hast, kannst du diese E-Mail einfach ignorieren.`
+                ]
+            })
+        });
+        return { mailTest: AccountHandler.mailTestState(await this.accounts.get(account.id), this.now()) };
+    }
+
+    async mailTestVerify(req, body) {
+        const account = this.requireAccount(req);
+        const code = String(body?.code ?? "").replace(/\s+/g, "");
+        let result = "missing";
+        await this.accounts.update(account.id, data => {
+            const pending = data.mailTest?.pending;
+            if (!pending || pending.expires <= this.now()) { result = "missing"; return; }
+            if (pending.tries >= AccountConstants.MAIL_TEST_CODE_TRIES) { result = "locked"; return; }
+            if (/^\d{6}$/.test(code) && AccountStore.hash(code) === pending.codeHash) {
+                data.mailTest = { enabled: true, email: pending.email };
+                result = "ok";
+                return;
+            }
+            pending.tries++;
+            result = "wrong";
+        });
+        if (result === "missing") throw new AccountError(400, "Kein gültiger Code angefordert - bitte die Adresse erneut eintragen.");
+        if (result === "locked") throw new AccountError(429, "Zu viele Fehlversuche - bitte die Adresse erneut eintragen.");
+        if (result === "wrong") throw new AccountError(400, "Der Code stimmt nicht.");
+        return { mailTest: AccountHandler.mailTestState(await this.accounts.get(account.id), this.now()) };
+    }
+
+    /** { enabled: true|false } schaltet um (nur mit bestätigter Adresse), { remove: true } löscht die Test-Adresse. */
+    async mailTestSet(req, body) {
+        const account = this.requireAccount(req);
+        if (body?.remove) {
+            await this.accounts.update(account.id, data => { delete data.mailTest; });
+        } else {
+            if (body?.enabled && !account.mailTest?.email) throw new AccountError(400, "Bitte zuerst eine Test-Adresse eintragen und bestätigen.");
+            await this.accounts.update(account.id, data => { if (data.mailTest) data.mailTest.enabled = Boolean(body?.enabled); });
+        }
+        return { mailTest: AccountHandler.mailTestState(await this.accounts.get(account.id), this.now()) };
     }
 
     /**

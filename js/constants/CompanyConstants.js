@@ -76,7 +76,7 @@ export class CompanyConstants {
         'personen', 'übersicht', 'commitment', 'was wir tun',
         'folgen', 'nachricht', 'produkte',
         // Link unter der Adresse eines Standorts (LinkedIn-Info-Seite)
-        'wegbeschreibung', 'route planen', 'anfahrt planen', 'get directions'
+        'wegbeschreibung', 'route planen', 'anfahrt planen', 'get directions', 'primär', 'primary'
     ]);
 
     // Trenner und Reste der Seitenkopfzeile, die nicht zur Beschreibung gehoeren.

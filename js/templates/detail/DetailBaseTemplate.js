@@ -1,3 +1,5 @@
+import { SkillAliasConstants } from "../../constants/SkillAliasConstants.js";
+import { SkillConstants } from "../../constants/SkillConstants.js";
 import { HtmlUtils } from "../../utils/HtmlUtils.js";
 
 export class DetailBaseTemplate {
@@ -26,6 +28,26 @@ export class DetailBaseTemplate {
 
         return items
             .map(item => `<span class="tag-badge">${HtmlUtils.escape(item)}</span>`)
+            .join(" ");
+    }
+
+    /**
+     * Kenntnisse als Badges in der Farbe der eigenen Einstufung; ein Klick öffnet die Kenntnis in den Einstellungen
+     * (Einstellungen → Kenntnisse, #/skills/<name>) zum Einstufen.
+     * @param {string[]} items Kenntnisse.
+     * @param {object[]} [skills] Eigene Kenntnisse (SkillModel).
+     */
+    skillBadges(items, skills = []) {
+        if (!items?.length) {
+            return "—";
+        }
+        return items
+            .map(item => {
+                const skill = skills.find(entry => entry.matches(item));
+                const levelClass = skill ? SkillConstants.getClass(skill.level) : "";
+                const label = skill?.name || SkillAliasConstants.resolve(item) || item;
+                return `<a class="tag-badge tag-badge--link ${levelClass}" href="#/skills/${encodeURIComponent(item)}" title="In den Kenntnissen einstufen">${HtmlUtils.escape(label)}</a>`;
+            })
             .join(" ");
     }
 
