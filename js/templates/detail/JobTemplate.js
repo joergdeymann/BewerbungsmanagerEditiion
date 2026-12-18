@@ -1,3 +1,4 @@
+import { BenefitConstants } from "../../constants/BenefitConstants.js";
 import { ProfessionConstants } from "../../constants/ProfessionConstants.js";
 import { DetailBaseTemplate } from "./DetailBaseTemplate.js";
 import { HtmlUtils } from "../../utils/HtmlUtils.js";
@@ -52,7 +53,7 @@ export class JobTemplate extends DetailBaseTemplate {
                     <div class="field-column">
                         <div class="field">
                             <label>Gehalt</label>
-                            <p>${this.wageRangeText(application.job?.wage?.yearly, application.job?.wage)}</p>
+                            ${this.wageWithExtras(application)}
                         </div>
                         ${application.job?.wage?.tariff ? `
                         <div class="field">
@@ -61,12 +62,12 @@ export class JobTemplate extends DetailBaseTemplate {
                         </div>` : ""}
                         <div class="field">
                             <label>Urlaubsgeld</label>
-                            <p>${HtmlUtils.escape(FormatUtils.formatCurrency(application.job?.wage?.holiday) || "—")}</p>
+                            <p>${HtmlUtils.escape(FormatUtils.formatCurrency(application.job?.wage?.holiday) || this.extraMentioned(application, "Urlaubsgeld"))}</p>
                             ${this.holidayNote(application)}
                         </div>
                         <div class="field">
                             <label>Weihnachtsgeld</label>
-                            <p>${HtmlUtils.escape(FormatUtils.formatCurrency(application.job?.wage?.christmas) || "—")}</p>
+                            <p>${HtmlUtils.escape(FormatUtils.formatCurrency(application.job?.wage?.christmas) || this.extraMentioned(application, "Weihnachtsgeld"))}</p>
                         </div>
                     </div>
                     <div class="field-column">
@@ -150,6 +151,27 @@ export class JobTemplate extends DetailBaseTemplate {
         return notes
             .map(note => `<p class="muted">${HtmlUtils.escape(note)}</p>`)
             .join("");
+    }
+
+    /** Vergütungs-Benefits der Anzeige (BenefitConstants, Rubrik "Vergütung"): 13. Gehalt, Bonus, Sonderzahlung ... */
+    wageExtras(application) {
+        const rubric = BenefitConstants.BENEFIT_TAGS.find(entry => entry.label === "Vergütung")?.tags ?? [];
+        const tags = application.benefits?.tags ?? [];
+        return rubric.filter(tag => tags.includes(tag));
+    }
+
+    /** Gehalt mit den Zusatzleistungen darunter ("13. Gehalt", "Bonus") - auch ohne genannten Betrag. */
+    wageWithExtras(application) {
+        const wage = this.wageRangeText(application.job?.wage?.yearly, application.job?.wage);
+        const extras = this.wageExtras(application).filter(tag => !["Urlaubsgeld", "Weihnachtsgeld"].includes(tag));
+        if (!extras.length) return `<p>${wage}</p>`;
+        if (wage === "—") return `<p>${HtmlUtils.escape(extras.join(", "))}</p><p class="muted">Betrag nicht genannt</p>`;
+        return `<p>${wage}</p><p class="muted">zusätzlich: ${HtmlUtils.escape(extras.join(", "))}</p>`;
+    }
+
+    /** Urlaubs-/Weihnachtsgeld ohne Betrag, aber in der Anzeige genannt. */
+    extraMentioned(application, tag) {
+        return this.wageExtras(application).includes(tag) ? "ja (Betrag nicht genannt)" : "—";
     }
 
     // Adresse der Arbeitsstelle - fehlen Angaben, wird die Firmenadresse verwendet.

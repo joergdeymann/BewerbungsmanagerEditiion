@@ -21,7 +21,9 @@ export class CoverLetterTemplate {
 
     /** Platzhalter in "Bewerbung & Ausgabe"; der Inhalt kommt nach dem Laden der eigenen Angaben. */
     static placeholder() {
+        // Ohne eigene Unterlagen für die KI (und ohne Entwurf) bleibt der ganze Bereich unsichtbar (CoverLetterSectionEvent)
         return `
+            <div data-cl-block hidden>
             <div class="section-header">
                 <div>
                     <span class="section-icon">✍️</span>
@@ -34,7 +36,8 @@ export class CoverLetterTemplate {
             <div id="coverLetterGenerator" class="cover-letter section-body" aria-live="polite">
                 <p class="muted">Wird geladen ...</p>
             </div>
-            <div id="coverLetterDialogs" class="cover-letter"></div>`;
+            <div id="coverLetterDialogs" class="cover-letter"></div>
+            </div>`;
     }
 
     static money(cents) {

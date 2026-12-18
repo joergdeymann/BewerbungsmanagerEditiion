@@ -730,6 +730,15 @@ for (const [label, ok] of benefitChecks) {
             !vrg.benefits.content.some(line => boxWords.includes(line)) && vrg.benefits.content.length === 3
             && vrg.company.website === "http://www.vrg.de" && vrg.company.phone === "+4944139070" && vrg.company.industry === "IT-Dienstleistungen und IT-Beratung"
             && vrg.company.size === "201-500" && vrg.company.founded === "1965"],
+        ["Firmentext vor dem Kasten (mit Impressum-/Datenschutz-Link, \"--\") in die Firmenbeschreibung, Links weg, nicht bei den Benefits",
+            vrg.company.description.includes("Ein weiterer Schwerpunkt") && !vrg.company.description.includes("Impressum") && !vrg.company.description.includes("--")
+            && !vrg.benefits.content.some(line => /Schwerpunkt|Impressum|Datenschutz|^--$/.test(line))],
+        ["OLB: \"Team OLB – bist du dabei?\", \"Neugierig? Besuche uns auf ->\", \"kununu\", \"... was unsere Mitarbeitenden über uns sagen!\" nicht in der Firmenbeschreibung; \"sind ein Plus\" = wünschenswert",
+            (() => {
+                const olb2 = silent(() => new Analyzer().analyze("Softwareentwickler (m/w/d)\nOldenburgische Landesbank AG\nÜber OLB\nDie OLB ist eine der großen privaten Regionalbanken in Deutschland und begleitet ihre Kundinnen und Kunden seit 1869.\nTeam OLB – bist du dabei?\nNeugierig? Besuche uns auf ->\nkununu\nund schaue dir an, was unsere Mitarbeitenden über uns sagen!\nDein Profil\nErfahrung mit Java\nBankbetriebswirtschaftliche Kenntnisse, insbesondere im Wertpapiergeschäft, sind ein Plus"));
+                return olb2.company.description === "Die OLB ist eine der großen privaten Regionalbanken in Deutschland und begleitet ihre Kundinnen und Kunden seit 1869."
+                    && olb2.qualifications.preferred.content.some(line => line.includes("sind ein Plus")) && !olb2.qualifications.required.content.some(line => line.includes("ein Plus"));
+            })()],
         ["Hauptsitz ohne Land (\"Oldenburg, Oldenburg, Lower Saxony\") -> Ort Oldenburg, Deutschland",
             vrg.company.location?.city === "Oldenburg" && vrg.company.location?.country === "Deutschland"],
         ["Spezialgebiete als Spezialisierungen der Firma, letztes \"und\" getrennt",

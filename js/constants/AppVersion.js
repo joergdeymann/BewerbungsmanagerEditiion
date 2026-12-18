@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0107";
+    static VERSION = "1.00.0108";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,15 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0108", date: "2026-12-18", changes: [
+                "LinkedIn: Firmentext vor dem Firmenkasten (mit Impressum-/Datenschutz-Link und \"--\") gehört zur Firmenbeschreibung statt zu den Benefits; die Links selbst entfallen",
+                "Werbezeilen wie \"Team OLB – bist du dabei?\", \"Neugierig? Besuche uns auf ->\", \"kununu\" werden auch aus der Firmenbeschreibung entfernt",
+                "\"... sind ein Plus\" (auch \"Pluspunkt\", \"gerne gesehen\") zählt zu den wünschenswerten Kenntnissen",
+                "Stelle → Gehalt zeigt Vergütungs-Benefits (13. Gehalt, Bonus, Sonderzahlung ...), Urlaubs-/Weihnachtsgeld ohne Betrag als \"ja\"",
+                "\"Anschreiben generieren\" erscheint erst, wenn Unterlagen für die KI hochgeladen sind (oder schon ein Entwurf existiert)"
+            ]
+        },
         {
             version: "1.00.0107", date: "2026-12-18", changes: [
                 "Testmodus: Test-Adresse mit erfundener Beispieladresse als Platzhalter und Knopf \"Eigene E-Mail-Adresse verwenden\" (füllt die Konto-Adresse ein)",
