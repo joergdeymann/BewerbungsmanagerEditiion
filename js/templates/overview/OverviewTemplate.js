@@ -3,14 +3,14 @@ import { WorkModelConstants } from "../../constants/WorkModelConstants.js";
 
 export class OverviewTemplate {
 
-    create() {
+    create(trashCount = 0) {
         return `
-            ${this.createHeader()}
+            ${this.createHeader(trashCount)}
             ${this.createList()}
         `;
     }
 
-    createHeader() {
+    createHeader(trashCount = 0) {
         const statusOptions = this.createStatusOptions();
         const workModelOptions = this.createWorkModelOptions();
         const employmentTypeOptions = this.createEmploymentTypeOptions();
@@ -23,6 +23,16 @@ export class OverviewTemplate {
                 <button class="primary width8em" id="compact">
                     Compact
                 </button>
+
+                <button class="secondary" id="deleteMode" title="Mehrere Bewerbungen auswählen und in den Papierkorb legen">Bewerbungen löschen</button>
+                ${trashCount ? `<button class="secondary" data-route="#/papierkorb" title="Gelöschte Bewerbungen (30 Tage wiederherstellbar)">🗑 Papierkorb (${trashCount})</button>` : ""}
+
+                <div class="overview-select-bar" id="selectBar" hidden>
+                    <span id="selectCount">Bewerbungen anklicken, um sie auszuwählen</span>
+                    <button type="button" class="secondary" id="selectAll">Alle auswählen</button>
+                    <button type="button" class="danger" id="selectDelete" disabled>In den Papierkorb</button>
+                    <button type="button" class="secondary" id="selectDone">Fertig</button>
+                </div>
 
                 <div style="flex-basis: 100%;height:0;"></div>
                 <select id="statusFilter">

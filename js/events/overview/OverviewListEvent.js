@@ -8,6 +8,16 @@ export class OverviewListEvent {
     }
 
     bind(root) {
+        // Auswahl-Modus: Klick (oder Leertaste) auf eine Bewerbung wählt sie aus
+        root.querySelectorAll("[data-select-id]").forEach(card => {
+            card.onclick = () => this.view.toggleSelected(root, card.dataset.selectId);
+            card.onkeydown = event => {
+                if (event.key === " " || event.key === "Enter") {
+                    event.preventDefault();
+                    this.view.toggleSelected(root, card.dataset.selectId);
+                }
+            };
+        });
         this.bindView(root);
         this.bindEdit(root);
         this.bindAction(root);

@@ -13,6 +13,8 @@ export class AppModel {
         this.createDate = new Date().toISOString();
         this.status = "";
         this.updatedAt = "";
+        // Papierkorb: Zeitpunkt des Löschens (leer = aktiv); nach AppCache.TRASH_DAYS endgültig gelöscht
+        this.trashedAt = "";
         this.job = new JobModel();
         this.company = new CompanyModel();
 
@@ -33,6 +35,7 @@ export class AppModel {
             createDate: this.createDate,
             status: this.status,
             updatedAt: this.updatedAt,
+            trashedAt: this.trashedAt,
             job: this.job.data,
             company: this.company.data,
             contacts: this.contacts.map(contact => contact.data),
@@ -52,6 +55,7 @@ export class AppModel {
         this.createDate = raw.createDate ?? this.createDate;
         this.status = raw.status ?? this.status;
         this.updatedAt = raw.updatedAt ?? this.updatedAt;
+        this.trashedAt = raw.trashedAt ?? this.trashedAt;
         this.actionHistory = raw.actionHistory ?? this.actionHistory;
 
         if (raw.job) {

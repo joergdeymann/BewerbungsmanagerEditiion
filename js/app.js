@@ -11,6 +11,7 @@ import { EditView } from "./views/edit/EditView.js";
 import { SkillsView } from "./views/skills/SkillsView.js";
 import { DataView } from "./views/data/DataView.js";
 import { CalendarView } from "./views/calendar/CalendarView.js";
+import { TrashView } from "./views/overview/TrashView.js";
 import { AccountView } from "./views/account/AccountView.js";
 import { AiSettingsView } from "./views/settings/AiSettingsView.js";
 import { SettingsShellView } from "./views/settings/SettingsShellView.js";
@@ -54,6 +55,8 @@ await skillCache.load();
 
 const appcache = new AppCache(skillCache);
 await appcache.load();
+// Papierkorb: was länger als 30 Tage dort liegt, endgültig löschen
+appcache.purgeTrash().catch(() => {});
 
 // Konto: angemeldet -> Daten mit dem Server abgleichen (ohne Anmeldung bleibt alles nur in diesem Browser)
 const sync = new SyncService(appcache, skillCache);
@@ -85,6 +88,7 @@ const router = new Router(root, {
     "/edit/:id": (params) => new EditView(appcache, params.id),
     "/detail/:id": (params) => new DetailView(appcache, params.id, skillCache),
     "/kalender": () => new CalendarView(appcache),
+    "/papierkorb": () => new TrashView(appcache),
     // Einstellungen: gemeinsame Menüzeile (SettingsShellView), Seiten behalten ihre Adressen
     "/einstellungen": () => ({ render: () => { location.replace(SettingsShellView.last()); } }),
     "/skills": () => new SettingsShellView("#/skills", new SkillsView(skillCache), { loggedIn }),
@@ -148,7 +152,7 @@ new LegalController().footerLine().then(line => {
  */
 function updateActiveNav() {
     const hash = location.hash || "#/";
-    const area = hash === "#/" || hash.startsWith("#/detail") || hash.startsWith("#/edit") ? "#/"
+    const area = hash === "#/" || hash.startsWith("#/detail") || hash.startsWith("#/papierkorb") || hash.startsWith("#/edit") ? "#/"
         : ["#/skills", "#/ki", "#/data", "#/konto", "#/einstellungen"].some(route => hash.startsWith(route)) ? "#/einstellungen"
         : hash.startsWith("#/kalender") ? "#/kalender"
         : hash.startsWith("#/new") ? "#/new"

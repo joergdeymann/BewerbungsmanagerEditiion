@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0111";
+    static VERSION = "1.00.0112";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,13 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0112", date: "2026-12-18", changes: [
+                "Neue Bewerbung mit gleicher Firma und Stelle wie eine vorhandene: die vorhandene wird aktualisiert (Status, Verlauf, Dokumente und Anschreiben bleiben; Ansprechpartner, Quellen und Texte werden zusammengeführt)",
+                "Papierkorb: Gelöschte Bewerbungen bleiben 30 Tage wiederherstellbar (Übersicht → \"Papierkorb\"), danach werden sie endgültig gelöscht; einzeln endgültig löschen oder Papierkorb leeren",
+                "Übersicht → \"Bewerbungen löschen\": Kompaktansicht ohne Knöpfe, Bewerbungen per Klick auswählen (auch \"Alle auswählen\") und gemeinsam in den Papierkorb legen"
+            ]
+        },
         {
             version: "1.00.0111", date: "2026-12-18", changes: [
                 "Postleitzahl in allen Adressformularen (Firma, Arbeitsort, Absender, Rechnungsadresse): Eingabe einer deutschen PLZ setzt den Ort; passen Ort oder Straße nicht zur PLZ, erscheint eine Warnung - Speichern bleibt möglich"

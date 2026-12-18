@@ -289,3 +289,5 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
   (Testmodus für Bewerbungs-Mails); /api/account/me liefert `mailTest: { enabled, email, pendingEmail }`. Im Browser: js/store/MailTestMode.js.
 - Ab App 1.00.0110: Firma (company) zusätzlich `careerUrl` (Karriereportal, beim Import gefunden) und `emailFromImprint`
   (E-Mail nur aus dem Impressum; wird beim Ändern der E-Mail von Hand false).
+- Ab App 1.00.0112: Bewerbung zusätzlich `trashedAt` (ISO-Zeitpunkt; gesetzt = im Papierkorb, nach 30 Tagen endgültig
+  gelöscht - AppCache.purgeTrash beim Start). Wird wie jede Änderung abgeglichen.
