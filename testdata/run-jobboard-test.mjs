@@ -291,6 +291,18 @@ if (JSDOM) {
         !/Beispielnutzer|me\.jpg|Erika|Profil passt|Mitbewerber|track\(\)|data-tracking/.test(cleaned) && cleaned.includes("application/ld+json")
         && cleanedResult.text.includes("Entwicklung von Webanwendungen mit JavaScript") && cleanedResult.lines[0] === "Softwareentwickler & Webentwickler (m/w/d)");
 
+    // Ganze Seite in einer Hülle mit wenigen Kindern (wie LinkedIn): die Hülle enthält irgendwo "Premium" -
+    // darf nicht als Profil-Hinweis entfernt werden; die Anzeige steckt in einer Seitenleiste/einem Dialog -
+    // dann nur schonend bereinigen
+    const jobText = "Wir entwickeln Kernbanksysteme in COBOL und Oracle SQL für unsere Kundinnen und Kunden.";
+    const wrapped = `<html><body><div id="app"><div class="shell"><p>Premium testen</p>
+        <div role="dialog" class="jobs-search__job-details"><h1>Softwareentwickler Kernbanksysteme (m/w/d)</h1><p>${jobText}</p>
+        <p>Sie haben Erfahrung mit Unix/Linux und arbeiten gerne im Team mit anderen Entwicklern.</p></div></div></div>
+        <nav class="global-nav">Max Beispielnutzer</nav></body></html>`;
+    const wrappedClean = SampleCollector.clean(wrapped, ["Softwareentwickler Kernbanksysteme (m/w/d)", jobText, "Sie haben Erfahrung mit Unix/Linux und arbeiten gerne im Team mit anderen Entwicklern."]);
+    check("Bereinigt: Anzeige bleibt auch, wenn die Seite in einer Hülle oder einem Dialog steckt (LinkedIn)",
+        wrappedClean.includes(jobText) && wrappedClean.includes("Unix/Linux") && !/Premium testen/.test(wrappedClean));
+
     // Beispielseiten echter Portale (vom Benutzer gespeichert): jede muss Titel und Text liefern
     const samplesDir = new URL("./jobboards/", import.meta.url);
     if (fs.existsSync(samplesDir)) {

@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0102";
+    static VERSION = "1.00.0103";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,11 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0103", date: "2026-12-18", changes: [
+                "Fehler behoben: Beim Bereinigen der Beispielseiten ging bei LinkedIn die ganze Anzeige verloren (nur das Menü blieb). Profil-Hinweise werden jetzt nur noch im kleinsten Absatz entfernt, und fehlt danach Text der Anzeige, wird nur schonend bereinigt"
+            ]
+        },
         {
             version: "1.00.0102", date: "2026-12-18", changes: [
                 "Adminbereich → Einrichtung: neuer Schritt \"Testdaten-Repository (optional)\" mit Anleitung für den GitHub-Schlüssel, die Umgebungsvariablen in Plesk (auch die optionalen) und Knopf zum Prüfen der Verbindung",

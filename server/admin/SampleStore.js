@@ -108,6 +108,9 @@ export class SampleStore {
     static slug(url) {
         try {
             const parsed = new URL(url);
+            // Suchergebnis mit geöffneter Anzeige (LinkedIn: currentJobId) - nach der Anzeige benennen
+            const jobId = (parsed.searchParams.get("currentJobId") ?? parsed.searchParams.get("jk") ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 30);
+            if (jobId) return `job-${jobId.toLowerCase()}`;
             // letzter Teil der Adresse, sonst Suchteil ("stellenangebote--koch-osnabrueck--77-inline")
             const last = parsed.pathname.split("/").filter(Boolean).pop() ?? "";
             const part = (last || parsed.search).toLowerCase().replace(/\.html?$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
