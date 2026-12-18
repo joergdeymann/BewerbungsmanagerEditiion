@@ -1,0 +1,182 @@
+// testdata/run-jobboard-test.mjs
+// Prüft den Import von Jobbörsen und Karriereseiten: Erkennung der Portale (shared/JobBoardConstants.js), was der
+// Server abrufen darf (Jobbörsen nur über das Lesezeichen), strukturierte Stellendaten (schema.org JobPosting) und
+// die Arbeitsagentur über die Schnittstelle ihrer Jobsuche. Der HTML-Teil braucht jsdom (npm install --no-save jsdom).
+// Beispielseiten echter Portale: testdata/jobboards/<portal>/*.html (werden automatisch mitgeprüft, wenn vorhanden).
+import fs from "node:fs";
+import path from "node:path";
+import { JobBoardConstants } from "../shared/JobBoardConstants.js";
+import { ImportSource } from "../js/utils/ImportSource.js";
+import { ProxyHandler } from "../server/ProxyHandler.js";
+import { JobBoardHandler } from "../server/JobBoardHandler.js";
+import { Analyzer } from "../js/analysis/Analyzer.js";
+import { Improvements } from "../server/admin/Improvements.js";
+import os from "node:os";
+
+const checks = [];
+const check = (label, ok) => checks.push([label, !!ok]);
+const quiet = fn => { const log = console.log; console.log = () => {}; try { return fn(); } finally { console.log = log; } };
+const analyze = text => quiet(() => new Analyzer().analyze(text));
+
+// ---------- Portale erkennen ----------
+const find = url => JobBoardConstants.find(url)?.id ?? "";
+check("Portale: StepStone, Indeed (de.indeed.com), XING, Arbeitsagentur, LinkedIn, Personio erkannt",
+    find("https://www.stepstone.de/stellenangebote--Entwickler-Osnabrueck--123-inline.html") === "stepstone"
+    && find("https://de.indeed.com/viewjob?jk=abc") === "indeed" && find("https://www.xing.com/jobs/osnabrueck-1") === "xing"
+    && find("https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1002716922-S") === "arbeitsagentur"
+    && find("https://www.linkedin.com/jobs/view/1") === "linkedin" && find("https://firma.jobs.personio.de/job/1") === "personio"
+    && find("https://www.example.de/karriere") === "" && find("kein link") === "");
+check("Server-Abruf: Jobbörsen (auch LinkedIn) nein, Karriereseiten und Firmen-Websites ja",
+    !JobBoardConstants.serverFetchAllowed("https://www.linkedin.com/jobs/view/1") && !JobBoardConstants.serverFetchAllowed("https://www.linkedin.com/company/x/about/")
+    && !JobBoardConstants.serverFetchAllowed("https://www.stepstone.de/x") && !JobBoardConstants.serverFetchAllowed("https://de.indeed.com/viewjob?jk=1")
+    && JobBoardConstants.serverFetchAllowed("https://firma.jobs.personio.de/job/1") && JobBoardConstants.serverFetchAllowed("https://www.example.de/"));
+check("Arbeitsagentur: Referenznummer aus Pfad und ?id=, sonst leer",
+    JobBoardConstants.arbeitsagenturRef("https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1002716922-S") === "10001-1002716922-S"
+    && JobBoardConstants.arbeitsagenturRef("https://www.arbeitsagentur.de/jobsuche/suche?id=12345-ABCDEF-S") === "12345-ABCDEF-S"
+    && JobBoardConstants.arbeitsagenturRef("https://www.arbeitsagentur.de/jobsuche/suche?was=Koch") === ""
+    && JobBoardConstants.arbeitsagenturRef("https://www.example.de/jobsuche/jobdetail/10001-1002716922-S") === "");
+check("Quelle der übernommenen Texte: Portalname",
+    ImportSource.label({ url: "https://www.stepstone.de/x" }) === "StepStone · Stelle" && ImportSource.label({ url: "https://firma.jobs.personio.de/job/1" }) === "Personio · Karriereseite"
+    && ImportSource.label({ url: "https://www.arbeitsagentur.de/jobsuche/jobdetail/1-2-S" }) === "Arbeitsagentur · Stelle");
+
+// ---------- Server: Jobbörsen nicht abrufen ----------
+const fakeRes = () => { const r = { status: 0, body: "" }; r.writeHead = s => { r.status = s; }; r.end = b => { r.body = String(b ?? ""); }; return r; };
+const fakeReq = { headers: { host: "localhost", "sec-fetch-site": "same-origin" }, socket: { remoteAddress: "127.0.0.1" } };
+let fetched = 0;
+const proxy = new ProxyHandler({ safeFetch: { fetchText: async () => { fetched++; return { status: 200, text: "<html></html>" }; } } });
+const blockedRes = fakeRes();
+await proxy.handleFetchUrl(fakeReq, blockedRes, new URL("http://localhost/api/fetch-url?url=" + encodeURIComponent("https://www.stepstone.de/stellenangebote--x--1-inline.html")));
+const allowedRes = fakeRes();
+await proxy.handleFetchUrl(fakeReq, allowedRes, new URL("http://localhost/api/fetch-url?url=" + encodeURIComponent("https://firma.jobs.personio.de/job/1")));
+check("Server lehnt StepStone ab (Hinweis aufs Lesezeichen), Karriereseite wird abgerufen", blockedRes.status === 403 && blockedRes.body.includes("Lesezeichen") && allowedRes.status === 200 && fetched === 1);
+
+// ---------- Server: Arbeitsagentur ----------
+const aaCalls = [];
+const aaData = {
+    stellenangebotsTitel: "Koch / Köchin (m/w/d)", firma: "Gasthaus Muster GmbH",
+    stellenlokationen: [{ adresse: { strasse: "Hauptstraße 5", plz: "49074", ort: "Osnabrück", region: "Niedersachsen", land: "Deutschland" } }, { adresse: { plz: "49076", ort: "Bissendorf" } }],
+    arbeitszeitmodelle: ["VOLLZEIT", "SCHICHT_NACHTARBEIT_WOCHENENDE"], verguetungsangabe: "Tarif",
+    stellenangebotsBeschreibung: "Wir suchen ab sofort einen Koch.\n\nIhre Aufgaben:\nZubereitung der Speisen\n\nKontakt: Frau Muster, Tel. 0541 123456",
+    referenznummer: "10001-1002716922-S", geheim: "nicht weitergeben"
+};
+const aaHandler = new JobBoardHandler({ fetch: async (url, options) => { aaCalls.push({ url, options }); return url.endsWith("TUFOR0VM") ? { status: 404, ok: false, text: async () => "" } : { status: 200, ok: true, text: async () => JSON.stringify(aaData) }; } });
+const aaRes = fakeRes();
+await aaHandler.handle(fakeReq, aaRes, new URL("http://localhost/api/jobboard/arbeitsagentur?refnr=10001-1002716922-S"));
+const aaJob = JSON.parse(aaRes.body).job ?? {};
+const badRes = fakeRes();
+await aaHandler.handle(fakeReq, badRes, new URL("http://localhost/api/jobboard/arbeitsagentur?refnr=" + encodeURIComponent("../../x?y")));
+const crossRes = fakeRes();
+await aaHandler.handle({ ...fakeReq, headers: { ...fakeReq.headers, "sec-fetch-site": "cross-site" } }, crossRes, new URL("http://localhost/api/jobboard/arbeitsagentur?refnr=10001-1002716922-S"));
+const missingRes = fakeRes();
+await aaHandler.handle(fakeReq, missingRes, new URL("http://localhost/api/jobboard/arbeitsagentur?refnr=MANGEL"));
+check("Arbeitsagentur: feste Adresse, Referenznummer Base64, öffentlicher Schlüssel, nur nötige Felder",
+    aaRes.status === 200 && aaCalls[0].url === "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobdetails/MTAwMDEtMTAwMjcxNjkyMi1T"
+    && aaCalls[0].options.headers["X-API-Key"] === "jobboerse-jobsuche" && aaJob.title === "Koch / Köchin (m/w/d)" && aaJob.company === "Gasthaus Muster GmbH"
+    && aaJob.places.length === 2 && aaJob.places[0].street === "Hauptstraße 5" && aaJob.workTimes.includes("VOLLZEIT") && !aaRes.body.includes("geheim"));
+check("Arbeitsagentur: ungültige Nummer 400, fremde Seite 403, nicht gefunden 404 (ohne weiteren Abruf bei 400/403)",
+    badRes.status === 400 && crossRes.status === 403 && missingRes.status === 404 && aaCalls.length === 2);
+
+// ---------- Adminbereich → Verbesserungen ----------
+const impRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bm-improve-"));
+fs.mkdirSync(path.join(impRoot, "testdata", "jobboards", "stepstone"), { recursive: true });
+fs.writeFileSync(path.join(impRoot, "testdata", "jobboards", "stepstone", "a.html"), "<html></html>");
+fs.writeFileSync(path.join(impRoot, "testdata", "jobboards", "stepstone", "notiz.txt"), "x");
+const statusHandler = new JobBoardHandler({ dataDir: path.join(impRoot, "data"), fetch: async () => ({ status: 200, ok: true, text: async () => JSON.stringify({ stellenangebotsTitel: "Koch", unbekannt: 1 }) }) });
+const before = await new Improvements({ rootDir: impRoot, jobBoardStatus: () => statusHandler.status() }).list();
+await statusHandler.handle(fakeReq, fakeRes(), new URL("http://localhost/api/jobboard/arbeitsagentur?refnr=10001-1002716922-S"));
+const after = await new Improvements({ rootDir: impRoot, jobBoardStatus: () => statusHandler.status() }).list();
+const item = (list, id) => list.items.find(entry => entry.id === id);
+const savedStatus = JSON.parse(fs.readFileSync(path.join(impRoot, "data", "jobboard-status.json"), "utf8"));
+fs.rmSync(impRoot, { recursive: true, force: true });
+check("Verbesserungen: Beispielseiten je Portal gezählt (nur .html), fehlende Portale genannt",
+    before.boards.find(board => board.id === "stepstone").samples === 1 && before.boards.find(board => board.id === "indeed").samples === 0
+    && item(before, "jobboard-samples").state === "open" && item(before, "jobboard-samples").text.includes("Indeed") && !item(before, "jobboard-samples").text.includes("StepStone"));
+check("Verbesserungen: Arbeitsagentur erst offen, nach echter Antwort mit fehlenden Feldern und Feldnamen (ohne Inhalte)",
+    item(before, "arbeitsagentur-api").state === "open" && item(before, "arbeitsagentur-api").text.includes("Noch nicht benutzt")
+    && item(after, "arbeitsagentur-api").state === "open" && item(after, "arbeitsagentur-api").text.includes("company")
+    && item(after, "arbeitsagentur-api").fields.join() === "stellenangebotsTitel,unbekannt" && !JSON.stringify(savedStatus).includes("Koch"));
+
+// ---------- HTML: strukturierte Daten, Arbeitsagentur-Ergebnis ----------
+let JSDOM = null;
+try { ({ JSDOM } = await import("jsdom")); } catch { /* ohne jsdom übersprungen */ }
+if (JSDOM) {
+    globalThis.DOMParser = new JSDOM("").window.DOMParser;
+    const { ImportJobPage } = await import("../js/io/ImportJobPage.js");
+    const { JobPostingData } = await import("../js/io/JobPostingData.js");
+    const { ArbeitsagenturImporter } = await import("../js/api/ArbeitsagenturImporter.js");
+    const importer = new ImportJobPage();
+
+    const description = "<p>Wir suchen Verstärkung für unser Team in Osnabrück.</p><h3>Ihre Aufgaben</h3><ul><li>Entwicklung von Webanwendungen mit JavaScript</li><li>Betreuung unserer Kunden</li></ul><h3>Ihr Profil</h3><ul><li>Abgeschlossenes Studium der Informatik</li><li>Erfahrung mit Node.js</li></ul><h3>Wir bieten</h3><ul><li>30 Tage Urlaub</li><li>Flexible Arbeitszeiten</li></ul>";
+    const ld = {
+        "@context": "https://schema.org", "@type": "JobPosting", title: "Softwareentwickler &amp; Webentwickler (m/w/d)",
+        hiringOrganization: { "@type": "Organization", name: "Muster Software GmbH", sameAs: "https://www.muster-software.de" },
+        jobLocation: [{ "@type": "Place", address: { "@type": "PostalAddress", streetAddress: "Hafenstraße 1", postalCode: "49074", addressLocality: "Osnabrück", addressRegion: "Niedersachsen", addressCountry: "DE" } }],
+        employmentType: ["FULL_TIME", "PART_TIME"], jobLocationType: "TELECOMMUTE",
+        baseSalary: { "@type": "MonetaryAmount", currency: "EUR", value: { "@type": "QuantitativeValue", minValue: 50000, maxValue: 60000, unitText: "YEAR" } },
+        datePosted: "2026-12-01", description
+    };
+    const script = `<script type="application/ld+json">${JSON.stringify({ "@graph": [{ "@type": "WebPage" }, ld] })}</script>`;
+    const posting = JobPostingData.find(new JSDOM(`<html><head>${script}</head><body></body></html>`).window.document);
+    const header = posting ? JobPostingData.headerLines(posting) : [];
+    check("JobPosting: Titel (Entities aufgelöst), Firma, Ort wie LinkedIn, Remote, Vollzeit/Teilzeit, Gehalt",
+        header[0] === "Softwareentwickler & Webentwickler (m/w/d)" && header[1] === "Muster Software GmbH" && header[2] === "Osnabrück, Niedersachsen, Deutschland"
+        && header.includes("Remote") && header.includes("Vollzeit") && header.includes("Teilzeit") && header.includes("Gehalt: 50.000 € - 60.000 € pro Jahr"));
+
+    // Seite, die die Anzeige erst nachlädt (kaum Text): der Text kommt aus den strukturierten Daten
+    const thin = importer.extract(`<html><head><title>Softwareentwickler | StepStone</title>${script}</head><body><header><nav><a href="/">Start</a><a href="/jobs">Jobs</a></nav></header><main><div id="app">Wird geladen ...</div></main></body></html>`, "https://www.stepstone.de/stellenangebote--Softwareentwickler-Osnabrueck--123-inline.html");
+    check("Seite ohne Text: Inhalt aus den strukturierten Daten, Kopfzeilen zuerst, Quelle mit Portal",
+        thin.lines[0] === "Softwareentwickler & Webentwickler (m/w/d)" && thin.lines[1] === "Muster Software GmbH" && thin.text.includes("Entwicklung von Webanwendungen mit JavaScript")
+        && thin.source.startsWith("Strukturierte") && thin.board === "stepstone" && thin.posting?.companyUrl === "https://www.muster-software.de" && !thin.blocked);
+
+    // Seite mit eigenem Text, aber ohne Firma/Ort im Kopf: Angaben werden hinter dem Titel ergänzt
+    const rich = importer.extract(`<html><head>${script}</head><body><main><article><h1>Softwareentwickler &amp; Webentwickler (m/w/d)</h1>${description}<p>Bewerben Sie sich jetzt über unser Formular.</p></article></main></body></html>`, "https://firma.jobs.personio.de/job/123");
+    const at = text => rich.lines.indexOf(text);
+    check("Seite mit Text: Firma, Ort, Anstellungsart hinter dem Titel ergänzt, Text der Seite bleibt",
+        at("Softwareentwickler & Webentwickler (m/w/d)") === 0 && at("Muster Software GmbH") === 1 && at("Osnabrück, Niedersachsen, Deutschland") === 2
+        && rich.text.includes("Bewerben Sie sich jetzt über unser Formular.") && rich.lines.filter(line => line === "Muster Software GmbH").length === 1);
+
+    const analysed = analyze(thin.text);
+    check("Analyse der strukturierten Daten: Titel, Firma, Vollzeit, Remote",
+        analysed.job.title === "Softwareentwickler & Webentwickler (m/w/d)" && analysed.company.name === "Muster Software GmbH"
+        && analysed.job.workModel.type.includes("Vollzeit") && analysed.job.workModel.workDays.some(day => day.type === "Remote"));
+
+    // Ohne strukturierte Daten bleibt alles wie bisher
+    const plain = importer.extract(`<html><body><main><h1>Koch (m/w/d)</h1><p>${"Wir suchen einen Koch für unsere Küche. ".repeat(20)}</p></main></body></html>`, "https://www.example.de/karriere/koch");
+    check("Ohne strukturierte Daten: unverändert (Titel aus der Seite, kein Portal)", plain.lines[0] === "Koch (m/w/d)" && plain.board === "" && plain.posting === null);
+
+    const aaResult = ArbeitsagenturImporter.toResult(aaJob, "https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1002716922-S");
+    const aaAnalysed = analyze(aaResult.text);
+    check("Arbeitsagentur: Zeilen wie die übrigen Importe (Titel, Firma, Ort, Vollzeit), Beschreibung, Referenznummer",
+        aaResult.lines[0] === "Koch / Köchin (m/w/d)" && aaResult.lines[1] === "Gasthaus Muster GmbH" && aaResult.lines[2] === "Osnabrück, Niedersachsen, Deutschland"
+        && aaResult.lines.includes("Vollzeit") && aaResult.lines.includes("Schichtarbeit") && aaResult.text.includes("Zubereitung der Speisen")
+        && aaResult.text.includes("Weitere Arbeitsorte: Bissendorf") && aaResult.text.includes("Referenznummer: 10001-1002716922-S") && !aaResult.blocked);
+    check("Arbeitsagentur -> Analyse: Titel, Firma, Vollzeit", aaAnalysed.job.title === "Koch / Köchin (m/w/d)" && aaAnalysed.company.name === "Gasthaus Muster GmbH" && aaAnalysed.job.workModel.type.includes("Vollzeit"));
+    check("Arbeitsagentur: Beschreibung als HTML wird zu Zeilen mit Aufzählung",
+        ArbeitsagenturImporter.descriptionLines("<p>Hallo</p><ul><li>Eins</li><li>Zwei</li></ul>").join("|") === "Hallo|• Eins|• Zwei");
+
+    // Beispielseiten echter Portale (vom Benutzer gespeichert): jede muss Titel und Text liefern
+    const samplesDir = new URL("./jobboards/", import.meta.url);
+    if (fs.existsSync(samplesDir)) {
+        for (const entry of fs.readdirSync(samplesDir, { withFileTypes: true }).filter(item => item.isDirectory())) {
+            const portal = entry.name;
+            const dir = new URL(`./jobboards/${portal}/`, import.meta.url);
+            for (const file of fs.readdirSync(dir).filter(name => name.endsWith(".html"))) {
+                const html = fs.readFileSync(new URL(file, dir), "utf8");
+                const url = (/<link[^>]+rel="canonical"[^>]+href="([^"]+)"/i.exec(html) ?? [])[1] ?? `https://${portal}/`;
+                const result = importer.extract(html, url);
+                const job = analyze(result.text).job;
+                check(`Beispiel ${portal}/${path.basename(file)}: Titel "${job.title}", ${result.lines.length} Zeilen`, !result.blocked && job.title && result.lines.length >= 10);
+            }
+        }
+    }
+} else {
+    console.log("(HTML-Teil übersprungen: jsdom fehlt - npm install --no-save jsdom)");
+}
+
+let failed = 0;
+for (const [name, ok] of checks) {
+    if (ok) console.log(`OK     | ${name}`);
+    else { failed++; console.log(`FEHLER | ${name}`); }
+}
+console.log(failed ? `\n=== ${failed} VON ${checks.length} FEHLGESCHLAGEN ===` : `\n=== ALLE ${checks.length} TESTS OK ===`);
+process.exit(failed ? 1 : 0);

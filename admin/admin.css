@@ -1073,3 +1073,14 @@ body.admin-page {
 .admin-restart-lead { display: flex; gap: 8px; align-items: center; }
 .admin-restart-lead input { width: 110px; }
 .admin-restart-lead select { font: inherit; font-size: 0.95rem; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; }
+/* Verbesserungen (admin/ImprovementsPanel.js) */
+.admin-improvement-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-improvement-head h3 { margin: 0; }
+.admin-improvement ol { margin: 8px 0 0; padding-left: 22px; }
+.admin-improvement ol li { margin: 3px 0; }
+.admin-improvement-state { flex: none; font-size: 0.8rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+.admin-improvement-state--warn { background: #fef3c7; color: #92400e; }
+.admin-improvement-state--ok { background: #dcfce7; color: #166534; }
+.admin-improvement-state--neutral { background: #e2e8f0; color: #334155; }
+.admin-improvement-fields { font-family: monospace; font-size: 0.85rem; word-break: break-word; }
+.admin-improvement-table td:last-child, .admin-improvement-table th:last-child { text-align: right; }

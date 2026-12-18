@@ -11,7 +11,6 @@ import { StaticFileHandler } from "../server/StaticFileHandler.js";
 import { UserSession } from "../server/UserSession.js";
 import { UserStore } from "../server/UserStore.js";
 import { DocumentHandler } from "../server/DocumentHandler.js";
-import { BrowserHandler } from "../server/BrowserHandler.js";
 import { LegalHandler } from "../server/LegalHandler.js";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -270,16 +269,7 @@ const ipReq = userId => { const req = Readable.from([Buffer.from("x")]); req.hea
 const ipRes1 = jsonRes(); await ipLimited.handleUploadDocument(ipReq(userD), ipRes1);
 const ipRes2 = jsonRes(); await ipLimited.handleUploadDocument(ipReq(UserSession.idFor("e".repeat(43))), ipRes2);
 
-// Server-Chrome (LinkedIn) nur für den Admin
-const loaded = [];
-const browserHandler = new BrowserHandler({ loadPage: async target => { loaded.push(target); return { html: "<html>LinkedIn</html>" }; } });
-const browserCall = async address => {
-    const res = { status: 0, body: "", writeHead(status) { this.status = status; }, end(body) { this.body = String(body); } };
-    await browserHandler.handleBrowserFetch({ headers: {}, socket: { remoteAddress: address } }, res, new URL("http://app/api/browser-fetch?url=" + encodeURIComponent("https://www.linkedin.com/jobs/view/123/")));
-    return res;
-};
-const browserUser = await browserCall("203.0.113.9");
-const browserAdmin = await browserCall("127.0.0.1");
+
 
 // Impressum und Datenschutz
 const legalEmpty = new LegalHandler(baseDir, {});
@@ -393,8 +383,6 @@ const checks = [
     ["Grenzen: Uploads je Zeit und Benutzer (429)", quotaRate.status === 429],
     ["Grenzen: belegter Speicher ohne .lastseen gezählt", usageC.files === 2 && usageC.bytes === 8],
     ["Grenzen: neues Cookie hebt die Grenze je IP nicht auf", ipRes1.status === 200 && ipRes2.status === 429],
-    ["LinkedIn: Server-Chrome für Nutzer gesperrt, Hinweis aufs Lesezeichen, kein Abruf", browserUser.status === 403 && JSON.parse(browserUser.body).error.includes("Lesezeichen") && loaded.length === 1],
-    ["LinkedIn: Admin darf den Server-Chrome nutzen", browserAdmin.status === 200 && browserAdmin.body.includes("LinkedIn")],
     ["Rechtstexte: fehlende Angaben markiert, keine Platzhalter oder Kommentare übrig", impressumEmpty.includes("[LEGAL_NAME in den Einstellungen eintragen]") && !impressumEmpty.includes("{{") && !impressumEmpty.includes("<!--")],
     ["Rechtstexte: Angaben eingesetzt, HTML darin unschädlich", impressumFull.includes("12345 Ort") && impressumFull.includes('href="mailto:max@example.de"') && impressumFull.includes("Telefon: +49 1") && impressumFull.includes("&lt;script&gt;") && !impressumFull.includes("<script>")],
     ["Rechtstexte: Datenschutz nennt Cookies, 30-Tage-Löschung und netcup", privacyFull.includes("bm_user") && privacyFull.includes("bm_session") && privacyFull.includes("30 Tagen ohne Nutzung") && privacyFull.includes("Emmy-Noether-Straße 10") && !privacyFull.includes("{{")],

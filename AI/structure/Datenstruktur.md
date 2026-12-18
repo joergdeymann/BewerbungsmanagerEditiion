@@ -265,3 +265,6 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - Ab App 1.00.0088 / Server 1.00.0009: restart-plan.json zusätzlich `deploy: { mode: "now"|"warn"|"off", leadMinutes }`
   (fehlt = sofort, 10 Min.), `lastDeployAt` (Änderungszeit von tmp/deployed.txt, zuletzt verarbeitet), plan.source
   ("admin" | "deploy"). tmp/deployed.txt wird von der Plesk-Bereitstellungsaktion berührt.
+- Ab App 1.00.0091 / Server 1.00.0012: data/jobboard-status.json (Arbeitsagentur-Schnittstelle): { calls, lastSuccessAt,
+  fields: [Feldnamen der letzten Antwort], missing: [fehlende Felder title|company|places|description], lastErrorAt,
+  lastError, lastNotFoundAt } - keine Inhalte der Anzeigen. Beispielseiten der Jobbörsen: testdata/jobboards/<kennung>/*.html.

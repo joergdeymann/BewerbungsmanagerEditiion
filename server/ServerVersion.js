@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0010";
+    static VERSION = "1.00.0013";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,23 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0013", date: "2026-12-18", changes: [
+                "Server-Chrome für LinkedIn entfernt (BrowserSession, BrowserHandler, BrowserCheck, BrowserScripts, CdpClient; Routen /api/browser-fetch und /api/browser-status; npm run browser:check) - LinkedIn nur noch über das Lesezeichen, /api/fetch-url lehnt LinkedIn ab"
+            ]
+        },
+        {
+            version: "1.00.0012", date: "2026-12-18", changes: [
+                "Adminbereich → Verbesserungen: GET /api/admin/improvements (server/admin/Improvements.js) - Beispielseiten je Jobbörse (testdata/jobboards), Stand der Arbeitsagentur-Schnittstelle, offene Entscheidungen",
+                "Arbeitsagentur-Schnittstelle merkt sich den Stand in data/jobboard-status.json (Zeitpunkte, Feldnamen der Antwort, fehlende Felder, Fehlertext - keine Inhalte)"
+            ]
+        },
+        {
+            version: "1.00.0011", date: "2026-12-18", changes: [
+                "Jobbörsen (shared/JobBoardConstants.js): /api/fetch-url lehnt Portale ab, deren Nutzungsbedingungen automatisches Auslesen untersagen (StepStone, Indeed, XING, Monster u. a.) - nur über das Lesezeichen",
+                "Arbeitsagentur: GET /api/jobboard/arbeitsagentur?refnr=... (server/JobBoardHandler.js) über die öffentliche Schnittstelle der Jobsuche, nur diese feste Adresse, gleiche Herkunft, begrenzte Anzahl, Antwort auf die nötigen Felder reduziert"
+            ]
+        },
         {
             version: "1.00.0010", date: "2026-12-18", changes: [
                 "Mails (MailLayout): Aufbau mit Tabellen über die volle Breite für schmale Bildschirme (iPhone), lange Adressen brechen um; beschriftete Links \"[Abbestellen](url)\" (im HTML nur das Wort, im Text mit Adresse); Fußzeile bricht nur an den Punkten um, Impressum als Link; Aufzählungen je auf eigener Zeile"

@@ -10,9 +10,7 @@ import { fileURLToPath } from "node:url";
 import { StaticFileHandler } from "./server/StaticFileHandler.js";
 import { ProxyHandler } from "./server/ProxyHandler.js";
 import { DocumentHandler } from "./server/DocumentHandler.js";
-import { BrowserSession } from "./server/BrowserSession.js";
-import { BrowserHandler } from "./server/BrowserHandler.js";
-import { BrowserConstants } from "./shared/BrowserConstants.js";
+import { JobBoardConstants } from "./shared/JobBoardConstants.js";
 import { AccessControl } from "./server/AccessControl.js";
 import { UserSession } from "./server/UserSession.js";
 import { UserStore } from "./server/UserStore.js";
@@ -29,6 +27,8 @@ import { CronHandler } from "./server/CronHandler.js";
 import { AiUsageLog } from "./server/ai/AiUsageLog.js";
 import { AiAdmin } from "./server/ai/AiAdmin.js";
 import { AiPrices } from "./server/ai/AiPrices.js";
+import { Improvements } from "./server/admin/Improvements.js";
+import { JobBoardHandler } from "./server/JobBoardHandler.js";
 import { RestartPlanner } from "./server/RestartPlanner.js";
 import { AiHandler } from "./server/ai/AiHandler.js";
 import { SpellCheckHandler } from "./server/ai/SpellCheckHandler.js";
@@ -73,6 +73,8 @@ let paymentModule = buildPaymentModule();
 
 // Adminbereich: Einstellungen pflegen (sofort wirksam: Mailversand und Bezahlbaustein neu aufbauen)
 // Geplanter Neustart mit Hinweis in der App und Mail an die Kunden (Adminbereich → Version)
+const jobBoardHandler = new JobBoardHandler({ dataDir: path.join(__dirname, "data") });
+
 const restartPlanner = new RestartPlanner({
     dataDir: path.join(__dirname, "data"),
     accounts: accountHandler.accounts,
@@ -100,6 +102,8 @@ const adminHandler = new AdminHandler({
     cronRun: () => cron.run("admin", true),
     restart: () => restartServer(),
     restartPlanner,
+    // Adminbereich → Verbesserungen (Beispielseiten der Jobbörsen, Stand der Arbeitsagentur-Schnittstelle)
+    improvements: new Improvements({ rootDir: __dirname, jobBoardStatus: () => jobBoardHandler.status() }),
     // Für die Erklärung im Adminbereich: Fristen des Aufräumens (immer aus den echten Einstellungen)
     documentsCrypto: () => ({ algorithm: "AES-256-GCM, eigener Schlüssel je Benutzer", keySource: userStore.crypto.source }),
     cronRules: () => ({
@@ -161,8 +165,6 @@ function buildPaymentModule() {
         onCancel: info => accountHandler.contractCancelled(info)
     });
 }
-const browserSession = new BrowserSession(__dirname, { log: message => console.log(`[Browser] ${message}`) });
-const browserHandler = new BrowserHandler(browserSession);
 
 const server = http.createServer(async (req, res) => {
     try {
@@ -216,19 +218,14 @@ const server = http.createServer(async (req, res) => {
         }
 
         // 1. API-Routing
+        // Stellenanzeige der Arbeitsagentur über die öffentliche Schnittstelle der Jobsuche (nur diese feste Adresse)
+        if (pathname === JobBoardConstants.ARBEITSAGENTUR_PATH && method === "GET") {
+            await jobBoardHandler.handle(req, res, url);
+            return;
+        }
+
         if (pathname === "/api/fetch-url" && method === "GET") {
             await proxyHandler.handleFetchUrl(req, res, url);
-            return;
-        }
-
-        if (pathname === BrowserConstants.API_PATH && method === "GET") {
-            await browserHandler.handleBrowserFetch(req, res, url);
-            return;
-        }
-
-        // Zustand des Server-Chrome (Pfade, Versionen) nur für den Admin
-        if (pathname === BrowserConstants.STATUS_PATH && method === "GET" && AccessControl.isAdmin(req)) {
-            await browserHandler.handleBrowserStatus(req, res);
             return;
         }
 
@@ -337,15 +334,7 @@ server.listen(PORT, HOST, () => {
     console.log(HOSTED
         ? `Bewerbungsmanager ${AppVersion.VERSION} (Server ${ServerVersion.VERSION}) - Server läuft (Webhosting/Plesk). Adminbereich: ${process.env.APP_URL || "<APP_URL>"}/admin/ - Schlüssel in data/admin-key.txt`
         : `Bewerbungsmanager ${AppVersion.VERSION} (Server ${ServerVersion.VERSION}) - Server läuft erfolgreich auf http://${shownHost}:${PORT}`);
-
-    browserSession.status().then(status => {
-        console.log(status.executable
-            ? `[Browser] Chrome/Edge gefunden: ${status.executable} (Node ${status.node}, WebSocket: ${status.webSocket ? "ja" : "NEIN"})`
-            : `[Browser] ACHTUNG: ${status.executableError}`);
-    });
 });
 
-// Einen vom Server gestarteten Chrome beim Beenden des Servers mit schliessen.
-process.on("exit", () => browserSession.killNow());
 process.on("SIGINT", () => process.exit(0));
 process.on("SIGTERM", () => process.exit(0));

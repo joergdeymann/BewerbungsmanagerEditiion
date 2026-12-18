@@ -13,6 +13,7 @@ import { ContactImageMatcher } from "../../io/ContactImageMatcher.js";
 import { ReferenceModel } from "../../models/ReferenceModel.js";
 import { ImportConstants } from "../../constants/ImportConstants.js";
 import { BrowserConstants } from "../../../shared/BrowserConstants.js";
+import { JobBoardConstants } from "../../../shared/JobBoardConstants.js";
 
 export class ImportEditTab extends BaseEditTab {
     static outdatedShown = false;
@@ -123,9 +124,7 @@ export class ImportEditTab extends BaseEditTab {
             return;
         }
 
-        const load = html
-            ? async () => this.urlImporter.fromHtml(html, url)
-            : () => this.urlImporter.fetch(url);
+        const load = () => this.urlImporter.load(url, html);
         const reason = await this.importPage(url, load, false, !aboutExpected, source);
 
         // Das Lesezeichen liest die Info-Seite noch im LinkedIn-Tab: bis sie ankommt, ist das die Nebenseite im Laden.
@@ -243,13 +242,6 @@ export class ImportEditTab extends BaseEditTab {
 
         button.textContent = detail ? `Firmenseite (${detail}) wird abgerufen...` : ImportConstants.PAGE[kind].busy;
 
-        // Seiten mit Anmeldung lädt der Server in einem Chrome; dort kann eine Anmeldung nötig sein.
-        const signInHint = UrlImporter.usesBrowser(url)
-            ? setTimeout(() => Toast.show(
-                "Falls ein Chrome-Fenster erscheint: dort bei LinkedIn anmelden, die App wartet darauf.", "info",
-                BrowserConstants.HINT_DURATION_MS), BrowserConstants.WAIT_HINT_MS)
-            : null;
-
         try {
             const result = await this.loadWithStatus(kind, load, detail);
             this.logImport(result);
@@ -278,7 +270,6 @@ export class ImportEditTab extends BaseEditTab {
             return error.message;
         } finally {
             this.loading.delete(url);
-            clearTimeout(signInHint);
             button.disabled = false;
             button.textContent = "Webadresse der Stellenanzeige";
         }
@@ -309,7 +300,8 @@ export class ImportEditTab extends BaseEditTab {
      * @param {string} companyUrl Adresse der Hauptseite der Firma.
      */
     async loadCompanyPage(aboutUrl, companyUrl) {
-        const urls = [aboutUrl, companyUrl].filter(Boolean);
+        // Seiten von Jobbörsen (LinkedIn-Info-Seite) holt nur das Lesezeichen, nicht der Server
+        const urls = [aboutUrl, companyUrl].filter(Boolean).filter(url => JobBoardConstants.serverFetchAllowed(url));
         if (!urls.length) return;
         if (urls.some(url => this.hasEntry(url))) return;
 
@@ -354,7 +346,8 @@ export class ImportEditTab extends BaseEditTab {
 
         try {
             const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).href;
-            return UrlImporter.usesBrowser(url) ? "" : url;
+            // Eine Jobbörse (z. B. LinkedIn-Firmenseite) ist nicht die Website der Firma
+            return JobBoardConstants.find(url)?.kind === "board" ? "" : url;
         } catch {
             return "";
         }

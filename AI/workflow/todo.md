@@ -71,11 +71,9 @@ Ausgabe als Detailansicht) ist im neuen Editor oder in der Detailansicht vorhand
 - Anzeigenbereich: Die Wachstumsgrenze (`ImportConstants.GROWTH_LIMIT`) ist eine Heuristik.
   Fehlt auf einer Börse ein Bereich oder kommt zu viel dazu, Konsolenzeile "Bereich: ..." und
   Seitenaufbau prüfen.
-- Route `/api/browser-fetch` ist auf LinkedIn-Adressen beschränkt, aber im Netz erreichbar;
-  bei Zugriff von außen (z. B. Handy-Apps) absichern.
-- Mögliche Erweiterung: "Aktuelle LinkedIn-Stelle importieren" per Knopf in der App. Der Server
-  liest dann den geöffneten LinkedIn-Tab im vom Server gesteuerten Chrome (Tabs per Titel/Adresse
-  suchbar), braucht kein Lesezeichen und funktioniert auch von Handy-Apps aus.
+- ~~Route `/api/browser-fetch` absichern~~ und ~~"Aktuelle LinkedIn-Stelle importieren" über das
+  Server-Chrome~~: entfällt - das Server-Chrome ist entfernt (2026-12-18, Nutzungsbedingungen von LinkedIn),
+  LinkedIn nur noch über das Lesezeichen.
 - Angaben zur Stelle von Kontakt- und Karriereseite der Firma (Aufgaben, Anforderungen, Gehalt,
   Arbeitsmodell) werden bewusst nicht übernommen: Dort stehen meist andere Stellen. Möglich wäre
   eine Übernahme nur bei erkannter gleicher Stelle (Titel oder Kennziffer steht auf der Seite).
