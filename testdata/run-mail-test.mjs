@@ -63,6 +63,9 @@ await fs.rm(logDir, { recursive: true, force: true });
 const withUnsubscribe = plainFrom.build({ to: "kunde@web.de", subject: "Wartung", text: "x", unsubscribe: "https://bewerbungsmanager.dd-office.de/api/mail/unsubscribe?t=service&k=ab.cd" });
 const unsubscribeNoHttps = plainFrom.build({ to: "kunde@web.de", subject: "Wartung", text: "x", unsubscribe: "http://localhost/x" });
 
+// Beschriftete Links, schmale Bildschirme, Fußzeile ohne Umbruch innerhalb der Abschnitte
+const labeled = MailLayout.compose({ lines: ["Abbestellen geht mit einem Klick:", "[Abbestellen](https://bewerbungsmanager.dd-office.de/#/abbestellen/service/ab.cd?x=1&y=2)"] });
+
 const checks = [
     ["Mail-Protokoll: jede Mail mit Empfänger, Betreff, Anhängen (KB) und Ergebnis, neueste zuerst, auch Fehler", mailLog.length === 3 && mailLog[0].subject === "Dritte" && mailLog[0].result === "error" && Boolean(mailLog[0].reply) && mailLog.some(entry => entry.subject === "Erste" && entry.result === "outbox" && entry.attachments[0] === "RK-1.pdf (2 KB)") && mailLog.every(entry => entry.to === "kunde@web.de" && !("text" in entry))],
     ["Spam-Schutz-Prüfung: SPF, DKIM (key1) und DMARC erkannt", dnsOk.ok && dnsOk.dkim.join() === "key1" && /✓ SPF/.test(dnsOk.message) && /✓ DKIM/.test(dnsOk.message) && /✓ DMARC/.test(dnsOk.message)],
@@ -76,6 +79,8 @@ const checks = [
     ["Absender ohne Namen bekommt 'Bewerbungsmanager', mit Namen bleibt er (UTF-8 kodiert)", /^From: Bewerbungsmanager <info@dd-office.de>\r$/m.test(simple) && /From: =\?UTF-8\?B\?/.test(withFiles) && Buffer.from(/From: =\?UTF-8\?B\?([^?]+)\?=/.exec(withFiles)[1], "base64").toString() === "Bewerbungsmanager - Jörg Deymann"],
     ["Mit Anhang: multipart/mixed um die Alternative, Anhang dabei", /Content-Type: multipart\/mixed/.test(withFiles) && /Content-Type: multipart\/alternative/.test(withFiles) && /filename="RE-1.pdf"/.test(withFiles) && decode(withFiles, "text/html") === customer.html],
     ["Abbestellbar: List-Unsubscribe mit https-Link und One-Click, ohne https keine Kopfzeile", /\r\nList-Unsubscribe: <https:\/\/bewerbungsmanager\.dd-office\.de\/api\/mail\/unsubscribe\?t=service&k=ab\.cd>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n/.test(withUnsubscribe) && !/List-Unsubscribe/.test(unsubscribeNoHttps)],
+    ["Beschrifteter Link: im HTML nur \"Abbestellen\" sichtbar, im Text mit Adresse", labeled.html.includes('<a href="https://bewerbungsmanager.dd-office.de/#/abbestellen/service/ab.cd?x=1&amp;y=2" style="color:#1d4ed8;font-weight:bold">Abbestellen</a>') && !labeled.html.includes(">https://bewerbungsmanager.dd-office.de/#/abbestellen") && labeled.text.includes("Abbestellen: https://bewerbungsmanager.dd-office.de/#/abbestellen/service/ab.cd?x=1&y=2")],
+    ["Schmale Bildschirme: volle Breite (Tabelle 100 %), lange Adressen brechen um; Fußzeile nur an den Punkten umbrechen, Impressum als Link", /<table role="presentation" width="100%"/.test(customer.html) && /x-apple-disable-message-reformatting/.test(customer.html) && /word-break:break-all/.test(customer.html) && customer.html.includes('<span style="white-space:nowrap">Musterweg 1</span> · <span style="white-space:nowrap">49716 Meppen</span>') && customer.html.includes('>Impressum</a>') && !customer.html.includes(">https://bewerbungsmanager.dd-office.de/#/impressum<")],
     ["Nur Text weiterhin möglich; Reply-To fehlt, wenn gleich dem Absender", !/multipart/.test(textOnly) && decode(textOnly, "text/plain") === "Hallo" && !/Reply-To/.test(sameReply)]
 ];
 let failed = 0;

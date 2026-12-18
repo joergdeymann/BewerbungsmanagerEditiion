@@ -283,9 +283,9 @@ export class RestartPlanner {
             lines.push("", "Neu für Sie:", ...plan.news.map(item => `• ${item}`));
         }
         // Abbestellen (§ 7 Abs. 3 UWG: Hinweis auf das Widerspruchsrecht bei jeder Mail)
-        lines.push("", "Sie möchten Wartungshinweise und Neuerungen nicht mehr per E-Mail bekommen? Dann können Sie sie jederzeit abbestellen, ohne dass Kosten entstehen:",
-            unsubscribe?.page || `${String(origin).replace(/\/$/, "")}/#/konto`,
-            "Ein- und ausschalten geht auch in der App unter Mein Konto → E-Mails.");
+        lines.push("", "Sie möchten Wartungshinweise und Neuerungen nicht mehr per E-Mail bekommen? Sie können sie jederzeit kostenlos abbestellen - ein Klick genügt:",
+            `[Abbestellen](${unsubscribe?.page || `${String(origin).replace(/\/$/, "")}/#/konto`})`,
+            "", "Ein- und ausschalten geht auch in der App unter Mein Konto → E-Mails.");
         const { text, html } = MailLayout.compose({ lines, origin });
         return { subject: `Kurze Wartung am ${datum} um ${zeit} Uhr - Bewerbungsmanager`, text, html };
     }

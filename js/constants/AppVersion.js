@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0088";
+    static VERSION = "1.00.0089";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,11 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0089", date: "2026-12-18", changes: [
+                "E-Mails: auf dem Handy über die ganze Breite, Link zum Abbestellen heißt nur \"Abbestellen\", Firmenangaben unten brechen nur zwischen den Abschnitten um"
+            ]
+        },
         {
             version: "1.00.0088", date: "2026-12-18", changes: [
                 "Adminbereich → Version: einstellbar, was nach einem Push passiert - sofort neu starten, mit Hinweis an die Benutzer nach einigen Minuten oder gar nicht"
