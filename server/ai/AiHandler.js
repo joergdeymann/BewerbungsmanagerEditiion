@@ -361,10 +361,34 @@ export class AiHandler {
         }
         if (response.status === 401 || response.status === 403) throw new AiError(503, "Der Claude-Schlüssel des Bewerbungsmanagers wurde abgelehnt (Adminbereich prüfen).");
         if (response.status === 429 || response.status === 529) throw new AiError(429, "Die KI ist gerade ausgelastet. Bitte in ein paar Minuten noch einmal versuchen.");
-        if (!response.ok) throw new AiError(502, `Die KI hat einen Fehler gemeldet (${response.status}).`);
+        if (!response.ok) throw await AiHandler.claudeError(response);
         const data = await response.json().catch(() => null);
         const call = (data?.content ?? []).find(block => block?.type === "tool_use" && block.name === "fill_fields");
         return { values: call?.input && typeof call.input === "object" ? call.input : {}, usage: data?.usage ?? null };
+    }
+
+    /**
+     * Fehler von Claude verständlich machen (Meldung von Anthropic, ohne Inhalte der Anzeige). Häufig: kein Guthaben
+     * (400 "credit balance is too low"), unbekanntes Modell (404). Die Meldung von Anthropic geht ins Protokoll.
+     */
+    static async claudeError(response) {
+        let message = "";
+        let type = "";
+        try {
+            const data = await response.json();
+            message = String(data?.error?.message ?? "").slice(0, 300);
+            type = String(data?.error?.type ?? "");
+        } catch {
+            message = "";
+        }
+        Logger.logError("AiHandler.claude", new Error(`Claude ${response.status} ${type}: ${message}`));
+        if (/credit balance|billing|purchase credits/i.test(message)) {
+            return new AiError(503, "Claude meldet: kein Guthaben. Der Betreiber muss in der Claude Console (console.anthropic.com → Plans & Billing) Guthaben aufladen.");
+        }
+        if (response.status === 404 || /model/i.test(message) && /not found|invalid|does not exist/i.test(message)) {
+            return new AiError(503, "Claude kennt das eingestellte Modell nicht. Der Betreiber muss unter Einrichtung → KI → \"Claude: Modell\" leer lassen oder ein gültiges Modell eintragen.");
+        }
+        return new AiError(502, `Claude hat einen Fehler gemeldet (${response.status}${message ? `: ${message}` : ""}).`);
     }
 
     static money(cents) {

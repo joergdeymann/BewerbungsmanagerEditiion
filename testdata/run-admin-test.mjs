@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { SettingsStore } from "../server/admin/SettingsStore.js";
 import { AiHandler } from "../server/ai/AiHandler.js";
+import { AiAdmin } from "../server/ai/AiAdmin.js";
 import { AdminHandler } from "../server/admin/AdminHandler.js";
 import { SETTINGS } from "../server/admin/SettingsDefinitions.js";
 import { SETUP_STEPS } from "../admin/SetupSteps.js";
@@ -200,6 +201,15 @@ const deployOffStatus = await deployPlanner.status();
 await fs.rm(deployDir, { recursive: true, force: true });
 await fs.rm(planDir, { recursive: true, force: true });
 
+// Verbindung zu Claude testen (Schlüssel, Guthaben, Modell) und verständliche Fehler
+const claudeReply = (status, message = "") => async () => ({ ok: status < 300, status, json: async () => (message ? { error: { message } } : {}) });
+const claudeTests = [];
+for (const [status, message] of [[200, ""], [400, "Your credit balance is too low to access the Anthropic API."], [404, "model: x"], [401, ""]]) {
+    claudeTests.push((await new AiAdmin({ usageLog: {}, accounts: {}, env: { ANTHROPIC_API_KEY: "sk-ant-x" }, fetch: claudeReply(status, message) }).testClaude()));
+}
+const noKeyTest = await new AiAdmin({ usageLog: {}, accounts: {}, env: {}, fetch: claudeReply(200) }).testClaude();
+const creditError = await AiHandler.claudeError({ status: 400, json: async () => ({ error: { message: "Your credit balance is too low" } }) });
+
 const checks = [
     ["Neustart planen: mindestens 1 Minute voraus", tooSoon.includes("Minute")],
     ["Neustart planen: Neuerungen ohne interne Punkte vorgeschlagen", news.join("|") === "Anschreiben: neue Vorlage Modern|Kalender zeigt Feiertage"],
@@ -245,6 +255,9 @@ const checks = [
         && SettingsStore.wrongKey("AI_API_KEY", "sk-ant-x").includes("Entfernen") && SettingsStore.wrongKey("AI_API_KEY", "abc") === ""
         && AiHandler.serviceFromEnv({ AI_API_KEY: "sk-ant-api03-x" }) === false && AiHandler.serviceFromEnv({ AI_API_KEY: "abc" }) === true
         && new AiHandler({ env: { AI_API_KEY: "sk-ant-x" } }).serviceKey === ""],
+    ["Claude testen: in Ordnung / kein Guthaben (auch beim Ergänzen verständlich) / Modell unbekannt / Schlüssel abgelehnt / kein Schlüssel",
+        claudeTests[0].ok && !claudeTests[1].ok && claudeTests[1].message.includes("kein Guthaben") && claudeTests[2].message.includes("Modell")
+        && claudeTests[3].message.includes("abgelehnt") && noKeyTest.ok === false && creditError.status === 503 && creditError.message.includes("Guthaben")],
     ["Anleitung: zu jeder Einstellungsgruppe ein Schritt, Schritt-Ids eindeutig", [...settingGroups].every(group => stepGroups.has(group)) && new Set(SETUP_STEPS.map(step => step.id)).size === SETUP_STEPS.length]
 ];
 

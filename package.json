@@ -24,6 +24,7 @@
     "test:payment": "node testdata/run-payment-test.mjs",
     "test:admin": "node testdata/run-admin-test.mjs",
     "test:support": "node testdata/run-support-test.mjs",
+    "test:personio": "node testdata/run-personio-test.mjs",
     "test:jobboard": "node testdata/run-jobboard-test.mjs",
     "test:hosting": "node testdata/run-hosting-test.mjs",
     "test:cancel": "node testdata/run-cancel-test.mjs",

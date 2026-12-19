@@ -157,12 +157,16 @@
             document.querySelectorAll("[data-tab]").forEach(tab => tab.setAttribute("aria-selected", String(tab.dataset.tab === name)));
             document.querySelectorAll("[data-panel]").forEach(panel => { panel.hidden = panel.dataset.panel !== name; });
             if (!location.hash.includes(`reiter=${name}`)) history.replaceState(null, "", `#reiter=${name}`);
+            // KI-Reiter jedes Mal frisch laden (Stand nach Änderungen in der Einrichtung, z.B. neuer Schlüssel)
+            if (name === "ki") {
+                new AiAdmin(document.getElementById("aiAdmin")).render();
+                return;
+            }
             if (loaded.has(name)) return;
             loaded.add(name);
             if (name === "einrichtung") guide.render();
             if (name === "konten") showAccounts().catch(error => { document.getElementById("accountsTable").textContent = error.message; });
             if (name === "zahlungen") payments.render();
-            if (name === "ki") new AiAdmin(document.getElementById("aiAdmin")).render();
             if (name === "version") showVersion();
             if (name === "verbesserungen") new ImprovementsPanel(document.getElementById("improvementsPanel")).render();
         }
