@@ -403,3 +403,5 @@
 2026-12-19 02:35 | [NEW] | js/ui/OnceNotice.js (einmaliger Hinweis wie Neustart-Hinweis, localStorage), Import-Hinweis in ImportEditTab.showImportHint. App 1.00.0126.
 2026-12-19 02:55 | [NEW] | Weihnachts-/Urlaubsgeld "vorhanden" (JobEditTab.mentioned, BenefitExtractor.expandHyphen), RegionPreference (Telefon/E-Mail nach Browser-Land, sonst DE), Admin SecretsPanel (Sicherung, Wiederherstellung, Neubeginn). App 1.00.0127, Server 1.00.0034.
 2026-12-19 03:20 | [CHANGE] | OnceNotice "autosave" beim Start (statt Import-Hinweis), Anschreiben focusout-flush, KI-Schlüssel ohne Speichern-Knopf. App 1.00.0128.
+2026-12-19 03:35 | [CHANGE] | OnceNotice.showInHeader: Speicher-Hinweis als Kopfzeile bis zum Wegklicken. App 1.00.0129.
+2026-12-19 03:45 | [CHANGE] | OnceNotice.showInHeader: erstes Mal als Warnung (once-line--first). App 1.00.0130.

@@ -176,10 +176,9 @@ router.start();
 ServiceNotice.start();
 // Support: Knopf im Footer, Glocke im Kopf bei Anfragen/Antworten
 SupportBell.start();
-// Einmaliger Hinweis: Eingaben werden sofort gespeichert, nur der Import braucht "Speichern"
-OnceNotice.show("autosave", {
+// Hinweis im Kopf, bis er weggeklickt wird: Eingaben werden sofort gespeichert, nur der Import braucht "Speichern"
+OnceNotice.showInHeader("autosave", {
     icon: "💾",
-    title: "Gut zu wissen",
     text: "Die App ist so aufgebaut, dass alle Eingaben sofort gespeichert werden. Nur beim Import musst du nach der Kontrolle auf \"Speichern\" drücken."
 });
 window.addEventListener("hashchange", () => { updateActiveNav(); updateAccountNav({ loggedIn }); });

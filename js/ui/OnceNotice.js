@@ -16,6 +16,23 @@ export class OnceNotice {
         }
     }
 
+    static flag(name) {
+        try {
+            return localStorage.getItem(OnceNotice.PREFIX + name) === "1";
+        } catch {
+            return OnceNotice.shown.has(name);
+        }
+    }
+
+    static setFlag(name) {
+        OnceNotice.shown.add(name);
+        try {
+            localStorage.setItem(OnceNotice.PREFIX + name, "1");
+        } catch {
+            // ohne Speicher: nur für diese Sitzung
+        }
+    }
+
     static remember(id) {
         OnceNotice.shown.add(id);
         try {
@@ -48,6 +65,41 @@ export class OnceNotice {
         element.append(Object.assign(document.createElement("span"), { className: "service-notice__icon", textContent: icon, ariaHidden: "true" }), body, button);
         document.body.append(element);
         return element;
+    }
+
+    /**
+     * Hinweis als Zeile im Kopf der App (wie "Neustart in 12 Minuten"): bleibt stehen, bis er weggeklickt wird -
+     * auch nach dem Neuladen. Weggeklickt kommt er in diesem Browser nicht wieder.
+     * @param {string} id Kennung des Hinweises.
+     * @param {{icon?: string, text: string}} content Inhalt (Text, nicht HTML).
+     * @returns {HTMLElement|null}
+     */
+    static showInHeader(id, { icon = "💡", text }) {
+        if (typeof document === "undefined" || OnceNotice.seen(id)) return null;
+        const header = document.querySelector(".app-header.main-header");
+        if (!header || header.querySelector(`.once-line[data-id="${CSS.escape(id)}"]`)) return null;
+        const line = document.createElement("div");
+        // Beim ersten Mal als Warnung (gelb, wie der Neustart-Hinweis), danach dezent
+        const first = !OnceNotice.flag(`${id}-shown`);
+        if (first) OnceNotice.setFlag(`${id}-shown`);
+        line.className = `service-countdown once-line${first ? " once-line--first" : ""}`;
+        line.setAttribute("role", "status");
+        line.dataset.id = id;
+        const button = Object.assign(document.createElement("button"), { type: "button", className: "once-line__close", textContent: "✕" });
+        button.title = "Hinweis ausblenden (kommt nicht wieder)";
+        button.setAttribute("aria-label", "Hinweis ausblenden");
+        button.onclick = event => {
+            event.stopPropagation();
+            OnceNotice.remember(id);
+            line.remove();
+        };
+        line.append(
+            Object.assign(document.createElement("span"), { className: "service-countdown__icon", textContent: icon, ariaHidden: "true" }),
+            Object.assign(document.createElement("span"), { className: "service-countdown__text", textContent: text }),
+            button
+        );
+        header.append(line);
+        return line;
     }
 
     /** Hinweis ausblenden, ohne ihn als gelesen zu merken (z.B. beim Verlassen der Seite). */

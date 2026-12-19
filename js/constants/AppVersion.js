@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0128";
+    static VERSION = "1.00.0130";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,16 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0130", date: "2026-12-19", changes: [
+                "Hinweis zum Speichern beim ersten Mal als Warnung (gelb, fett), danach dezent in Blau - bis er weggeklickt wird"
+            ]
+        },
+        {
+            version: "1.00.0129", date: "2026-12-19", changes: [
+                "Hinweis zum Speichern als Zeile im Kopf der App (statt Einblendung): bleibt stehen, bis er mit ✕ weggeklickt wird, danach kommt er nicht wieder"
+            ]
+        },
         {
             version: "1.00.0128", date: "2026-12-19", changes: [
                 "Einmaliger Hinweis beim Start: alle Eingaben werden sofort gespeichert, nur beim Import nach der Kontrolle \"Speichern\" (ersetzt den Import-Hinweis aus 1.00.0126)",

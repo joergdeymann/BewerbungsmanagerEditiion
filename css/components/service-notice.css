@@ -95,3 +95,38 @@
    border-color: var(--primary, #2563eb);
    background: #eff6ff;
 }
+
+/* Hinweis im Kopf bis zum Wegklicken (OnceNotice.showInHeader) */
+.service-countdown.once-line {
+   cursor: default;
+   border-color: var(--primary, #2563eb);
+   background: #eff6ff;
+}
+
+.once-line .service-countdown__text {
+   flex: 1;
+}
+
+.once-line__close {
+   flex: none;
+   height: auto;
+   padding: 2px 8px;
+   border: 0;
+   background: transparent;
+   color: inherit;
+   font-size: 16px;
+   line-height: 1;
+   cursor: pointer;
+}
+
+.once-line__close:hover {
+   background: rgba(37, 99, 235, 0.12);
+   border-radius: 6px;
+}
+
+/* Erstes Mal: als Warnung wie der Neustart-Hinweis */
+.service-countdown.once-line.once-line--first {
+   border-color: var(--warning);
+   background: var(--warning-light);
+   font-weight: 600;
+}
