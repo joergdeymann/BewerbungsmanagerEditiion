@@ -25,12 +25,12 @@ export class ContactExtractor {
         const contacts = [];
         const seen = new Set();
 
-        for (const person of [...this.matchSalutations(), ...this.matchTriggers()]) {
+        for (const person of [...this.matchSalutations(), ...this.matchTriggers(), ...this.matchInvites()]) {
             const key = `${person.firstname} ${person.lastname}`.toLowerCase();
             if (seen.has(key)) continue;
             seen.add(key);
 
-            const contactLines = this.findContactLines(person);
+            const contactLines = person.block ?? this.findContactLines(person);
 
             contacts.push({
                 name: {
@@ -136,6 +136,28 @@ export class ContactExtractor {
             if (person) results.push({ salutation: "", ...person });
         });
 
+        return results;
+    }
+
+    /**
+     * Name allein in einer Zeile, direkt danach eine persönliche Einladung ("... gerne direkt bei mir melden") und
+     * eine E-Mail-Adresse (z.B. Karriereseite: "Daniela Lawrenz" / "... bei mir melden." / "Kontakt aufnehmen
+     * (personal@firma.de)"). Ohne Einladung und E-Mail im Block wird nichts übernommen.
+     * @returns {Array<{salutation: string, title: string, firstname: string, lastname: string, block: string[]}>}
+     */
+    matchInvites() {
+        const results = [];
+        this.lines.forEach((line, index) => {
+            const text = line.trim();
+            if (!text || text.split(/\s+/).length > 3 || /[@\d]/.test(text)) return;
+            const person = this.parseStrictName(text);
+            if (!person) return;
+            const block = this.lines.slice(index + 1, index + 1 + ContactConstants.INVITE_LOOKAHEAD);
+            const invite = block.findIndex(item => ContactConstants.INVITE_REGEX.test(item));
+            if (invite < 0) return;
+            if (!block.some(item => CompanyConstants.EMAIL_PATTERN.test(item))) return;
+            results.push({ salutation: "", ...person, block: [line, ...block] });
+        });
         return results;
     }
 

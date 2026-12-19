@@ -87,3 +87,11 @@
    border-color: var(--primary, #2563eb);
    background: var(--surface, #fff);
 }
+
+/* Einmaliger Hinweis (js/ui/OnceNotice.js): gleiches Aussehen, unten über dem Footer (verdeckt nicht Speichern) */
+.service-notice.once-notice {
+   top: auto;
+   bottom: 56px;
+   border-color: var(--primary, #2563eb);
+   background: #eff6ff;
+}

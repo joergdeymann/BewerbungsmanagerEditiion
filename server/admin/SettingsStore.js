@@ -3,15 +3,23 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { SETTINGS, SETTINGS_BY_KEY } from "./SettingsDefinitions.js";
 import { FileLock } from "../../payment/server/FileLock.js";
+import { SecretBox } from "../SecretBox.js";
 
 /**
  * Im Adminbereich gepflegte Einstellungen: data/settings.json { values: { KEY: Wert }, checklist: { Schritt: true } }.
  * Die Werte überschreiben die Einstellungsdatei (/etc/bewerbungsmanager.env) und werden in process.env
  * übernommen - sofort wirksam, ohne Neustart. Ein gelöschter Wert fällt auf die Einstellungsdatei zurück.
+ * Geheimnisse (Art "secret": Schlüssel, Kennwörter, Tokens) liegen verschlüsselt in der Datei (server/SecretBox.js);
+ * ältere unverschlüsselte Werte werden beim Start verschlüsselt. Nicht lesbare Werte (anderer Schlüssel) bleiben
+ * unverändert gespeichert und werden im Adminbereich gemeldet.
  */
 export class SettingsStore {
-    constructor(dataDir, env = process.env) {
+    constructor(dataDir, env = process.env, box = new SecretBox({ dataDir })) {
         this.file = path.join(path.resolve(dataDir), "settings.json");
+        this.box = box;
+        this.sealed = {};
+        this.unreadable = {};
+        this.needsSeal = false;
         this.env = env;
         this.base = {};
         this.data = { values: {}, checklist: {} };
@@ -23,7 +31,7 @@ export class SettingsStore {
     async load() {
         SETTINGS.forEach(({ key }) => { this.base[key] = this.env[key]; });
         await this.readFile();
-        if (this.migrate()) await this.save();
+        if (this.migrate() || this.needsSeal) await this.save();
         this.apply();
     }
 
@@ -59,7 +67,7 @@ export class SettingsStore {
         try {
             this.stamp = await FileLock.stamp(this.file);
             const data = JSON.parse(await fs.readFile(this.file, "utf-8"));
-            this.data = { values: data.values ?? {}, checklist: data.checklist ?? {} };
+            this.data = { values: this.openSecrets(data.values ?? {}), checklist: data.checklist ?? {} };
         } catch (error) {
             if (error.code !== "ENOENT") throw error;
         }
@@ -81,6 +89,82 @@ export class SettingsStore {
         return true;
     }
 
+    /** Stand der Verschlüsselung für den Adminbereich (ohne Schlüssel und ohne Werte). */
+    secretsState() {
+        let fingerprint = "";
+        let error = "";
+        try {
+            fingerprint = this.box.fingerprint();
+        } catch (problem) {
+            error = problem.message;
+        }
+        return {
+            source: this.box.source,
+            fingerprint,
+            error,
+            stored: Object.entries(this.data.values).filter(([key, value]) => SettingsStore.isSecret(key) && value).length,
+            unreadable: Object.keys(this.unreadable).map(key => ({ key, label: SETTINGS_BY_KEY[key]?.label ?? key })),
+            canRestore: !this.box.envKey
+        };
+    }
+
+    /**
+     * Wiederherstellung: gesicherten Schlüssel einsetzen. Gibt es nicht lesbare Werte, muss er sie öffnen können.
+     */
+    async restoreKey(text) {
+        const unreadable = Object.entries(this.unreadable);
+        this.box.restore(text, probe => unreadable.every(([key, value]) => probe.canOpen(value, `settings:${key}`)));
+        await this.readFile();
+        this.apply();
+        if (this.needsSeal) await this.save();
+        return this.secretsState();
+    }
+
+    /** Schlüssel verloren: nicht lesbare Werte verwerfen (neu eintragen), die übrigen mit dem jetzigen Schlüssel. */
+    async dropUnreadable() {
+        const dropped = Object.keys(this.unreadable);
+        this.unreadable = {};
+        await this.save();
+        return { dropped, ...this.secretsState() };
+    }
+
+    static isSecret(key) {
+        return SETTINGS_BY_KEY[key]?.type === "secret";
+    }
+
+    /** Geheimnisse entschlüsseln; ältere Klartext-Werte merken (werden beim nächsten Speichern verschlüsselt). */
+    openSecrets(stored) {
+        const values = {};
+        this.unreadable = {};
+        this.needsSeal = false;
+        for (const [key, value] of Object.entries(stored)) {
+            if (!SettingsStore.isSecret(key) || typeof value !== "string" || value === "") {
+                values[key] = value;
+                continue;
+            }
+            if (!SecretBox.isSealed(value)) {
+                values[key] = value;
+                this.needsSeal = true;
+                continue;
+            }
+            try {
+                values[key] = this.box.open(value, `settings:${key}`);
+            } catch {
+                this.unreadable[key] = value;
+            }
+        }
+        return values;
+    }
+
+    /** Für die Datei: Geheimnisse verschlüsselt, nicht lesbare unverändert. */
+    sealSecrets(values) {
+        const stored = { ...this.unreadable };
+        for (const [key, value] of Object.entries(values)) {
+            stored[key] = SettingsStore.isSecret(key) && typeof value === "string" && value !== "" ? this.box.seal(value, `settings:${key}`) : value;
+        }
+        return stored;
+    }
+
     apply() {
         SETTINGS.forEach(({ key }) => {
             const value = this.data.values[key] ?? this.base[key];
@@ -92,7 +176,8 @@ export class SettingsStore {
     async save() {
         await fs.mkdir(path.dirname(this.file), { recursive: true });
         const temp = `${this.file}.${process.pid}.tmp`;
-        await fs.writeFile(temp, JSON.stringify(this.data, null, 1), { mode: 0o600 });
+        await fs.writeFile(temp, JSON.stringify({ values: this.sealSecrets(this.data.values), checklist: this.data.checklist }, null, 1), { mode: 0o600 });
+        this.needsSeal = false;
         await fs.rename(temp, this.file);
         this.stamp = await FileLock.stamp(this.file);
     }
@@ -115,7 +200,9 @@ export class SettingsStore {
                 isSet: value !== "",
                 source,
                 // Hinweis im Feld (ohne den Schlüssel zu zeigen): falscher Anbieter eingetragen
-                warning: SettingsStore.wrongKey(setting.key, value)
+                warning: this.unreadable[setting.key]
+                    ? `Der gespeicherte Wert ist mit einem anderen Schlüssel verschlüsselt und nicht lesbar (data/${SecretBox.KEY_FILE} fehlt oder wurde ersetzt). Bitte neu eintragen.`
+                    : SettingsStore.wrongKey(setting.key, value)
             };
         });
     }
@@ -145,6 +232,8 @@ export class SettingsStore {
         });
         if (errors.length) return errors;
 
+        for (const key of Object.keys(next)) if (next[key] !== this.data.values[key]) delete this.unreadable[key];
+        for (const key of Object.keys(this.unreadable)) if (values?.[key] === null) delete this.unreadable[key];
         this.data.values = next;
         this.apply();
         await this.save();

@@ -167,6 +167,9 @@ export class ParserConstants {
         "^wir freuen uns auf (?:deine|ihre) bewerbung",
         "^(?:jetzt\\s+)?bewirb(?:\\s+dich)?(?:\\s+jetzt)?\\s*[!.]*$",
         "^(?:jetzt\\s+)?bewerben\\s*[!.]*$",
+        // Knöpfe der Karriereseiten: "Auf diese Stelle bewerben", "Jetzt auf diese Stelle bewerben", "Zur Bewerbung"
+        "^(?:jetzt\\s+)?(?:auf diese|für diese) (?:stelle|position|anzeige|job) bewerben\\s*[!.]*$",
+        "^(?:zur bewerbung|zum bewerbungsformular|bewerbung starten|online bewerben|jetzt online bewerben)\\s*[!.]*$",
         "^(?:dich|sie)\\s+und\\s+lern(?:e|en sie)\\s+uns\\s+kennen",
         "^(?:noch\\s+)?mehr\\s+infos?(?:rmationen)?\\s+(?:findest du|finden sie|gibt es)",
         "^hier\\s*[.!]?$",
@@ -343,6 +346,11 @@ export class ParserConstants {
                 "unternehmensbeschreibung",
                 "wir stellen uns vor",
                 "das sind wir",
+                // Personio u.a.: "Warum wir?" - Selbstbeschreibung der Firma (was sie ausmacht)
+                "warum wir",
+                "warum wir?",
+                "warum zu uns",
+                "warum uns",
                 "wer sind wir",
                 "ihr neuer arbeitgeber",
                 "dein neuer arbeitgeber",
@@ -682,18 +690,22 @@ export class ParserConstants {
     };
 
 
+    // Betrag nur mit Währung ("Weihnachtsgeld von 500 €", "Urlaubsgeld: EUR 300") - sonst ist die Zahl oft etwas
+    // anderes ("Urlaubs- und Weihnachtsgeld, 30 Tage Urlaub"). Beim Gehalt keine Tage, Prozent oder Stunden.
     static MONEY = {
         "Weihnachtsgeld": [
             "(13. Monatsgehalt)",
-            "weihnachtsgeld.{0,20}?(\\d{1,6}(?:[.,]\\d{1,2})?)"
+            "weihnachtsgeld[^\\n]{0,20}?(?<![\\d.,])(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d{1,6}(?:[.,]\\d{1,2})?)\\s*(?:€|eur\\b|euro|,-)",
+            "weihnachtsgeld[^\\n]{0,20}?(?:€|eur\\b|euro)\\s*(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d{1,6}(?:[.,]\\d{1,2})?)"
         ],
 
         "Urlaubsgeld": [
-            "urlaubsgeld.{0,20}?(\\d{1,6}(?:[.,]\\d{1,2})?)"
+            "urlaubsgeld[^\\n]{0,20}?(?<![\\d.,])(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d{1,6}(?:[.,]\\d{1,2})?)\\s*(?:€|eur\\b|euro|,-)",
+            "urlaubsgeld[^\\n]{0,20}?(?:€|eur\\b|euro)\\s*(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d{1,6}(?:[.,]\\d{1,2})?)"
         ],
 
         "Gehalt": [
-            "gehalt.{0,20}?(\\d{1,6}(?:[.,]\\d{1,2})?)"
+            "gehalt.{0,20}?(\\d{1,6}(?:[.,]\\d{1,2})?)(?!\\s*(?:tage|urlaubstage|%|prozent|stunden|std\\b|wochen|monate|jahre))"
         ]
     };
 

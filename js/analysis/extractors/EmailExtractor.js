@@ -1,4 +1,5 @@
 import { CompanyConstants } from "../../constants/CompanyConstants.js";
+import { RegionPreference } from "../RegionPreference.js";
 export class EmailExtractor {
     constructor(lines) {
         this.lines = lines;
@@ -16,7 +17,8 @@ export class EmailExtractor {
         return [...new Set(found)];
     }
 
+    /** Mehrere Adressen (sales@firma.at, sales@firma.de): die des bevorzugten Landes (RegionPreference). */
     extractFirstEmail() {
-        return this.extractEmails()[0] ?? "";
+        return RegionPreference.email(this.extractEmails());
     }
 }

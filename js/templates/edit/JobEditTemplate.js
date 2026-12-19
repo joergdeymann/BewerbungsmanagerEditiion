@@ -52,9 +52,9 @@ export class JobEditTemplate {
                     <div class="field"><label>Stadt</label><input id="jobCity" placeholder="Musterstadt"></div>
                     <div class="field"><label>Land</label><input id="jobCountry" placeholder="Deutschland"></div>
                     <div class="field field-ultra-wide"><label>Badges (Zeilengetrennt)</label><textarea id="jobTags" rows="3"></textarea></div>
-                    <div class="field field-ultra-wide"><label>Jobvorstellung (ein Absatz je Zeile)</label><textarea id="jobIntro" rows="4"></textarea></div>
-                    <div class="field field-ultra-wide"><label>Aufgaben (Zeilengetrennt)</label><textarea id="tasks" rows="6"></textarea></div>
-                    <div class="field field-ultra-wide"><label>Sonstiges, z. B. Vergütung, Bewerbungshinweise (ein Absatz je Zeile)</label><textarea id="jobOther" rows="4"></textarea></div>
+                    <div class="field field-ultra-wide"><label>Jobvorstellung (ein Absatz je Zeile)</label><textarea id="jobIntro" rows="4" data-autogrow="15"></textarea></div>
+                    <div class="field field-ultra-wide"><label>Aufgaben (Zeilengetrennt)</label><textarea id="tasks" rows="6" data-autogrow="15"></textarea></div>
+                    <div class="field field-ultra-wide"><label>Sonstiges, z. B. Vergütung, Bewerbungshinweise (ein Absatz je Zeile)</label><textarea id="jobOther" rows="4" data-autogrow="15"></textarea></div>
                 </div>
             </section>
         `;

@@ -8,6 +8,7 @@ import { SyncStore } from "./SyncStore.js";
 import { JsonFileStore } from "./JsonFileStore.js";
 import { LoginState } from "./LoginState.js";
 import { Mailer } from "./Mailer.js";
+import { SecretBox } from "../SecretBox.js";
 import { Totp } from "./Totp.js";
 import { WebAuthn, WebAuthnError } from "./WebAuthn.js";
 import { AccessControl } from "../AccessControl.js";
@@ -37,6 +38,8 @@ export class AccountHandler {
      */
     constructor({ dataDir, userStore, mailer = new Mailer(), now = Date.now, log = console.log }) {
         this.accounts = new AccountStore(dataDir, { now });
+        // Geheimnis der Code-App verschlüsselt am Konto (server/SecretBox.js)
+        this.secretBox = new SecretBox({ dataDir });
         this.sessions = new SessionStore(dataDir, now);
         this.sync = new SyncStore(this.accounts, now);
         this.links = new JsonFileStore(path.join(path.resolve(dataDir), "links.json"), () => ({}));
@@ -1298,6 +1301,15 @@ export class AccountHandler {
         return { expires: this.now() + AccountConstants.CHALLENGE_TTL_MS };
     }
 
+    /** Geheimnis der Code-App im Klartext (verschlüsselt gespeichert; ältere Konten noch im Klartext). */
+    totpSecret(account) {
+        try {
+            return this.secretBox.open(account?.totp?.secret ?? "", `totp:${account.id}`);
+        } catch {
+            throw new AccountError(400, "Die Code-App dieses Kontos kann nicht mehr geprüft werden (Schlüssel des Servers geändert). Bitte mit einem Wiederherstellungscode anmelden und die Code-App neu einrichten.");
+        }
+    }
+
     // ---------- Code-App einrichten ----------
 
     async totpSetup(req, body) {
@@ -1323,7 +1335,7 @@ export class AccountHandler {
 
         await this.state.patch(holderKey, holder => { if (holder) delete holder.totpSecret; });
         await this.accounts.update(account.id, data => {
-            data.totp = { secret, enabledAt: new Date(this.now()).toISOString(), lastStep: step };
+            data.totp = { secret: this.secretBox.seal(secret, `totp:${account.id}`), enabledAt: new Date(this.now()).toISOString(), lastStep: step };
         });
 
         if (pending) return this.finishSetup(req, res, account.id, pendingId);
@@ -1422,11 +1434,15 @@ export class AccountHandler {
         if (!account.totp) throw new AccountError(400, "Für dieses Konto ist keine Code-App eingerichtet.");
 
         await this.countAttempt(`p:${body.pending}`);
-        const step = Totp.verify(account.totp.secret, body.code, account.totp.lastStep ?? -1, this.now());
+        const step = Totp.verify(this.totpSecret(account), body.code, account.totp.lastStep ?? -1, this.now());
         if (step === null) throw new AccountError(400, "Der Code stimmt nicht.");
 
         await this.state.delete(`p:${body.pending}`);
-        await this.accounts.update(account.id, data => { data.totp.lastStep = step; });
+        await this.accounts.update(account.id, data => {
+            data.totp.lastStep = step;
+            // Ältere Konten: Geheimnis beim nächsten Anmelden verschlüsseln
+            data.totp.secret = this.secretBox.seal(this.totpSecret(data), `totp:${account.id}`);
+        });
         return this.complete(req, res, await this.accounts.get(account.id));
     }
 

@@ -310,3 +310,8 @@ stehen bis zum nächsten Abgleich in `localStorage.bmSyncDeleted`.
 - data/support.json: je Anfrage zusätzlich `mailKey` (Abbestell-Schlüssel ohne Konto, Link "<id>.<mailKey>"), `mailOff`; Nachrichten des Supports mit `by: { id: "admin"|<Konto-ID>, name }` (nur Admin/Moderatoren sehen es).
 - data/support-moderators.json: `{ moderators: [{ accountId, email, name, invitedAt, acceptedAt, notify, answers, lastAnswerAt }] }`.
 - Konto: Mail-Art "support" in `mailOptOut` möglich.
+
+## Verschlüsselung (Server 1.00.0033, server/SecretBox.js)
+- data/settings.json: Werte der Art "secret" als `enc:v1:<base64>` (AES-256-GCM, AAD "settings:<KEY>").
+- Konto `totp.secret` als `enc:v1:...` (AAD "totp:<Konto-ID>"), ältere Klartext-Werte werden beim Anmelden ersetzt.
+- Schlüssel: data/secrets-key.txt (32 Byte Base64) oder Umgebung SECRETS_KEY.

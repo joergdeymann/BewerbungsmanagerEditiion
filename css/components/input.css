@@ -179,3 +179,10 @@ textarea::-webkit-resizer {
    box-shadow: 0 0 0 4px rgba(129, 140, 248, 0.15);
 }
 
+
+/* Betragsfeld leer, Leistung aber in der Anzeige genannt (Urlaubs-/Weihnachtsgeld) */
+input.field-mentioned::placeholder {
+   color: #15803d;
+   font-weight: 600;
+   opacity: 1;
+}

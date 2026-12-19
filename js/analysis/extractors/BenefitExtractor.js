@@ -19,7 +19,7 @@ export class BenefitExtractor {
      * @returns {{tags: string[], content: string[]}} Tags und Originalzeilen.
      */
     extractBenefits() {
-        const text = this.lines.join(" ").toLowerCase();
+        const text = BenefitExtractor.expandHyphen(this.lines.join(" ").toLowerCase());
         const tags = [];
 
         for (const rubric of this.rubrics) {
@@ -43,6 +43,16 @@ export class BenefitExtractor {
      * @param {string} keyword Stichwort aus der Rubrik.
      * @returns {boolean} true, wenn das Stichwort vorkommt.
      */
+    /**
+     * Ergänzungsstrich auflösen: "Urlaubs- und Weihnachtsgeld" -> "Urlaubsgeld und Weihnachtsgeld",
+     * "Kranken- und Unfallversicherung" -> "Krankenversicherung und Unfallversicherung".
+     * @param {string} text Text (klein).
+     */
+    static expandHyphen(text) {
+        return String(text).replace(/(\p{L}{2,})-\s+(und|oder|sowie|bzw\.?|&)\s+(\p{L}*?)(geld|zuschuss|zulage|versicherung|vorsorge|urlaub|ticket|rad)(?!\p{L})/giu,
+            (match, first, joiner, second, tail) => `${first}${tail} ${joiner} ${second}${tail}`);
+    }
+
     containsKeyword(text, keyword) {
         const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

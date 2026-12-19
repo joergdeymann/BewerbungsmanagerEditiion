@@ -1,6 +1,7 @@
 import { BaseEditTab } from "./BaseEditTab.js";
 import { JobEditTemplate } from "../../templates/edit/JobEditTemplate.js";
 import { WorkDayModel } from "../../models/WorkDayModel.js";
+import { AutoGrow } from "../../ui/AutoGrow.js";
 
 export class JobEditTab extends BaseEditTab {
 
@@ -33,7 +34,23 @@ export class JobEditTab extends BaseEditTab {
         this.set("jobCity", job?.workLocation?.city?.city);
         this.set("jobCountry", job?.workLocation?.city?.country);
 
+        // Urlaubs-/Weihnachtsgeld in der Anzeige genannt, aber ohne Betrag: im leeren Feld sichtbar machen
+        const tags = application.benefits?.tags ?? [];
+        this.mentioned("vacationPay", tags.includes("Urlaubsgeld"));
+        this.mentioned("christmasPay", tags.includes("Weihnachtsgeld"));
+
         this.initWorkModel(job?.workModel);
+        // Jobvorstellung, Aufgaben, Sonstiges: Höhe nach Inhalt (höchstens 15 Zeilen)
+        AutoGrow.fitAll(this.root);
+    }
+
+    /** Leeres Betragsfeld: "vorhanden (Betrag nicht genannt)", wenn die Anzeige die Leistung nennt. */
+    mentioned(id, yes) {
+        const field = this.root?.querySelector?.(`#${id}`);
+        if (!field) return;
+        field.placeholder = yes ? "vorhanden (Betrag nicht genannt)" : "";
+        field.title = yes ? "Die Anzeige nennt die Leistung, aber keinen Betrag" : "";
+        field.classList?.toggle("field-mentioned", yes);
     }
 
     /**

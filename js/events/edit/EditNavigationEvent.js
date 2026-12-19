@@ -1,3 +1,5 @@
+import { AutoGrow } from "../../ui/AutoGrow.js";
+
 export class EditNavigationEvent {
     /**
      * Bindet die Navigation im Editor.
@@ -32,6 +34,8 @@ export class EditNavigationEvent {
             button.classList.toggle("active", button.dataset.section === section);
         });
 
+        // Textfelder mit Höhe nach Inhalt erst jetzt messen (im versteckten Reiter geht das nicht)
+        AutoGrow.fitAll(root.querySelector(`#section-${section}`));
         onSectionChange(section);
     }
 }

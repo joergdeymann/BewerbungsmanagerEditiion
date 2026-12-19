@@ -183,11 +183,10 @@ export class AiSettingsTemplate {
                     <input type="password" data-cl-key autocomplete="off" spellcheck="false" placeholder="${key ? "•••• " + HtmlUtils.escape(key.slice(-4)) : "Schlüssel einfügen"}">
                 </label>
                 <div class="cover-letter__actions">
-                    <button type="button" data-cl-action="key-save">Speichern</button>
                     ${key ? `<button type="button" class="danger" data-cl-action="key-remove">Löschen</button>` : ""}
                 </div>
             </div>
-            <p class="cover-letter__hint">Der Schlüssel bleibt nur in diesem Browser (nicht im Konto, nicht in der Datensicherung). Unser Server reicht ihn bei der Anfrage nur durch.</p>`;
+            <p class="cover-letter__hint">Einfügen genügt - gespeichert wird beim Verlassen des Feldes. Der Schlüssel bleibt nur in diesem Browser (nicht im Konto, nicht in der Datensicherung). Unser Server reicht ihn bei der Anfrage nur durch.</p>`;
     }
 
     openRouterMode(state) {
@@ -204,7 +203,7 @@ export class AiSettingsTemplate {
                 <ol>
                     <li><a href="https://openrouter.ai" target="_blank" rel="noopener noreferrer">openrouter.ai</a> öffnen und oben rechts auf <strong>Sign up</strong> - mit E-Mail, Google oder GitHub.</li>
                     <li>Oben rechts auf dein Profil &rarr; <strong>Keys</strong> &rarr; <strong>Create Key</strong>, einen Namen vergeben (z.B. Bewerbungsmanager). Ein Limit ist nicht nötig. Den Schlüssel (beginnt mit <code>sk-or-</code>) kopieren - er wird nur einmal angezeigt.</li>
-                    <li>Hier oben einfügen und <strong>Speichern</strong>. Kein Guthaben aufladen - die kostenlosen Modelle gehen ohne.</li>
+                    <li>Hier oben einfügen - wird beim Verlassen des Feldes gespeichert. Kein Guthaben aufladen - die kostenlosen Modelle gehen ohne.</li>
                 </ol>
                 <p>Kostenlos sind bis zu 20 Anfragen je Minute und 50 je Tag. Meldet OpenRouter „kein Anbieter verfügbar“, unter Settings &rarr; Privacy die kostenlosen Modelle erlauben.</p>
                 <p><strong>Wichtig zum Datenschutz:</strong> Anbieter kostenloser Modelle dürfen Eingaben oft speichern und zum Training nutzen, und sie sitzen meist außerhalb der EU. Schicke daher keine unnötigen persönlichen Angaben mit (z.B. Geburtsdatum oder Anschrift aus dem Lebenslauf löschen).</p>
@@ -220,7 +219,7 @@ export class AiSettingsTemplate {
                 <ol>
                     <li><a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer">console.mistral.ai</a> öffnen und ein Konto anlegen (E-Mail, ggf. Handynummer zur Bestätigung).</li>
                     <li>Im Bereich Admin links <strong>API &rarr; API-Schlüssel</strong> &rarr; <strong>Neuer Schlüssel</strong>, einen Namen vergeben (z.B. Bewerbungsmanager), Schlüssel kopieren - er wird nur einmal angezeigt.</li>
-                    <li>Hier oben einfügen und <strong>Speichern</strong>, dann einmal \"Anschreiben erstellen\" ausprobieren.</li>
+                    <li>Hier oben einfügen (wird beim Verlassen des Feldes gespeichert), dann einmal \"Anschreiben erstellen\" ausprobieren.</li>
                     <li>Meldet die App, dass bei Mistral Guthaben fehlt: Bei Mistral im Bereich <strong>Admin</strong> unter <strong>Abrechnung &rarr; Abrechnung</strong> Credits kaufen (wenige Euro reichen für sehr viele Anschreiben) und unter <strong>Abrechnung &rarr; Abonnement</strong> <strong>API Pay-as-you-go</strong> aktivieren.</li>
                 </ol>
                 <p>Mistral hat seine Tarife geändert: Ob Anfragen im kostenlosen \"Free mode\" gehen, hängt vom Konto ab. Ganz ohne Kosten geht es sicher über <strong>OpenRouter</strong> oder einen <strong>KI-Chat</strong>.</p>

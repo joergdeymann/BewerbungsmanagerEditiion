@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0032";
+    static VERSION = "1.00.0034";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,16 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0034", date: "2026-12-19", changes: [
+                "Schlüssel der vertraulichen Werte: GET /api/admin/secrets (Stand, Prüfwert), GET /api/admin/secrets/key (Sicherung), POST /api/admin/secrets/restore (nur mit passendem Schlüssel, alter als .bak), POST /api/admin/secrets/drop-unreadable; andere Prozesse lesen eine ersetzte Schlüsseldatei neu"
+            ]
+        },
+        {
+            version: "1.00.0033", date: "2026-12-19", changes: [
+                "Vertrauliche Werte verschlüsselt gespeichert (server/SecretBox.js, AES-256-GCM, Schlüssel data/secrets-key.txt oder SECRETS_KEY): alle Geheimnisse in data/settings.json (ältere beim Start verschlüsselt, nicht lesbare gemeldet) und das Geheimnis der Code-App am Konto (ältere beim nächsten Anmelden)"
+            ]
+        },
         {
             version: "1.00.0032", date: "2026-12-19", changes: [
                 "Claude-Fehler verständlich (AiHandler.claudeError: kein Guthaben, unbekanntes Modell, sonst Meldung von Anthropic; Protokoll ohne Inhalte); POST /api/admin/ai/fill-test prüft Schlüssel, Guthaben und Modell"

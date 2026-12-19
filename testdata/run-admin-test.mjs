@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { SettingsStore } from "../server/admin/SettingsStore.js";
+import { SecretBox } from "../server/SecretBox.js";
 import { AiHandler } from "../server/ai/AiHandler.js";
 import { AiAdmin } from "../server/ai/AiAdmin.js";
 import { AdminHandler } from "../server/admin/AdminHandler.js";
@@ -106,7 +107,49 @@ await fs.writeFile(path.join(migrateDir, "settings.json"), JSON.stringify({ valu
 const migrateEnv = {};
 const migrated = new SettingsStore(migrateDir, migrateEnv);
 await migrated.load();
-const migratedFile = JSON.parse(await fs.readFile(path.join(migrateDir, "settings.json"), "utf-8")).values;
+const migratedRaw = await fs.readFile(path.join(migrateDir, "settings.json"), "utf-8");
+const migratedBox = new SecretBox({ dataDir: migrateDir });
+const migratedFile = Object.fromEntries(Object.entries(JSON.parse(migratedRaw).values).map(([key, value]) => [key, migratedBox.open(value, `settings:${key}`)]));
+// Verschlüsselung der Geheimnisse: Datei ohne Klartext, neuer Prozess liest sie, anderer Schlüssel = nicht lesbar (gemeldet)
+const secretsPlainInFile = /alt-secret|sk_live_alt|whsec_alt/.test(migratedRaw);
+const secretsSealed = SecretBox.isSealed(JSON.parse(migratedRaw).values.PAYPAL_LIVE_CLIENT_SECRET) && !SecretBox.isSealed(JSON.parse(migratedRaw).values.PAYPAL_MODE);
+const rereadEnv = {};
+await new SettingsStore(migrateDir, rereadEnv).load();
+const wrongKeyEnv = {};
+const wrongKeyStore = new SettingsStore(migrateDir, wrongKeyEnv, new SecretBox({ dataDir: migrateDir, envKey: "a".repeat(64) }));
+await wrongKeyStore.load();
+const wrongKeyView = wrongKeyStore.view().find(item => item.key === "STRIPE_LIVE_SECRET_KEY");
+await wrongKeyStore.update({ PAYPAL_LIVE_WEBHOOK_ID: "WH2" });
+const afterWrongKeySave = JSON.parse(await fs.readFile(path.join(migrateDir, "settings.json"), "utf-8")).values;
+const keptUnreadable = migratedBox.open(afterWrongKeySave.STRIPE_LIVE_SECRET_KEY, "settings:STRIPE_LIVE_SECRET_KEY") === "sk_live_alt";
+// Wiederherstellung: falscher Schlüssel abgelehnt, gesicherter Schlüssel macht die Werte wieder lesbar; Neubeginn
+const originDir = await fs.mkdtemp(path.join(os.tmpdir(), "bm-origin-"));
+await fs.writeFile(path.join(originDir, "settings.json"), JSON.stringify({ values: { PAYPAL_MODE: "live", PAYPAL_LIVE_CLIENT_SECRET: "alt-secret", STRIPE_LIVE_SECRET_KEY: "sk_live_alt", STRIPE_LIVE_WEBHOOK_SECRET: "whsec_alt" }, checklist: {} }));
+await new SettingsStore(originDir, {}).load();
+const originBox = new SecretBox({ dataDir: originDir });
+const backupKey = originBox.exportKey();
+const lostDir = await fs.mkdtemp(path.join(os.tmpdir(), "bm-lost-"));
+await fs.copyFile(path.join(originDir, "settings.json"), path.join(lostDir, "settings.json"));
+const lostEnv = {};
+const lostStore = new SettingsStore(lostDir, lostEnv);
+await lostStore.load();
+const lostBefore = lostStore.secretsState();
+let wrongRestore = "";
+try { await lostStore.restoreKey(Buffer.alloc(32, 7).toString("base64")); } catch (error) { wrongRestore = error.message; }
+const restored = await lostStore.restoreKey(backupKey);
+const restoredOk = lostEnv.STRIPE_LIVE_SECRET_KEY === "sk_live_alt" && restored.unreadable.length === 0 && restored.fingerprint === originBox.fingerprint();
+const dropDir = await fs.mkdtemp(path.join(os.tmpdir(), "bm-drop-"));
+await fs.copyFile(path.join(originDir, "settings.json"), path.join(dropDir, "settings.json"));
+const dropStore = new SettingsStore(dropDir, {});
+await dropStore.load();
+const dropped = await dropStore.dropUnreadable();
+const droppedFile = JSON.parse(await fs.readFile(path.join(dropDir, "settings.json"), "utf-8")).values;
+await fs.rm(lostDir, { recursive: true, force: true });
+await fs.rm(originDir, { recursive: true, force: true });
+await fs.rm(dropDir, { recursive: true, force: true });
+const totpSealed = migratedBox.seal("JBSWY3DPEHPK3PXP", "totp:konto1");
+let totpWrongName = false;
+try { migratedBox.open(totpSealed, "totp:konto2"); } catch { totpWrongName = true; }
 const providers = PaymentModule.providerConfig(migrateEnv);
 const switched = PaymentModule.providerConfig({ ...migrateEnv, PAYPAL_MODE: "sandbox", PAYPAL_SANDBOX_CLIENT_ID: "sb-id", PAYPAL_SANDBOX_CLIENT_SECRET: "sb-secret", STRIPE_MODE: "test", STRIPE_TEST_SECRET_KEY: "sk_test_neu" });
 const legacyEnv = PaymentModule.providerConfig({ PAYPAL_MODE: "sandbox", PAYPAL_CLIENT_ID: "datei-id", PAYPAL_CLIENT_SECRET: "datei-secret", STRIPE_SECRET_KEY: "sk_test_datei" });
@@ -258,6 +301,13 @@ const checks = [
     ["Claude testen: in Ordnung / kein Guthaben (auch beim Ergänzen verständlich) / Modell unbekannt / Schlüssel abgelehnt / kein Schlüssel",
         claudeTests[0].ok && !claudeTests[1].ok && claudeTests[1].message.includes("kein Guthaben") && claudeTests[2].message.includes("Modell")
         && claudeTests[3].message.includes("abgelehnt") && noKeyTest.ok === false && creditError.status === 503 && creditError.message.includes("Guthaben")],
+    ["Geheimnisse verschlüsselt gespeichert (AES-256-GCM, Name als AAD), älterer Klartext beim Start verschlüsselt, anderer Prozess liest sie, fremder Schlüssel: nicht lesbar gemeldet und unverändert behalten",
+        !secretsPlainInFile && secretsSealed && rereadEnv.STRIPE_LIVE_SECRET_KEY === "sk_live_alt" && rereadEnv.PAYPAL_LIVE_CLIENT_SECRET === "alt-secret"
+        && wrongKeyEnv.STRIPE_LIVE_SECRET_KEY === undefined && wrongKeyView.warning.includes("nicht lesbar") && wrongKeyView.isSet === false
+        && keptUnreadable && migratedBox.open(totpSealed, "totp:konto1") === "JBSWY3DPEHPK3PXP" && totpWrongName && migratedBox.open("klartext", "x") === "klartext"],
+    ["Schlüssel verloren: nicht lesbare Werte gemeldet; Wiederherstellung nur mit passendem Schlüssel; Neubeginn verwirft nur die nicht lesbaren",
+        lostBefore.unreadable.length >= 3 && wrongRestore.includes("nicht der passende") && restoredOk
+        && dropped.dropped.length >= 3 && droppedFile.STRIPE_LIVE_SECRET_KEY === undefined && droppedFile.PAYPAL_MODE === "live"],
     ["Anleitung: zu jeder Einstellungsgruppe ein Schritt, Schritt-Ids eindeutig", [...settingGroups].every(group => stepGroups.has(group)) && new Set(SETUP_STEPS.map(step => step.id)).size === SETUP_STEPS.length]
 ];
 

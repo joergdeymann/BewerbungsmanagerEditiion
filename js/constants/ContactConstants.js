@@ -12,6 +12,10 @@ export class ContactConstants {
     // Ansprechpartner ohne Anrede: Der Name muss direkt hinter einem Auslöser stehen
     // ("Ihr Ansprechpartner: Max Mustermann", "Ihre Ansprechpartnerin ist Erika Beispiel", "Kontakt: ...").
     // Gruppe 1 ist der Text hinter dem Auslöser (leer, wenn der Name in der nächsten Zeile steht).
+    /** Persönliche Einladung nach einem Namen ("bei mir melden", "melde dich gerne bei mir", "ich freue mich auf ..."). */
+    static INVITE_REGEX = /\b(bei mir (?:melden|gerne melden)|melde dich|melden sie sich|meldet euch|schreib mir|schreiben sie mir|frag(?:e|t)? mich|ich freue mich auf (?:deine|ihre|eure)|ich bin (?:deine|ihre) ansprechpartner(?:in)?|kontakt aufnehmen)\b/i;
+    static INVITE_LOOKAHEAD = 4;
+
     static TRIGGER_REGEX = /(?:^|[^\p{L}])(?:Ihr(?:e|en)?\s+)?(?:Ansprechpartner(?:in)?|Kontaktperson|Kontakt)(?![\p{L}])(?:\s+(?:ist|lautet|bei\s+uns|im\s+Haus))?\s*(?::|[-–—]|\bist\b)?\s*(.*)$/u;
 
     // Der Auslöser steht allein in der Zeile (der Name folgt in der nächsten Zeile).

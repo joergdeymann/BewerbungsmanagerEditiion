@@ -86,7 +86,7 @@ export class JobTemplate extends DetailBaseTemplate {
                     ${application.job?.intro?.length ? `
                     <div class="field field-ultra-wide">
                         <label>Jobvorstellung</label>
-                        ${this.paragraphs(application.job.intro)}
+                        ${this.list(application.job.intro)}
                     </div>` : ""}
                     <div class="field field-ultra-wide">
                         <label>Aufgaben</label>

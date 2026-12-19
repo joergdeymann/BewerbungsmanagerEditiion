@@ -88,6 +88,10 @@ export class WorkModelConstants {
         "Remote": ["remote"]
     };
 
+    /** Kurze Zeilen mit Trennzeichen ("Remote, Paderborn", "Remote | Vollzeit") werden in Teile zerlegt. */
+    static SHORT_LINE_PARTS = 4;
+    static SHORT_LINE_WORDS = 6;
+
     /** Arbeitszeit wird nur in kurzen Zeilen gesucht (keine Fließtext-Aussagen). */
     static WORK_TIME_MAX_WORDS = 8;
 

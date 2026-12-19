@@ -285,6 +285,10 @@ export class CoverLetterSectionEvent {
     listen(element) {
         if (!element) return;
         element.addEventListener("input", event => this.onInput(event));
+        // Feld verlassen: ausstehende Änderung sofort sichern (sonst nach kurzer Pause beim Tippen)
+        element.addEventListener("focusout", event => {
+            if (this.pending && event.target?.matches?.("textarea, input, [data-cl-editor], [contenteditable]")) this.flush().catch(() => {});
+        });
         element.addEventListener("change", event => this.onChange(event));
         element.addEventListener("click", event => this.onClick(event));
         element.addEventListener("toggle", event => {
