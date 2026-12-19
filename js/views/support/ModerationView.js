@@ -31,9 +31,18 @@ export class ModerationView {
         this.drawDesk();
     }
 
+    /** Aufbau wie die übrigen Seiten (z.B. Papierkorb): Kopf mit Titel und Aktionen, darunter der Inhaltsrahmen. */
     draw(html, title = "Moderation") {
         if (location.hash !== this.route) return;
-        this.root.innerHTML = `<section class="moderation-page"><div class="moderation-head"><h2>${ModerationView.esc(title)}</h2><div class="moderation-head__actions"></div></div>${html}</section>`;
+        this.root.innerHTML = `
+            <div class="app-header">
+                <div class="shrink-to-left">
+                    <h1>🛟 ${ModerationView.esc(title)}</h1>
+                    <p>Support-Anfragen der Kunden beantworten</p>
+                </div>
+                <nav class="header-detail-view moderation-head__actions"></nav>
+            </div>
+            <div class="content-frame moderation-page"><div class="moderation-card">${html}</div></div>`;
     }
 
     drawInvite() {
@@ -73,14 +82,20 @@ export class ModerationView {
     drawDesk() {
         this.draw(`<div class="moderation-desk"></div>`, `Moderation - ${this.state.name}`);
         const actions = this.root.querySelector(".moderation-head__actions");
-        actions.innerHTML = `<label class="moderation-notify"><input type="checkbox" data-notify${this.state.notify ? " checked" : ""}> Mail bei neuen Anfragen</label>
+        const notifyLabel = () => `✉ Mail bei neuen Anfragen: ${this.state.notify ? "an" : "aus"}`;
+        actions.innerHTML = `<button type="button" class="secondary" data-notify aria-pressed="${this.state.notify}" title="Kurze Mail (ohne Inhalt), wenn eine neue Anfrage eingeht">${notifyLabel()}</button>
             <button type="button" class="secondary" data-leave>Rolle abgeben</button>`;
-        actions.querySelector("[data-notify]").onchange = async event => {
+        const notify = actions.querySelector("[data-notify]");
+        notify.onclick = async () => {
+            notify.disabled = true;
             try {
-                this.state = (await SupportDesk.request("/api/moderator/notify", { enabled: event.target.checked })).moderator;
+                this.state = (await SupportDesk.request("/api/moderator/notify", { enabled: !this.state.notify })).moderator;
             } catch {
-                event.target.checked = !event.target.checked;
+                // unverändert lassen
             }
+            notify.disabled = false;
+            notify.textContent = notifyLabel();
+            notify.setAttribute("aria-pressed", String(this.state.notify));
         };
         actions.querySelector("[data-leave]").onclick = () => this.leave();
         this.desk = new SupportDesk(this.root.querySelector(".moderation-desk"), {

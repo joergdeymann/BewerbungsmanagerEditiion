@@ -405,3 +405,8 @@
 2026-12-19 03:20 | [CHANGE] | OnceNotice "autosave" beim Start (statt Import-Hinweis), Anschreiben focusout-flush, KI-Schlüssel ohne Speichern-Knopf. App 1.00.0128.
 2026-12-19 03:35 | [CHANGE] | OnceNotice.showInHeader: Speicher-Hinweis als Kopfzeile bis zum Wegklicken. App 1.00.0129.
 2026-12-19 03:45 | [CHANGE] | OnceNotice.showInHeader: erstes Mal als Warnung (once-line--first). App 1.00.0130.
+2026-12-19 03:40 | [FIX] | admin.css: Felder und Knöpfe im Support-Fenster wie im übrigen Adminbereich. App 1.00.0131.
+2026-12-19 03:55 | [FIX] | payment.css: Zahlungsart-Kacheln senkrecht (Symbol, Text, Hinweis), PayPal-Text nur ohne Logo. App 1.00.0132.
+2026-12-19 04:00 | [CHANGE] | Import: Knopf LinkedIn öffnen entfernt (ImportEditTemplate, ImportEditTab.openLinkedIn). App 1.00.0133.
+2026-12-19 04:20 | [FIX] | ModerationView: app-header + content-frame + moderation-card, Mail-Schalter als Knopf; support.css: Felder wie .field input. App 1.00.0134.
+2026-12-19 04:25 | [FIX] | Moderation: Leiste einheitlich 42px hoch. App 1.00.0135.

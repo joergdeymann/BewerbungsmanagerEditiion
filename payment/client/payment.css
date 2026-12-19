@@ -1032,3 +1032,43 @@ a.payment-offer-link:hover {
    font-size: 12px;
    font-weight: 400;
 }
+
+/* Zahlungsart-Kacheln: Symbol oben, darunter Bezeichnung und Hinweis (zentriert), Auswahlpunkt in der Ecke -
+   so läuft kein Text über den Rand und Logo und Auswahlpunkt überlappen nicht */
+.payment-block .payment-method {
+   position: relative;
+   flex-direction: column;
+   justify-content: flex-start;
+   gap: 6px;
+   padding: 12px 10px 10px;
+   text-align: center;
+}
+
+.payment-block .payment-method input[type="radio"] {
+   position: absolute;
+   top: 8px;
+   left: 8px;
+   margin: 0;
+}
+
+.payment-block .payment-method-icon {
+   height: 34px;
+   min-width: 0;
+}
+
+.payment-block .payment-method-text {
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+   line-height: 1.3;
+   overflow-wrap: anywhere;
+}
+
+.payment-block .payment-method-text small {
+   font-size: 0.85em;
+}
+
+/* PayPal: das Logo sagt schon "PayPal" - Text nur, wenn das Logo nicht geladen werden konnte */
+.payment-block .payment-method-icon:has(img.payment-logo) + .payment-method-text {
+   display: none;
+}
