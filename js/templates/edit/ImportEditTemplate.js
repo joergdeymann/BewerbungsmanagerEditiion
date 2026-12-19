@@ -6,10 +6,9 @@ export class ImportEditTemplate {
         return `
             <section id="section-import" class="tab-content" style="display:none;">
                 <div class="section-header">
-                    <div><span class="section-icon">📥</span><h2>Import / Originaltext</h2></div>
+                    <div><span class="section-icon">📥</span><h2>Import</h2></div>
                     <span>
                         <button type="button" id="clearOriginalText" class="danger">Text löschen</button>
-                        <button type="button" id="openLinkedIn" title="Öffnet LinkedIn in einem eigenen Tab, der mit der App verbunden bleibt">LinkedIn öffnen</button>
                         <button type="button" id="fetchUrl" class="success">Webadresse der Stellenanzeige</button>
                         <button type="button" id="aiFillFields" class="primary" hidden title="Felder, die die Erkennung nicht gefunden hat, aus den übernommenen Texten ergänzen">✨ Fehlende Felder mit KI ergänzen</button>
                     </span>
@@ -18,8 +17,7 @@ export class ImportEditTemplate {
 
                 <p class="muted bookmarklet-hint">
                     Tipp: Ziehe diesen Link in deine Lesezeichen-Leiste – auf der Stellenanzeige
-                    angeklickt, schickt er die geöffnete Seite direkt hierher (am besten LinkedIn über "LinkedIn öffnen"
-                    starten: Dann bleibt alles in diesem Tab):
+                    angeklickt, schickt er die geöffnete Seite direkt hierher:
                     <a href="${this.bookmarkletHref()}" class="bookmarklet-link" onclick="return false;">📌 Stelle importieren</a>
                 </p>
                 <textarea id="originalText" rows="10" placeholder="Füge hier den Ausschreibungstext oder Notizen ein... (wird beim Verlassen des Feldes automatisch übernommen)"></textarea>

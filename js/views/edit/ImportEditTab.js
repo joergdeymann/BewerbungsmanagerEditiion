@@ -51,7 +51,6 @@ export class ImportEditTab extends BaseEditTab {
 
         input.onblur = () => this.commitIfChanged();
         this.root.querySelector("#fetchUrl").onclick = () => this.fetchFromUrl();
-        this.root.querySelector("#openLinkedIn").onclick = () => this.openLinkedIn();
         this.initAiFill();
 
         const search = this.root.querySelector("#importHistorySearch");
@@ -134,28 +133,6 @@ export class ImportEditTab extends BaseEditTab {
 
         // Das Lesezeichen liest die Info-Seite noch im LinkedIn-Tab: bis sie ankommt, ist das die Nebenseite im Laden.
         if (aboutExpected && !reason && !this.hasAboutEntry()) this.expectSide();
-    }
-
-    /**
-     * Öffnet LinkedIn in einem benannten Tab, der mit der App verbunden bleibt. Das Lesezeichen
-     * findet dadurch die App wieder, auch wenn sie von Hand geöffnet wurde. Ist dieser Tab schon
-     * offen, wird er nur nach vorn geholt (die Seite bleibt, wie sie ist).
-     */
-    openLinkedIn() {
-        const tab = window.open("", ImportConstants.LINKEDIN_WINDOW_NAME);
-        if (!tab) {
-            Toast.show("Der Browser hat das neue Fenster blockiert. Erlaube Pop-ups für diese Seite.", "error");
-            return;
-        }
-
-        let existing = true;
-        try { existing = tab.location.href !== "about:blank"; } catch { existing = true; }
-
-        if (existing) {
-            try { tab.focus(); } catch { /* der Browser darf den Fokus verweigern */ }
-            return;
-        }
-        tab.location.href = ImportConstants.LINKEDIN_URL;
     }
 
     /** @returns {boolean} true, wenn schon ein Eintrag mit dieser Adresse vorhanden ist. */

@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0130";
+    static VERSION = "1.00.0135";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,33 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0135", date: "2026-12-19", changes: [
+                "Moderation: \"Aktualisieren\" so hoch wie die Auswahlfelder Anzeigen/Sortieren; Knöpfe der Einladung linksbündig"
+            ]
+        },
+        {
+            version: "1.00.0134", date: "2026-12-19", changes: [
+                "Moderation (#/moderation): Aufbau wie die übrigen Seiten - Kopf mit Titel und Aktionen, Inhalt als weiße Karte mit runden Ecken; \"Mail bei neuen Anfragen\" als Knopf (an/aus)",
+                "Support-Fenster: Betreff und alle übrigen Eingabefelder im Stil der übrigen Felder der App",
+                "Editor: Überschrift \"Import\" statt \"Import / Originaltext\""
+            ]
+        },
+        {
+            version: "1.00.0133", date: "2026-12-19", changes: [
+                "Import: Knopf \"LinkedIn öffnen\" entfernt (Übernahme wie bisher über das Lesezeichen, die Webadresse oder eingefügten Text)"
+            ]
+        },
+        {
+            version: "1.00.0132", date: "2026-12-19", changes: [
+                "Laufzeit kaufen: Zahlungsarten als Kacheln mit Symbol oben und Text darunter (kein Text mehr über dem Rand, Auswahlpunkt überdeckt das PayPal-Logo nicht, \"PayPal\" nicht doppelt)"
+            ]
+        },
+        {
+            version: "1.00.0131", date: "2026-12-19", changes: [
+                "Adminbereich → Support-Anfragen: Auswahl- und Eingabefelder (Anzeigen, Sortieren, E-Mail-Adresse, Anzeigename) und Knöpfe im Stil des übrigen Adminbereichs"
+            ]
+        },
         {
             version: "1.00.0130", date: "2026-12-19", changes: [
                 "Hinweis zum Speichern beim ersten Mal als Warnung (gelb, fett), danach dezent in Blau - bis er weggeklickt wird"

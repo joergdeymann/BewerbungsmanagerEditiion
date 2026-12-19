@@ -613,7 +613,8 @@ body.admin-page {
 
 /* Knöpfe: flach, einheitlich, kompakt */
 .admin-page main button,
-.admin-page .admin-login button {
+.admin-page .admin-login button,
+.admin-page .support-window button:not(.support-label):not(.support-item):not(.support-close) {
    height: 34px;
    padding: 0 14px;
    border-radius: 8px;
@@ -622,19 +623,22 @@ body.admin-page {
    font-weight: 500;
 }
 
-.admin-page main button:hover {
+.admin-page main button:hover,
+.admin-page .support-window button:not(.support-label):not(.support-item):not(.support-close):hover {
    transform: none;
    filter: brightness(0.94);
    box-shadow: none;
 }
 
-.admin-page main button.secondary {
+.admin-page main button.secondary,
+.admin-page .support-window button.secondary:not(.support-close) {
    border: 1px solid #cbd5e1;
    background: #fff;
    color: #334155;
 }
 
-.admin-page main button.secondary:hover {
+.admin-page main button.secondary:hover,
+.admin-page .support-window button.secondary:not(.support-close):hover {
    background: var(--a-soft);
    filter: none;
 }
@@ -656,7 +660,10 @@ body.admin-page {
 /* Eingabefelder */
 .admin-page main input:not([type="checkbox"]):not([type="radio"]),
 .admin-page main select,
-.admin-page main textarea {
+.admin-page main textarea,
+.admin-page .support-window input:not([type="checkbox"]):not([type="radio"]),
+.admin-page .support-window select,
+.admin-page .support-window textarea {
    box-sizing: border-box;
    min-height: 34px;
    padding: 6px 10px;
@@ -669,7 +676,10 @@ body.admin-page {
 
 .admin-page main input:focus,
 .admin-page main select:focus,
-.admin-page main textarea:focus {
+.admin-page main textarea:focus,
+.admin-page .support-window input:focus,
+.admin-page .support-window select:focus,
+.admin-page .support-window textarea:focus {
    outline: none;
    border-color: var(--primary, #4f46e5);
    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
@@ -1116,3 +1126,24 @@ body.admin-page {
    background: #dcfce7;
    color: #166534;
 }
+
+/* Support-Fenster im Adminbereich (liegt außerhalb von main): Felder und Beschriftungen wie im übrigen Adminbereich */
+.admin-page .support-window .admin-support-toolbar label,
+.admin-page .support-window .support-moderator-add label {
+   display: flex;
+   flex-direction: column;
+   gap: 4px;
+   font-size: 0.9rem;
+   font-weight: 600;
+   color: var(--a-text);
+}
+
+.admin-page .support-window .admin-support-toolbar select {
+   min-width: 190px;
+}
+
+.admin-page .support-window .support-moderator-add input {
+   width: 260px;
+   max-width: 100%;
+}
+
