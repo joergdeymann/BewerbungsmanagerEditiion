@@ -155,3 +155,4 @@ AI/
 - js/ui/support/ - Support in der App (SupportBell.js: Glocke und Footer-Knopf, SupportWindow.js: Fenster, SupportThread.js: Verlauf, auch im Adminbereich), js/api/SupportApi.js
 - admin/SupportAdmin.js - Glocke und Liste der Support-Anfragen im Adminbereich
 - js/ui/support/SupportDesk.js - Liste der Support-Anfragen für Admin und Moderatoren; js/views/support/ModerationView.js - Seite #/moderation
+- js/io/PersonioFeed.js - Personio-Karriereseiten: Firmenname/Standorte aus dem XML-Feed, Website der Firma suchen

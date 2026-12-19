@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0123";
+    static VERSION = "1.00.0124";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,14 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0124", date: "2026-12-19", changes: [
+                "Personio-Karriereseiten: Firmenname aus dem Stellen-Feed von Personio (z.B. \"Lightpower GmbH\" statt falsch erkannter Firma), Standort als Arbeitsort",
+                "Website der Firma wird gesucht, wenn die Karriereseite sie nicht verlinkt (www.<firma>.de/.com, nur übernommen, wenn die Seite den Namen nennt und ein Impressum hat) - danach werden Impressum, Kontakt und Karriere von dort geholt",
+                "Impressum und Kontakt werden auch gefunden, wenn sie nur im Fuß der Website verlinkt sind",
+                "Adminbereich → KI: Knopf \"Verbindung zu Claude testen\" (Schlüssel, Guthaben, Modell); der Reiter zeigt nach Änderungen in der Einrichtung immer den aktuellen Stand"
+            ]
+        },
         {
             version: "1.00.0123", date: "2026-12-19", changes: [
                 "Einrichtung → KI: Claude- und Mistral-Schlüssel nicht verwechselbar - ein Claude-Schlüssel im Mistral-Feld (Anschreiben) wird abgelehnt bzw. nie genutzt, mit Hinweis direkt am Feld und im Adminbereich → KI"

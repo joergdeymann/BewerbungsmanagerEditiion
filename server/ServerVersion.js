@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * (fileVersion), wurde der Server nach dem Hochladen noch nicht neu gestartet - der Adminbereich zeigt das an.
  */
 export class ServerVersion {
-    static VERSION = "1.00.0031";
+    static VERSION = "1.00.0032";
     static DATE = "2026-12-18";
 
     /**
@@ -21,6 +21,11 @@ export class ServerVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0032", date: "2026-12-19", changes: [
+                "Claude-Fehler verständlich (AiHandler.claudeError: kein Guthaben, unbekanntes Modell, sonst Meldung von Anthropic; Protokoll ohne Inhalte); POST /api/admin/ai/fill-test prüft Schlüssel, Guthaben und Modell"
+            ]
+        },
         {
             version: "1.00.0031", date: "2026-12-19", changes: [
                 "Claude-Schlüssel (sk-ant-) wird nur für \"Fehlende Felder ergänzen\" genutzt: im Feld AI_API_KEY abgelehnt (SettingsStore.validate) bzw. ignoriert (AiHandler.serviceKey/serviceFromEnv); Warnung am Feld (SettingsStore.wrongKey) und in /api/admin/ai/fill (claudeKeyInMistral)"

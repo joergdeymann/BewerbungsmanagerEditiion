@@ -263,6 +263,8 @@ export class ImportEditTab extends BaseEditTab {
             if (kind === "main") SampleCollector.collect(url, result);
             // Anzeige verlinkt ein Bewerbermanagement-System ("Bewerben" auf der Firmenseite): Karriereportal
             if (kind === "main") this.noteCareerPortal((result.links ?? []).filter(link => JobBoardConstants.find(link.href)?.kind === "ats"), url);
+            // Karriereseite (z.B. Personio) ohne Link zur Firma: gefundene Website übernehmen, Portal merken
+            if (kind === "main") this.noteCompanyWebsite(result, url);
             Toast.show(detail ? `Firmenseite (${detail}) übernommen (weiterer Eintrag unter "Übernommene Texte").` : ImportConstants.PAGE[kind].done, "success");
 
             // Reihenfolge: Hauptseite, Nebenseite(n) auf LinkedIn, zuletzt die Firmenseite (nacheinander).
@@ -543,7 +545,9 @@ export class ImportEditTab extends BaseEditTab {
         const failed = [];
         this.noteCareerPortal(page?.links, page?.url || fallbackUrl);
 
-        for (const sub of CompanySubpages.find(page?.links ?? [], page?.url || fallbackUrl)) {
+        // Unterseiten auch aus Kopf und Fuß der Seite (Impressum steht meist im Fuß)
+        const links = [...(page?.links ?? []), ...(page?.siteLinks ?? []).filter(link => !(page?.links ?? []).some(own => own.href === link.href))];
+        for (const sub of CompanySubpages.find(links, page?.url || fallbackUrl)) {
             if (this.hasEntry(sub.url) || this.loading.has(sub.url)) continue;
 
             // E-Mail, die erst das Impressum liefert, ist nur ein letzter Ausweg (Hinweis: besser über das Portal)
@@ -613,6 +617,41 @@ export class ImportEditTab extends BaseEditTab {
         // Feld im Reiter Firma gleich mitsetzen (Speichern liest die Felder), ohne alle Reiter neu zu laden
         const field = this.root?.querySelector?.("#careerUrl");
         if (field && !field.value) field.value = portal;
+    }
+
+    /**
+     * Website der Firma aus dem Import (PersonioFeed: www.<firma>.de, geprüft): ersetzt eine leere Website oder die
+     * Adresse der Karriereseite (Bewerbermanagement-System ist nicht die Website der Firma). Die Karriereseite wird
+     * als Karriereportal gemerkt. Danach lädt loadWebsite() dort Impressum, Kontakt und Karriere.
+     */
+    noteCompanyWebsite(result, url) {
+        const company = this.application.company;
+        if (!company) return;
+        if (JobBoardConstants.find(url)?.kind === "ats" && !company.careerUrl) {
+            try {
+                company.careerUrl = new URL(url).origin;
+            } catch {
+                // keine gültige Adresse
+            }
+            const career = this.root?.querySelector?.("#careerUrl");
+            if (career && !career.value) career.value = company.careerUrl;
+        }
+        if (!result?.companyWebsite) return;
+        this.preferredWebsite = result.companyWebsite;
+        this.keepCompanyWebsite();
+    }
+
+    /** Gefundene Website bleibt, auch wenn eine neue Auswertung die Adresse der Karriereseite einträgt. */
+    keepCompanyWebsite() {
+        const company = this.application.company;
+        if (!company || !this.preferredWebsite) return;
+        const current = String(company.website ?? "").trim();
+        const currentIsPortal = current && JobBoardConstants.find(/^https?:\/\//i.test(current) ? current : `https://${current}`);
+        if (current && !currentIsPortal) return;
+        company.website = this.preferredWebsite;
+        const field = this.root?.querySelector?.("#website");
+        if (field) field.value = company.website;
+        console.info(`[Import] Website der Firma: ${company.website}`);
     }
 
     /**
@@ -733,6 +772,7 @@ export class ImportEditTab extends BaseEditTab {
         });
 
         this.applyAnalysisToAllTabs(result, "apply");
+        this.keepCompanyWebsite();
 
         for (const entry of extras) this.supplementFrom(entry);
     }

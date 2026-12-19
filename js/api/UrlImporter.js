@@ -1,6 +1,7 @@
 import { ImportJobPage } from "../io/ImportJobPage.js";
 import { JobBoardConstants } from "../../shared/JobBoardConstants.js";
 import { ArbeitsagenturImporter } from "./ArbeitsagenturImporter.js";
+import { PersonioFeed } from "../io/PersonioFeed.js";
 
 export class UrlImporter {
 
@@ -26,7 +27,8 @@ export class UrlImporter {
                 console.warn(`[Import] Arbeitsagentur-Schnittstelle: ${error.message} - nehme die Seite vom Lesezeichen.`);
             }
         }
-        return html ? this.fromHtml(html, url) : this.fetch(url);
+        // Personio: Firmenname und Website aus dem XML-Feed der Karriereseite (PersonioFeed)
+        return html ? PersonioFeed.enrich(this.fromHtml(html, url), url, this) : this.fetch(url);
     }
 
     /**
@@ -38,7 +40,8 @@ export class UrlImporter {
         if (board?.serverFetch === false) throw new Error(JobBoardConstants.bookmarkletOnly(board.name));
         const refnr = JobBoardConstants.arbeitsagenturRef(url);
         if (refnr) return this.arbeitsagentur.load(refnr, url);
-        return this.fromHtml(await this.getHtml(url), url);
+        const result = this.fromHtml(await this.getHtml(url), url);
+        return PersonioFeed.isPersonio(url) ? PersonioFeed.enrich(result, url, this) : result;
     }
 
     /** Extrahiert die Anzeige aus bereits vorliegendem HTML (z. B. vom Bookmarklet). */

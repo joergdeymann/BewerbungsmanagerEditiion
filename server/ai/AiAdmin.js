@@ -73,11 +73,44 @@ export class AiAdmin {
             await this.fillSettings.block(account, body?.note);
             return { ok: true, ...this.fillState() };
         }
+        if (route === "POST /ai/fill-test") return { ok: true, ...this.fillState(), test: await this.testClaude() };
         if (route === "POST /ai/fill-unblock") {
             await this.fillSettings.unblock(String(body?.id ?? ""));
             return { ok: true, ...this.fillState() };
         }
         return null;
+    }
+
+    /**
+     * Schlüssel, Guthaben und Modell bei Claude prüfen: kleinste Anfrage (wenige Tokens, kostet praktisch nichts).
+     * @returns {Promise<{ok: boolean, message: string}>}
+     */
+    async testClaude() {
+        const key = String(this.env.ANTHROPIC_API_KEY ?? "").trim();
+        const model = String(this.env.ANTHROPIC_MODEL ?? "").trim() || "claude-haiku-5-5";
+        if (!key) return { ok: false, message: "Kein Claude-Schlüssel eingetragen." };
+        let response;
+        try {
+            response = await this.fetch("https://api.anthropic.com/v1/messages", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+                body: JSON.stringify({ model, max_tokens: 5, messages: [{ role: "user", content: "Antworte nur mit OK." }] }),
+                signal: AbortSignal.timeout(20000)
+            });
+        } catch {
+            return { ok: false, message: "Claude ist nicht erreichbar (Netzwerk). Später noch einmal versuchen." };
+        }
+        if (response.ok) return { ok: true, message: `Verbindung in Ordnung: Schlüssel gültig, Guthaben vorhanden, Modell ${model}.` };
+        let text = "";
+        try {
+            text = String((await response.json())?.error?.message ?? "");
+        } catch {
+            text = "";
+        }
+        if (response.status === 401 || response.status === 403) return { ok: false, message: "Der Schlüssel wird von Claude abgelehnt - bitte in der Claude Console einen neuen Schlüssel anlegen und eintragen." };
+        if (/credit balance|billing|purchase credits/i.test(text)) return { ok: false, message: "Schlüssel gültig, aber kein Guthaben: in der Claude Console (console.anthropic.com → Plans & Billing) Guthaben aufladen. Ein Abo Claude Pro zählt hier nicht." };
+        if (response.status === 404 || /model/i.test(text)) return { ok: false, message: `Das Modell "${model}" ist unbekannt - unter Einrichtung → KI bei "Claude: Modell" leer lassen oder ein gültiges Modell eintragen. (${text.slice(0, 200)})` };
+        return { ok: false, message: `Claude meldet ${response.status}${text ? `: ${text.slice(0, 200)}` : ""}` };
     }
 
     async handle(route, body) {

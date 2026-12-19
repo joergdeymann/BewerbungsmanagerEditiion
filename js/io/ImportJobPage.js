@@ -59,9 +59,11 @@ export class ImportJobPage {
             lines = this.addFacts(lines, facts);
         }
         const links = this.collectLinks(container, pageUrl);
+        // Alle Links der Seite (auch Kopf und Fuß): Impressum und Kontakt stehen meist im Fuß, außerhalb des Inhalts
+        const siteLinks = doc.body ? this.collectLinks(doc.body, pageUrl) : links;
         const images = ImageCollector.collect(container, pageUrl);
         return {
-            url: pageUrl, source: origin, lines, text: lines.join("\n"), links, images,
+            url: pageUrl, source: origin, lines, text: lines.join("\n"), links, siteLinks, images,
             board: board?.id ?? "", posting: posting ? JobPostingData.summary(posting) : null,
             facts: posting ? JobPostingData.facts(posting) : null,
             companyAboutUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_ABOUT_SUFFIX : "",
