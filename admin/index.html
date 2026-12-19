@@ -78,6 +78,7 @@
             </div>
             <div id="adminStatus">Bereit.</div>
             </div>
+            <div class="admin-card" id="secretsPanel"><p>Wird geladen ...</p></div>
 
             <div class="admin-card">
             <h3>Server und regelmäßige Aufgaben</h3>
@@ -139,6 +140,7 @@
         import { ImprovementsPanel } from "/admin/ImprovementsPanel.js";
         import { QrCode } from "/js/utils/QrCode.js";
         import { SupportAdmin } from "/admin/SupportAdmin.js";
+        import { SecretsPanel } from "/admin/SecretsPanel.js";
 
         // Glocke: Support-Anfragen, die auf eine Antwort warten (Klick: Liste, direkt antworten)
         SupportAdmin.start(document.getElementById("adminHeaderActions"));
@@ -168,6 +170,7 @@
             if (name === "konten") showAccounts().catch(error => { document.getElementById("accountsTable").textContent = error.message; });
             if (name === "zahlungen") payments.render();
             if (name === "version") showVersion();
+            if (name === "werkzeuge") new SecretsPanel(document.getElementById("secretsPanel")).render();
             if (name === "verbesserungen") new ImprovementsPanel(document.getElementById("improvementsPanel")).render();
         }
 

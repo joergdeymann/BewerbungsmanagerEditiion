@@ -22,6 +22,7 @@ import { LegalController } from "./controllers/legal/LegalController.js";
 import { AccountController } from "./controllers/account/AccountController.js";
 import { SyncService } from "./store/SyncService.js";
 import { ModerationView } from "./views/support/ModerationView.js";
+import { OnceNotice } from "./ui/OnceNotice.js";
 import { SupportBell } from "./ui/support/SupportBell.js";
 import { ServiceNotice } from "./ui/ServiceNotice.js";
 import { AccountApi } from "./api/AccountApi.js";
@@ -175,5 +176,10 @@ router.start();
 ServiceNotice.start();
 // Support: Knopf im Footer, Glocke im Kopf bei Anfragen/Antworten
 SupportBell.start();
+// Hinweis im Kopf, bis er weggeklickt wird: Eingaben werden sofort gespeichert, nur der Import braucht "Speichern"
+OnceNotice.showInHeader("autosave", {
+    icon: "💾",
+    text: "Die App ist so aufgebaut, dass alle Eingaben sofort gespeichert werden. Nur beim Import musst du nach der Kontrolle auf \"Speichern\" drücken."
+});
 window.addEventListener("hashchange", () => { updateActiveNav(); updateAccountNav({ loggedIn }); });
 updateActiveNav();

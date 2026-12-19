@@ -90,7 +90,8 @@ export class SectionSorter {
             if (!section?.lines?.length) continue;
             const keep = [];
             const moved = { intro: [], companyInformation: [], other: [] };
-            let listStarted = false;
+            // Aufzählung ohne Zeichen ("Du bist ...", "Du nutzt ...", "Du sammelst ..."): ganze Liste bleibt
+            let listStarted = SectionSorter.isSentenceList(section.lines);
             for (const line of section.lines) {
                 const scores = SectionSorter.scores(line);
                 // Vergütung, Tarif, Bewerbungshinweise gehören nie zu Aufgaben oder Anforderungen
@@ -114,6 +115,19 @@ export class SectionSorter {
             SectionSorter.move(sections, "other", moved.other);
         }
         return sections;
+    }
+
+    /**
+     * Mehrere Zeilen, die gleich beginnen ("Du ...", "Sie ...", "Ihr ..."): eine Aufzählung, deren Zeichen beim
+     * Übernehmen verloren gingen.
+     * @param {string[]} lines Zeilen eines Abschnitts.
+     */
+    static isSentenceList(lines) {
+        const starts = (lines ?? []).map(line => String(line).trim().split(/\s+/)[0]?.toLowerCase() ?? "");
+        const counts = {};
+        for (const word of starts) if (["du", "sie", "ihr", "wir", "you"].includes(word)) counts[word] = (counts[word] ?? 0) + 1;
+        const most = Math.max(0, ...Object.values(counts));
+        return most >= 3 && most >= starts.length * 0.6;
     }
 
     /** Tarif/Eingruppierung aus den Zeilen ("Tarifgruppe 6 bis außertariflich") oder "". */

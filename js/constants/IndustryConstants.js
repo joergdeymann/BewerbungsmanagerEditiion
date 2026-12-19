@@ -21,6 +21,7 @@ export class IndustryConstants {
         { key: "MEDICAL_TECHNOLOGY", label: "Medizintechnik", keywords: ["medizintechnik", "medical device", "medizinprodukte", "medtech"] },
         { key: "HEALTHCARE", label: "Gesundheitswesen", keywords: ["gesundheitswesen", "krankenhaus", "klinik", "pflege", "healthcare", "gesundheitsdienstleistung", "arztpraxis"] },
         { key: "ENERGY", label: "Energie und Versorgung", keywords: ["energieversorgung", "energiewirtschaft", "erneuerbare energien", "stromversorger", "stadtwerke", "energie und versorgung", "solar", "windkraft", "utilities"] },
+        { key: "EVENT_TECHNOLOGY", label: "Veranstaltungstechnik", keywords: ["veranstaltungstechnik", "bühnentechnik", "buehnentechnik", "bühnenbeleuchtung", "lichttechnik", "eventtechnik", "showtechnik", "beschallung", "medientechnik", "entertainment technology"], strong: ["veranstaltungstechnik", "bühnentechnik", "bühnenbeleuchtung", "lichttechnik", "eventtechnik", "showtechnik"] },
         { key: "CONSTRUCTION", label: "Bauwesen", keywords: ["baugewerbe", "bauwesen", "bauunternehmen", "hochbau", "tiefbau", "architektur", "construction"] },
         { key: "REAL_ESTATE", label: "Immobilien", keywords: ["immobilien", "real estate", "hausverwaltung", "wohnungswirtschaft"] },
         { key: "LOGISTICS", label: "Logistik und Transport", keywords: ["logistik", "transport", "spedition", "supply chain", "lagerhaltung", "paketdienst"] },
@@ -52,8 +53,28 @@ export class IndustryConstants {
      */
     static match(text) {
         const lower = (text ?? "").toLowerCase();
-        const entry = IndustryConstants.INDUSTRIES.find(item => item.keywords.some(word => lower.includes(word)));
+        // Stichwort am Wortanfang ("Lichttechnik", "IT-Beratung"), nicht mitten im Wort ("Be-werbung" ist keine Werbung)
+        const entry = IndustryConstants.INDUSTRIES.find(item => item.keywords.some(word => IndustryConstants.startsWord(lower, word)));
         return entry ? entry.key : "";
+    }
+
+    static startsWord(text, word) {
+        let index = text.indexOf(word);
+        while (index >= 0) {
+            if (index === 0 || !/\p{L}/u.test(text[index - 1])) return true;
+            index = text.indexOf(word, index + 1);
+        }
+        return false;
+    }
+
+    /**
+     * Eindeutige Fachbegriffe (strong) auch im Fließtext, z.B. "Distributor für professionelle Bühnenbeleuchtung".
+     * @param {string[]} lines Zeilen.
+     * @returns {string} Schlüssel oder "".
+     */
+    static matchStrong(lines) {
+        const text = (lines ?? []).join("\n").toLowerCase();
+        return IndustryConstants.INDUSTRIES.find(item => (item.strong ?? []).some(word => IndustryConstants.startsWord(text, word)))?.key ?? "";
     }
 
     /**

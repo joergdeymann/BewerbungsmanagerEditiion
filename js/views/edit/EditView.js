@@ -51,7 +51,7 @@ export class EditView {
         content.innerHTML = this.tabs.map(tab => tab.render()).join("");
         this.tabs.forEach(tab => {
             if (tab instanceof ImportEditTab) {
-                tab.init(application, (result, mode) => this.applyAnalysisToAllTabs(result, mode));
+                tab.init(application, (result, mode, options) => this.applyAnalysisToAllTabs(result, mode, options));
             } else {
                 tab.init(application);
             }
@@ -111,13 +111,16 @@ export class EditView {
      *        supplement füllt nur Leeres und ergänzt Neues (Seiten der Firmen-Website),
      *        refresh lädt die Reiter nur neu (das Model wurde schon geändert, result bleibt leer).
      */
-    applyAnalysisToAllTabs(result, mode = "apply") {
+    applyAnalysisToAllTabs(result, mode = "apply", options = {}) {
         const controller = this.controller.analysisController;
+        let record = null;
 
-        if (mode === "supplement") controller.supplement(this.application, result);
+        if (mode === "supplement") record = controller.supplement(this.application, result, options);
+        else if (mode === "undo-supplement") controller.undoSupplement(this.application, options.record);
         else if (mode !== "refresh") controller.apply(this.application, result);
 
-        this.reloadTabs();
+        if (mode !== "undo-supplement") this.reloadTabs();
+        return record;
     }
 
     /**

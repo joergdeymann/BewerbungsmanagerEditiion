@@ -34,16 +34,32 @@ export class AnalysisController {
      * @param {object} application Ziel-Model (AppModel).
      * @param {object} result Ergebnis der Textanalyse der Seite.
      */
-    supplement(application, result) {
-        if (!application || !result) return;
+    supplement(application, result, { kind = "website", record = null } = {}) {
+        if (!application || !result) return record;
 
-        this.supplementCompany(application, result.company);
+        this.supplementCompany(application, result.company, record);
         this.supplementBenefits(application, result.benefits);
-        this.supplementContacts(application, result.contacts);
+        const added = this.supplementContacts(application, result.contacts);
 
         // Arbeitsort und Ersatzkontakt folgen den (ergänzten) Firmendaten.
         this.applyWorkLocation(application, {});
         this.ensureCompanyContact(application);
+        // Ansprechpartner der Karriereseite wird der aktive Kontakt, wenn bisher nur der allgemeine Firmenkontakt da
+        // ist (Reihenfolge: Anzeige > Karriereseite > übrige Website); der allgemeine Kontakt bleibt in der Liste.
+        if (kind === "career") this.preferCareerContact(application, added);
+        return record;
+    }
+
+    /**
+     * @param {object} application Ziel-Model.
+     * @param {object[]} added Neu hinzugefügte Kontakte (ContactModel).
+     */
+    preferCareerContact(application, added) {
+        const person = (added ?? []).find(contact => !this.isCompanyContact(contact, application.company));
+        const first = application.contacts[0];
+        if (!person || (first && !this.isCompanyContact(first, application.company))) return;
+        application.contacts = [person, ...application.contacts.filter(contact => contact !== person)];
+        this.setPrimaryContact(application);
     }
 
     /**
@@ -51,13 +67,17 @@ export class AnalysisController {
      * @param {object} application Ziel-Model.
      * @param {object} [company] Analysierte Firmendaten.
      */
-    supplementCompany(application, company) {
+    supplementCompany(application, company, record = null) {
         if (!company) return;
 
         const target = application.company;
 
         for (const key of ["email", "phone", "website", "legalForm", "ownership", "industry", "size", "founded"]) {
-            if (!target[key] && company[key]) target[key] = company[key];
+            if (!target[key] && company[key]) {
+                target[key] = company[key];
+                // Gemerkt, damit eine spätere Auswertung in anderer Reihenfolge (Impressum zuerst) neu füllen kann
+                if (record) record.company[key] = company[key];
+            }
         }
 
         // Ein Firmenname von einer Website ist nur mit Rechtsform verlässlich (sonst oft ein Ansprechpartner).
@@ -75,7 +95,7 @@ export class AnalysisController {
             };
         }
 
-        this.supplementAddress(target, company);
+        this.supplementAddress(target, company, record);
     }
 
     /**
@@ -83,7 +103,7 @@ export class AnalysisController {
      * @param {object} target Company-Model.
      * @param {object} company Analysierte Firmendaten.
      */
-    supplementAddress(target, company) {
+    supplementAddress(target, company, record = null) {
         const current = target.address.data;
         const found = {
             street: company.street?.name,
@@ -96,7 +116,10 @@ export class AnalysisController {
 
         const next = { ...current };
         for (const [key, value] of Object.entries(found)) {
-            if (!current[key] && value) next[key] = value;
+            if (!current[key] && value) {
+                next[key] = value;
+                if (record) record.address[key] = value;
+            }
         }
 
         if (JSON.stringify(next) === JSON.stringify(current)) return;
@@ -135,7 +158,31 @@ export class AnalysisController {
             .filter(raw => !this.hasContact(application, raw) && !this.hasContactEmail(application, raw))
             .slice(0, ImportConstants.MAX_SUPPLEMENT_CONTACTS);
 
+        const before = new Set(application.contacts);
         fresh.forEach(raw => this.addContact(application, raw));
+        return application.contacts.filter(contact => !before.has(contact));
+    }
+
+    /**
+     * Ergänzte Firmenfelder einer früheren Auswertung zurücknehmen (nur, wenn sie seitdem niemand geändert hat).
+     * @param {object} application Ziel-Model.
+     * @param {{company: object, address: object}|null} record Gemerkte Werte (supplement).
+     */
+    undoSupplement(application, record) {
+        if (!record) return;
+        const target = application.company;
+        for (const [key, value] of Object.entries(record.company ?? {})) {
+            if (target[key] === value) target[key] = "";
+        }
+        const address = { ...target.address.data };
+        let changed = false;
+        for (const [key, value] of Object.entries(record.address ?? {})) {
+            if (address[key] === value) {
+                address[key] = "";
+                changed = true;
+            }
+        }
+        if (changed) target.address.data = address;
     }
 
     /**

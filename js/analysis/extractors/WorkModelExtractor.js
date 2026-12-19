@@ -309,7 +309,12 @@ export class WorkModelExtractor {
      * @returns {string[]} gefundene Namen in der Reihenfolge von keywords.
      */
     matchLines(lines, keywords) {
-        const values = lines.map(line => line.trim().toLowerCase());
+        // Ganze Zeile oder Teil einer kurzen Zeile mit Trennzeichen ("Remote, Paderborn", "Remote | Vollzeit")
+        const values = lines.flatMap(line => {
+            const value = line.trim().toLowerCase();
+            const parts = value.split(/\s*[,|·•\/]\s*/).filter(Boolean);
+            return parts.length > 1 && parts.length <= WorkModelConstants.SHORT_LINE_PARTS && this.countWords(value) <= WorkModelConstants.SHORT_LINE_WORDS ? [value, ...parts] : [value];
+        });
 
         return Object.entries(keywords)
             .filter(([, list]) => list.some(word => values.includes(word)))

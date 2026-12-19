@@ -1,3 +1,4 @@
+import { IndustryConstants } from "../../constants/IndustryConstants.js";
 import { ParserConstants } from "../../constants/ParserConstants.js"
 import { SectionParser } from "./SectionParser.js"
 import { SectionPart } from "./SectionPart.js"
@@ -52,6 +53,8 @@ export class ParseText {
         if (!headedCompany) addressContent = generalBefore.length ? generalBefore : addressContent;
 
         const company = new CompanyExtractor(addressContent, companyContent).extractCompany();
+        // Branche aus eindeutigen Fachbegriffen der Firmentexte (nicht aus Aufgaben oder Anforderungen)
+        if (!company.industry) company.industry = IndustryConstants.label(IndustryConstants.matchStrong([...generalBefore, ...companyContent, ...addressContent]));
         this.fillCompanyFromHeader(company, sections["general"]?.lines ?? []);
         this.scoreCompany(company);
 
@@ -204,6 +207,9 @@ export class ParseText {
         const qualifications = keep(qualificationLines);
         if (sections["qualifications"]) sections["qualifications"].lines = qualifications;
         if (sections["tasks"]) sections["tasks"].lines = keep(sections["tasks"].lines);
+        // "Warum wir?" (Selbstbeschreibung): eine Zeile mit mehreren Benefits ("Weitere Benefits: ... JobRad, 30 Tage
+        // Urlaub") gehört zu den Benefits, der übrige Text bleibt Firmenbeschreibung
+        if (sections["companyInformation"]) sections["companyInformation"].lines = keep(sections["companyInformation"].lines);
         if (moved.length) {
             sections["benefits"] ??= new SectionPart("benefits");
             sections["benefits"].lines = [...sections["benefits"].lines, ...moved];
@@ -234,6 +240,8 @@ export class ParseText {
             company.name = name;
             company.legalForm = CompanyConstants.matchLegalForm(name) || company.legalForm;
         }
+        // Satzteile sind kein Firmenname ("deine", "unser", "des")
+        if (/^(?:deine?[nmrs]?|unsere?[nmrs]?|ihre?[nmrs]?|eure?[nmrs]?|meine?[nmrs]?|die|der|das|des|dem|den|ein|eine[nmrs]?|wir|uns|sie|du|dich|dir)$/i.test(String(company.name ?? "").trim())) company.name = "";
         const address = scorer.bestAddress({ street: company.street, location: company.location });
         if (address) {
             company.street = address.street;

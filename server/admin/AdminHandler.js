@@ -87,6 +87,19 @@ export class AdminHandler {
                 return true;
             }
             if (route === "GET /system") return send(200, await this.system(req));
+            // Schlüssel für vertrauliche Werte (server/SecretBox.js): Stand, Sicherung, Wiederherstellung
+            if (route === "GET /secrets") return send(200, this.settings.secretsState());
+            if (route === "GET /secrets/key") {
+                const key = this.settings.box.exportKey();
+                res.writeHead(200, {
+                    "Content-Type": "text/plain; charset=utf-8",
+                    "Content-Disposition": `attachment; filename="bewerbungsmanager-secrets-key-${this.settings.box.fingerprint()}.txt"`,
+                    "Cache-Control": "no-store",
+                    "X-Content-Type-Options": "nosniff"
+                });
+                res.end(`${key}\n`);
+                return true;
+            }
             if (route === "GET /mail-log") return send(200, { entries: await MailLog.read() });
             if (route === "POST /cron-run" && this.cronRun) return send(200, await this.cronRun());
             if (route === "GET /einvoice-check") return send(200, this.getPayment().eInvoiceCheck());
@@ -173,6 +186,8 @@ export class AdminHandler {
                 if (this.restartPlanner) await this.restartPlanner.cancel();
                 return send(200, { ok: true, ...(this.restartPlanner ? await this.restartPlanner.status() : {}) });
             }
+            if (route === "POST /secrets/restore") return send(200, await this.settings.restoreKey(String(body.key ?? "")));
+            if (route === "POST /secrets/drop-unreadable") return send(200, await this.settings.dropUnreadable());
             if (route === "POST /test-mail") return send(200, await this.testMail(body.to));
             if (route === "POST /mail-dns") return send(200, await this.mailDns());
             if (route === "POST /check") return send(200, await this.check(body.target));

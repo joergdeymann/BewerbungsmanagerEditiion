@@ -119,6 +119,15 @@ export class AiSettingsView {
 
     async onChange(event) {
         const target = event.target;
+        // Eigener KI-Schlüssel: beim Verlassen des Feldes bzw. Enter gespeichert (ohne Knopf)
+        if (target.matches("[data-cl-key]")) {
+            const value = target.value.trim();
+            if (!value) return;
+            this.controller.setOwnKey(this.profile.aiMode, value);
+            Toast.show("Schlüssel in diesem Browser gespeichert.", "success");
+            this.draw();
+            return;
+        }
         if (target.dataset.templateField === "name") {
             const option = this.root.querySelector(`[data-cl-template-select] option[value="${CSS.escape(this.profile.activeTemplate.id)}"]`);
             if (option) option.textContent = target.value || "Vorlage";

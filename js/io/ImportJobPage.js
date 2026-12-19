@@ -45,6 +45,8 @@ export class ImportJobPage {
         this.removeBanners(doc.body);
 
         const { container, source } = this.findContainer(doc, pageUrl);
+        // "Kontakt aufnehmen" mit mailto: die Adresse sichtbar machen, damit sie beim Ansprechpartner landet
+        ImportJobPage.showMailtoAddresses(container);
 
         const rawLines = this.dropJunk(this.toLines(container));
         let lines = this.cutIgnored([...this.headerLines(doc, rawLines, facts), ...this.repairTruncated(rawLines, fullLines)]);
@@ -70,6 +72,18 @@ export class ImportJobPage {
             companyUrl: slug ? ImportConstants.COMPANY_URL_BASE + slug + ImportConstants.COMPANY_HOME_SUFFIX : "",
             blocked: this.isWall(lines)
         };
+    }
+
+    /**
+     * Links "mailto:" ohne Adresse im Text ("Kontakt aufnehmen", "Schreib mir"): Adresse in Klammern anhängen.
+     * @param {Element} container Inhalt der Seite.
+     */
+    static showMailtoAddresses(container) {
+        container?.querySelectorAll?.("a[href^='mailto:' i]").forEach(anchor => {
+            const address = decodeURIComponent(String(anchor.getAttribute("href") ?? "").slice(7).split("?")[0]).trim();
+            if (!/^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(address) || anchor.textContent.includes("@")) return;
+            anchor.append(` (${address})`);
+        });
     }
 
     /**

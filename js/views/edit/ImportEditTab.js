@@ -745,7 +745,14 @@ export class ImportEditTab extends BaseEditTab {
 
         const main = entries.filter(entry => !entry.supplement);
         const base = main.length ? main : entries;
-        const extras = main.length ? entries.filter(entry => entry.supplement) : [];
+        // Seiten der Firma nach Verlässlichkeit: Impressum zuerst (Adresse, Telefon), dann Karriereseite, dann der Rest
+        const extras = (main.length ? entries.filter(entry => entry.supplement) : [])
+            .map((entry, index) => ({ entry, index, rank: ImportEditTab.pageRank(entry.url) }))
+            .sort((a, b) => a.rank - b.rank || a.index - b.index)
+            .map(item => item.entry);
+        // Was eine frühere Auswertung aus den Firmenseiten ergänzt hat, neu in dieser Reihenfolge füllen
+        if (this.supplied) this.applyAnalysisToAllTabs(null, "undo-supplement", { record: this.supplied });
+        this.supplied = { company: {}, address: {} };
 
         const combinedText = base.map(entry => entry.content).join("\n\n----\n\n");
 
@@ -778,12 +785,33 @@ export class ImportEditTab extends BaseEditTab {
     }
 
     /**
+     * Rang einer Firmenseite: 0 Impressum, 1 Karriereseite (karriere.firma.de, /karriere, Bewerbermanagement),
+     * 2 übrige Seiten.
+     * @param {string} url Adresse der Seite.
+     */
+    static pageRank(url) {
+        let parsed;
+        try {
+            parsed = new URL(url);
+        } catch {
+            return 2;
+        }
+        if (/impressum|imprint|legal[-_]?notice/i.test(parsed.pathname)) return 0;
+        if (/^(karriere|career|careers|jobs|job)\./i.test(parsed.hostname) || /\/(karriere|career|careers|jobs|stellenangebote)(\/|$)/i.test(parsed.pathname)
+            || JobBoardConstants.find(url)?.kind === "ats") return 1;
+        return 2;
+    }
+
+    /**
      * Ergänzt das Model um eine Seite der Firmen-Website.
      * @param {ImportedTextModel} entry Eintrag der Seite.
      */
     supplementFrom(entry) {
         try {
-            this.applyAnalysisToAllTabs(this.analyzer.analyze(entry.content), "supplement");
+            this.applyAnalysisToAllTabs(this.analyzer.analyze(entry.content), "supplement", {
+                kind: ImportEditTab.pageRank(entry.url) === 1 ? "career" : "website",
+                record: this.supplied ?? { company: {}, address: {} }
+            });
         } catch (error) {
             console.error(`Fehler beim Ergänzen aus ${entry.url}:`, error);
         }

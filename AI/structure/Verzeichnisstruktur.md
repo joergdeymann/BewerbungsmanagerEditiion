@@ -156,3 +156,8 @@ AI/
 - admin/SupportAdmin.js - Glocke und Liste der Support-Anfragen im Adminbereich
 - js/ui/support/SupportDesk.js - Liste der Support-Anfragen für Admin und Moderatoren; js/views/support/ModerationView.js - Seite #/moderation
 - js/io/PersonioFeed.js - Personio-Karriereseiten: Firmenname/Standorte aus dem XML-Feed, Website der Firma suchen
+- server/SecretBox.js - Verschlüsselung vertraulicher Werte (Einstellungen, Code-App)
+- js/ui/AutoGrow.js - Textfelder mit Höhe nach Inhalt
+- js/ui/OnceNotice.js - einmalige Hinweise zum Wegklicken
+- js/analysis/RegionPreference.js - bevorzugtes Land bei mehreren Telefonnummern/E-Mails
+- admin/SecretsPanel.js - Schlüssel sichern/wiederherstellen

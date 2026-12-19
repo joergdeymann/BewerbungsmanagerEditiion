@@ -1,4 +1,5 @@
 import { CompanyConstants } from "../../constants/CompanyConstants.js";
+import { RegionPreference } from "../RegionPreference.js";
 export class PhoneExtractor {
     constructor(lines) {
         this.lines = lines;
@@ -14,7 +15,8 @@ export class PhoneExtractor {
         return [...new Set(found)];
     }
 
+    /** Mehrere Nummern (z.B. Vertrieb Österreich und Deutschland): die des bevorzugten Landes (RegionPreference). */
     extractFirstPhoneNumber() {
-        return this.extractPhoneNumbers()[0] ?? "";
+        return RegionPreference.phone(this.extractPhoneNumbers());
     }
 }

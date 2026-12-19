@@ -8,7 +8,7 @@
  * Angezeigt auf der Seite "Daten" (Nummer und Datum) und im Adminbereich unter "Version" (mit Verlauf).
  */
 export class AppVersion {
-    static VERSION = "1.00.0124";
+    static VERSION = "1.00.0130";
     static DATE = "2026-12-15";
 
     /**
@@ -16,6 +16,46 @@ export class AppVersion {
      * @type {{version: string, date: string, changes: string[]}[]}
      */
     static HISTORY = [
+        {
+            version: "1.00.0130", date: "2026-12-19", changes: [
+                "Hinweis zum Speichern beim ersten Mal als Warnung (gelb, fett), danach dezent in Blau - bis er weggeklickt wird"
+            ]
+        },
+        {
+            version: "1.00.0129", date: "2026-12-19", changes: [
+                "Hinweis zum Speichern als Zeile im Kopf der App (statt Einblendung): bleibt stehen, bis er mit ✕ weggeklickt wird, danach kommt er nicht wieder"
+            ]
+        },
+        {
+            version: "1.00.0128", date: "2026-12-19", changes: [
+                "Einmaliger Hinweis beim Start: alle Eingaben werden sofort gespeichert, nur beim Import nach der Kontrolle \"Speichern\" (ersetzt den Import-Hinweis aus 1.00.0126)",
+                "Anschreiben und E-Mail-Text: beim Verlassen des Feldes sofort gespeichert (sonst wie bisher kurz nach dem Tippen)",
+                "KI & Anschreiben: eigener KI-Schlüssel ohne \"Speichern\"-Knopf - wird beim Verlassen des Feldes gespeichert"
+            ]
+        },
+        {
+            version: "1.00.0127", date: "2026-12-19", changes: [
+                "Urlaubs-/Weihnachtsgeld ohne Betrag: Feld zeigt \"vorhanden (Betrag nicht genannt)\"; \"Urlaubs- und Weihnachtsgeld\" ergibt beide Benefits",
+                "Mehrere Telefonnummern oder E-Mails für verschiedene Länder: die des Landes aus der Spracheinstellung des Browsers, sonst Deutschland",
+                "Adminbereich → Werkzeuge: Schlüssel für vertrauliche Werte sichern (herunterladen), wiederherstellen oder bei Verlust neu beginnen"
+            ]
+        },
+        {
+            version: "1.00.0126", date: "2026-12-19", changes: [
+                "Import: einmaliger Hinweis \"So geht der Import\" - nur die Seite der Stellenanzeige übernehmen, alles Weitere lädt die App; \"Verstanden\" blendet ihn dauerhaft aus"
+            ]
+        },
+        {
+            version: "1.00.0125", date: "2026-12-19", changes: [
+                "Firmenseiten nach Verlässlichkeit: Impressum zuerst (Adresse, Telefon, allgemeine E-Mail), dann Karriereseite, dann die übrige Website - auch wenn die Website vorher geladen war (z.B. +49 statt Vertrieb Österreich +43)",
+                "Ansprechpartner der Karriereseite wird der aktive Kontakt, der allgemeine Firmenkontakt bleibt zusätzlich; Kontakt aus der Anzeige hat Vorrang. Erkannt auch \"Name\" + \"melde dich gerne bei mir\" + Link \"Kontakt aufnehmen\" (mailto)",
+                "Remote auch aus \"Remote, Paderborn\" oder \"Remote | Vollzeit\"",
+                "Branche aus Fachbegriffen (z.B. Bühnenbeleuchtung → Veranstaltungstechnik), nicht aus Werbesprüchen, Adressen oder Handelsregister; neue Branche Veranstaltungstechnik",
+                "Aufgaben als Aufzählung ohne Zeichen (\"Du ...\") bleiben zusammen; \"Warum wir?\" ist Selbstbeschreibung der Firma; \"Auf diese Stelle bewerben\" fällt weg",
+                "Weihnachts-/Urlaubsgeld nur mit Währung als Betrag (\"30 Tage Urlaub\" ist kein Weihnachtsgeld)",
+                "Jobvorstellung, Aufgaben und Sonstiges: Höhe nach Inhalt, höchstens 15 Zeilen; Jobvorstellung in den Details als Liste"
+            ]
+        },
         {
             version: "1.00.0124", date: "2026-12-19", changes: [
                 "Personio-Karriereseiten: Firmenname aus dem Stellen-Feed von Personio (z.B. \"Lightpower GmbH\" statt falsch erkannter Firma), Standort als Arbeitsort",
